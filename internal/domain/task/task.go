@@ -218,6 +218,13 @@ type Task struct {
 	// inherits it from the order's PICK tasks (ArriveAtRebin), and
 	// PackageManifested publishes it as site_id.
 	orderSiteId string
+	// transport is the task's material-flow-control transport correlation
+	// (plan 05b, D5): the container id, attempt counter, order id, state
+	// and refusal of the current transport attempt. Zero value (State
+	// TransportNone, Attempt 0, empty container id) for every task whose
+	// work never engages the transport path — including every task
+	// created before this field existed.
+	transport Transport
 }
 
 // New creates a task in the Pending state, ready for the pool. fragile is a
@@ -240,6 +247,7 @@ func New(id shared.TaskId, taskType Type, cpt shared.CPT, orderRef shared.OrderR
 		requiredCapabilities: required,
 		fragile:              fragile,
 		giftWrap:             giftWrap,
+		transport:            Transport{State: TransportNone},
 	}
 }
 
