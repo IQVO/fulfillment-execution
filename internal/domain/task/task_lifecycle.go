@@ -54,7 +54,10 @@ func (t *Task) Claim(stationId shared.StationId, stationCapabilities shared.Capa
 	}
 	// An expired lease implicitly frees the task before re-evaluating the claim.
 	t.ExpireLeaseIfDue(now)
-	if t.status == Claimed {
+	// An AwaitingContainer task is not available — the pool never offers
+	// it (IsAvailable), and a direct claim gets the same refusal as any
+	// unavailable task: the existing not-available path.
+	if t.status == Claimed || t.status == AwaitingContainer {
 		return ErrAlreadyClaimed
 	}
 	if !stationCapabilities.HasAll(t.requiredCapabilities) {
@@ -197,4 +200,23 @@ func (t *Task) checkCompletable(stationId shared.StationId, now time.Time) error
 func (t *Task) finish() {
 	t.status = Completed
 	t.lease = nil
+}
+
+// EnterAwaitingContainer moves a Pending task whose container is being
+// moved out of automated storage (a transport in flight: Requested or
+// Accepted) into AwaitingContainer (plan 05b, D3). While there the task is
+// never available — IsAvailable is false regardless of CPT — and
+// MarkContainerArrived flips it back to Pending.
+func (t *Task) EnterAwaitingContainer() error {
+	if t.status == Completed {
+		return ErrAlreadyCompleted
+	}
+	if t.status != Pending {
+		return ErrAlreadyClaimed
+	}
+	if !t.transport.State.Active() {
+		return ErrNoActiveTransport
+	}
+	t.status = AwaitingContainer
+	return nil
 }

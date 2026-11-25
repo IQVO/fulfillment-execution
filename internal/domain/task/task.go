@@ -30,6 +30,11 @@ const (
 	Pending   Status = "PENDING"
 	Claimed   Status = "CLAIMED"
 	Completed Status = "COMPLETED"
+	// AwaitingContainer: the task's container is being moved out of
+	// automated storage by material-flow-control (plan 05b, D3). The task
+	// is not claimable until the ContainerArrivedAtStation fact lands;
+	// the CPT clock keeps running, exactly as for Pending.
+	AwaitingContainer Status = "AwaitingContainer"
 )
 
 // ErrUnknownType is returned by ParseType for a string that is not one of
@@ -116,7 +121,7 @@ func ParseType(value string) (Type, error) {
 // ParseStatus validates the persisted string form of a Status.
 func ParseStatus(value string) (Status, error) {
 	switch Status(value) {
-	case Pending, Claimed, Completed:
+	case Pending, Claimed, Completed, AwaitingContainer:
 		return Status(value), nil
 	default:
 		return "", ErrUnknownStatus
@@ -296,6 +301,7 @@ func Rehydrate(id shared.TaskId, taskType Type, status Status, cpt shared.CPT, o
 		fragile:              fragile,
 		giftWrap:             giftWrap,
 		claimedAt:            claimedAt,
+		transport:            Transport{State: TransportNone},
 	}
 }
 
@@ -472,3 +478,13 @@ func (t *Task) WithSourceLineNo(lineNo int) *Task {
 // the width of the source_line_no column and of the line_no field in the
 // WorkReleased and TaskCompleted contracts.
 const MaxSourceLineNo = math.MaxInt32
+
+// WithTransport stamps the transport correlation and returns the task, for
+// use when a repository rehydrates the columns (migration 0029). The value
+// is restored verbatim — rehydration never re-validates construction
+// invariants — so a row written before the transport columns exist comes
+// back as the zero value (TransportNone, Attempt 0, empty container id).
+func (t *Task) WithTransport(tr Transport) *Task {
+	t.transport = tr
+	return t
+}
