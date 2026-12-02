@@ -86,7 +86,7 @@ func TestRun_ShutdownMidHandle_IsCleanDeadLettersNothingAndRedelivers(t *testing
 	createTestTopic(t, ctx, brokers[0], topic)
 	createTestTopic(t, ctx, brokers[0], dlqTopic)
 
-	producer := &kafkago.Writer{Addr: kafkago.TCP(brokers...), Topic: topic}
+	producer := &kafkago.Writer{RequiredAcks: kafkago.RequireOne, Addr: kafkago.TCP(brokers...), Topic: topic}
 	t.Cleanup(func() { _ = producer.Close() })
 	healthy := kafkago.Message{
 		Key: []byte("order-shutdown"),
@@ -105,7 +105,7 @@ func TestRun_ShutdownMidHandle_IsCleanDeadLettersNothingAndRedelivers(t *testing
 		time.Sleep(250 * time.Millisecond)
 	}
 
-	dlqWriter := &kafkago.Writer{Addr: kafkago.TCP(brokers...)}
+	dlqWriter := &kafkago.Writer{RequiredAcks: kafkago.RequireOne, Addr: kafkago.TCP(brokers...)}
 	t.Cleanup(func() { _ = dlqWriter.Close() })
 
 	// First process: parks on the message and is shut down mid-handle.
