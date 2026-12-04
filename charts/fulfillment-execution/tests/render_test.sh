@@ -4,7 +4,8 @@
 #
 # Postgres and Kafka are the only runtime (ADR 0052): the chart refuses to
 # render without a database source, always renders KAFKA_BROKERS and one
-# consumer group per Kafka consumer, never renders a permissive/off/log mode,
+# consumer group per Kafka consumer, never renders a permissive/off/log mode
+# (except MATERIAL_FLOW_CONTROL_MODE=off, the plan-05b gate whose default IS off),
 # and still renders with the values warehouse-infra really passes
 # (tests/warehouse-infra-values.yaml).
 #
@@ -89,8 +90,30 @@ tuned_groups="$(render --set config.workReleasedConsumerGroup=g1 --set config.pr
 [[ "$(env_value "$tuned_groups" PRODUCT_CLASSIFICATION_CONSUMER_GROUP)" == "g2" ]] || fail "config.productClassificationConsumerGroup is not rendered"
 [[ "$(env_value "$tuned_groups" TASK_INTERLEAVING_CONSUMER_GROUP)" == "g3" ]] || fail "config.taskInterleavingConsumerGroup is not rendered"
 
-# No permissive / off / log value and no in-memory mention anywhere.
-if grep -qiE 'value: "?(permissive|off|log)"?$' <<<"$all_docs"; then fail "the render carries permissive/off/log, which the binaries reject at boot"; fi
+# plan 05b (WCS relationship 1): MATERIAL_FLOW_CONTROL_MODE defaults to off,
+# the only legitimate "off" in a render: the binary accepts off|http and the
+# default keeps today's behaviour. It, the base URL and the consumer group
+# render from values; extraEnv wins and never duplicates a name.
+[[ "$(env_value "$api_deployment" MATERIAL_FLOW_CONTROL_MODE)" == "off" ]] \
+  || fail "MATERIAL_FLOW_CONTROL_MODE must render off by default (plan 05b, D2)"
+[[ "$(env_value "$api_deployment" MATERIAL_FLOW_CONTROL_BASE_URL)" == "http://material-flow-control.warehouse-systems.svc.cluster.local" ]] \
+  || fail "MATERIAL_FLOW_CONTROL_BASE_URL is not rendered by default"
+[[ "$(env_value "$api_deployment" MATERIAL_FLOW_CONTROL_CONSUMER_GROUP)" == "fulfillment-execution.material-flow-control-events" ]] \
+  || fail "MATERIAL_FLOW_CONTROL_CONSUMER_GROUP is not rendered by default"
+mfc_over="$(render --set-json 'extraEnv=[{"name":"MATERIAL_FLOW_CONTROL_MODE","value":"http"},{"name":"MATERIAL_FLOW_CONTROL_BASE_URL","value":"http://mfc.override"},{"name":"MATERIAL_FLOW_CONTROL_CONSUMER_GROUP","value":"g-override"}]' --show-only templates/deployment.yaml)"
+for pair in "MATERIAL_FLOW_CONTROL_MODE:http" "MATERIAL_FLOW_CONTROL_BASE_URL:http://mfc.override" "MATERIAL_FLOW_CONTROL_CONSUMER_GROUP:g-override"; do
+  [[ "$(env_value "$mfc_over" "${pair%%:*}")" == "${pair#*:}" ]] || fail "extraEnv must win for ${pair%%:*}"
+  [[ "$(grep -cE "^ {12}- name: ${pair%%:*}\$" <<<"$mfc_over")" == "1" ]] || fail "extraEnv override of ${pair%%:*} must not duplicate the env entry"
+done
+tuned_mfc="$(render --set config.materialFlowControlMode=http --set config.materialFlowControlBaseUrl=http://mfc.values --set config.materialFlowControlConsumerGroup=g-values --show-only templates/deployment.yaml)"
+[[ "$(env_value "$tuned_mfc" MATERIAL_FLOW_CONTROL_MODE)" == "http" ]] || fail "config.materialFlowControlMode is not rendered"
+[[ "$(env_value "$tuned_mfc" MATERIAL_FLOW_CONTROL_BASE_URL)" == "http://mfc.values" ]] || fail "config.materialFlowControlBaseUrl is not rendered"
+[[ "$(env_value "$tuned_mfc" MATERIAL_FLOW_CONTROL_CONSUMER_GROUP)" == "g-values" ]] || fail "config.materialFlowControlConsumerGroup is not rendered"
+
+# No permissive / off / log value and no in-memory mention anywhere (the
+# MATERIAL_FLOW_CONTROL_MODE value line, asserted above, is the one exception).
+all_docs_no_mfc="$(awk '/- name: MATERIAL_FLOW_CONTROL_MODE$/ {skip=1; next} skip {skip=0; next} {print}' <<<"$all_docs")"
+if grep -qiE 'value: "?(permissive|off|log)"?$' <<<"$all_docs_no_mfc"; then fail "the render carries permissive/off/log, which the binaries reject at boot"; fi
 if grep -q 'DATABASE_URL: ""' <<<"$all_docs"; then fail "an empty DATABASE_URL must never be rendered"; fi
 if grep -qi 'in-memory' <<<"$all_docs"$'\n'"$notes"; then fail "the render mentions an in-memory mode"; fi
 
@@ -124,6 +147,11 @@ infra_api="$(helm template "$release" "$chart_dir" "${infra[@]}" --show-only tem
 [[ "$(env_value "$infra_api" WORK_RELEASED_CONSUMER_GROUP)" == "fulfillment-execution" ]] || fail "infra values: WORK_RELEASED_CONSUMER_GROUP"
 [[ "$(env_value "$infra_api" PRODUCT_CLASSIFICATION_CONSUMER_GROUP)" == "fulfillment-execution-product-classification" ]] || fail "infra values: PRODUCT_CLASSIFICATION_CONSUMER_GROUP"
 [[ "$(env_value "$infra_api" TASK_INTERLEAVING_CONSUMER_GROUP)" == "fulfillment-execution-interleaving" ]] || fail "infra values: TASK_INTERLEAVING_CONSUMER_GROUP"
+# plan 05b: warehouse-infra sets the MFC edge through extraEnv (mode off until
+# the user-gated flip); the chart default must not render a second entry.
+[[ "$(env_value "$infra_api" MATERIAL_FLOW_CONTROL_MODE)" == "off" ]] || fail "infra values: MATERIAL_FLOW_CONTROL_MODE"
+[[ "$(env_value "$infra_api" MATERIAL_FLOW_CONTROL_BASE_URL)" == "http://material-flow-control.warehouse-systems.svc.cluster.local" ]] || fail "infra values: MATERIAL_FLOW_CONTROL_BASE_URL"
+[[ "$(env_value "$infra_api" MATERIAL_FLOW_CONTROL_CONSUMER_GROUP)" == "fulfillment-execution.material-flow-control-events" ]] || fail "infra values: MATERIAL_FLOW_CONTROL_CONSUMER_GROUP"
 grep -q 'fulfillment-execution-db' <<<"$infra_api" || fail "infra values: DATABASE_URL must come from the fulfillment-execution-db secret"
 dups="$(grep -E '^ {12}- name: ' <<<"$infra_api" | sort | uniq -d)"
 [[ -z "$dups" ]] || fail "infra values: duplicate env entries in the api Deployment: $dups"

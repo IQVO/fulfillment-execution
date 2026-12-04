@@ -98,6 +98,24 @@ spec:
             - name: INVENTORY_STORAGE_BASE_URL
               value: {{ required "config.inventoryStorageBaseUrl is required" .Values.config.inventoryStorageBaseUrl | quote }}
             {{- end }}
+            # WCS relationship 1 (plan 05b): the edge to material-flow-control.
+            # MATERIAL_FLOW_CONTROL_MODE is off|http and defaults to off (no
+            # call, no consumer, no dispatcher: tasks behave as before). The
+            # transport retry knobs (TRANSPORT_MAX_ATTEMPTS,
+            # TRANSPORT_ATTEMPT_DEADLINE, TRANSPORT_RETRY_BACKOFF) keep the
+            # binary's defaults; set them through extraEnv.
+            {{- if not (hasKey $extra "MATERIAL_FLOW_CONTROL_MODE") }}
+            - name: MATERIAL_FLOW_CONTROL_MODE
+              value: {{ required "config.materialFlowControlMode is required" .Values.config.materialFlowControlMode | quote }}
+            {{- end }}
+            {{- if not (hasKey $extra "MATERIAL_FLOW_CONTROL_BASE_URL") }}
+            - name: MATERIAL_FLOW_CONTROL_BASE_URL
+              value: {{ required "config.materialFlowControlBaseUrl is required" .Values.config.materialFlowControlBaseUrl | quote }}
+            {{- end }}
+            {{- if not (hasKey $extra "MATERIAL_FLOW_CONTROL_CONSUMER_GROUP") }}
+            - name: MATERIAL_FLOW_CONTROL_CONSUMER_GROUP
+              value: {{ required "config.materialFlowControlConsumerGroup is required" .Values.config.materialFlowControlConsumerGroup | quote }}
+            {{- end }}
             {{- include "fulfillment-execution.requireDatabase" . }}
             - name: DATABASE_URL
               valueFrom:

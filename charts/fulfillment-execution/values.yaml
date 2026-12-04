@@ -192,6 +192,21 @@ config:
   # INVENTORY_STORAGE_BASE_URL (ADR 0054): completing a BREAK_CASE task calls
   # inventory-storage POST /containers/{lpn}/case-breaks.
   inventoryStorageBaseUrl: "http://inventory-storage.warehouse-systems.svc.cluster.local:80"
+  # WCS relationship 1 (plan 05b, ADR 0066): fulfillment-execution requests
+  # container transports from material-flow-control and applies its facts.
+  # MATERIAL_FLOW_CONTROL_MODE: "off" (default: never calls MFC, starts no
+  # consumer and no dispatcher; tasks behave exactly as before) or "http"
+  # (live). "permissive" is not offered: a silent no-op on a request edge would
+  # strand AwaitingContainer tasks, and the binary refuses it at boot.
+  # MATERIAL_FLOW_CONTROL_BASE_URL is mandatory when the mode is http; the
+  # consumer group has a stable default. Like the groups above, these render
+  # ONLY when extraEnv does not already carry the same name (extraEnv wins,
+  # warehouse-infra flips the mode there). The retry knobs TRANSPORT_MAX_ATTEMPTS
+  # (3), TRANSPORT_ATTEMPT_DEADLINE (300s) and TRANSPORT_RETRY_BACKOFF
+  # (30s,2m,10m) keep the binary's defaults; set them through extraEnv.
+  materialFlowControlMode: "off"
+  materialFlowControlBaseUrl: "http://material-flow-control.warehouse-systems.svc.cluster.local"
+  materialFlowControlConsumerGroup: "fulfillment-execution.material-flow-control-events"
   # Outbox relay attempt cap (gap fix D12, ADR-0042); OUTBOX_MAX_ATTEMPTS. A row
   # that has failed this many sends is excluded from the relay's claims (it
   # stays in outbox_events with attempts/last_error, logged at ERROR) so one
