@@ -107,3 +107,19 @@ func (e TransportRefusedOutcomeError) Error() string {
 func (e TransportRefusedOutcomeError) Is(target error) bool {
 	return target == ErrTransportRefusedOutcome
 }
+
+// CancelRefusedError is MFC's ANSWER to a cancellation (409
+// transport-not-cancellable / transport-ended): not a failure, the cancel is
+// over and MFC's facts stay authoritative. It matches
+// ErrTransportRefusedFinal so the dispatcher closes the command row.
+type CancelRefusedError struct {
+	Code   string
+	Detail string
+}
+
+func (e CancelRefusedError) Error() string {
+	return fmt.Sprintf("transport cancel refused: %s", e.Code)
+}
+
+// Is makes errors.Is(err, ErrTransportRefusedFinal) true: an answer, never retried.
+func (e CancelRefusedError) Is(target error) bool { return target == ErrTransportRefusedFinal }
