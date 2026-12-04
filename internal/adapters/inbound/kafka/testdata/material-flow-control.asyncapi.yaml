@@ -147,7 +147,6 @@ components:
       summary: The transport order ended without reaching the destination, with a reason code.
       description: '`type` = `com.warehouse.wes.material-flow-control.transportorder.TransportFailed`; subject and key = the transport order id. The other outcome of an accepted request; `subsystem_reason` is the subsystem''s bare reason and `container_location` the container''s last confirmed location, each omitted when unknown.'
       contentType: application/cloudevents+json
-      x-no-consumer-reason: 'pending: fulfillment-execution (plan 05b)'
       payload: {$ref: '#/components/schemas/TransportFailedEvent'}
       examples:
         - payload: {specversion: '1.0', id: 6a3f2c1e-0000-4000-8000-000000000005, source: /warehouse/material-flow-control,
@@ -161,7 +160,6 @@ components:
       summary: The container is held at clarification and is never dispatched until resolved.
       description: '`type` = `com.warehouse.wes.material-flow-control.containertrack.ContainerSentToClarification`; subject and key = the container id. `detected_at_location` is the location code or station id where the problem was detected; for a container on a failed robot, the place the failed leg started from. `transport_order_id` may name an internal clarification move, and then `transport_request_id` is absent. `clarification_point` is set when the container is moved there.'
       contentType: application/cloudevents+json
-      x-no-consumer-reason: 'pending: exception-management WCS anomalies (plan 05b)'
       payload: {$ref: '#/components/schemas/ContainerSentToClarificationEvent'}
       examples:
         - payload: {specversion: '1.0', id: 6a3f2c1e-0000-4000-8000-000000000006, source: /warehouse/material-flow-control,
