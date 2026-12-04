@@ -19,12 +19,16 @@ package kafka_test
 // pins the SCHEMA surface the plan decodes: every field the five
 // consumed events must carry, the topic address the consumer subscribes
 // to, and the producer's own examples carrying those fields under a
-// com.warehouse.wes.material-flow-control.* type.
+// com.warehouse.wes.material-flow-control.* type. The production decode
+// of every pinned example is in
+// consumer_contract_material_flow_control_decode_test.go.
 
 import (
 	"slices"
 	"strings"
 	"testing"
+
+	inboundkafka "github.com/claudioed/fulfillment-execution/internal/adapters/inbound/kafka"
 )
 
 // materialFlowControlTopic is the address the pinned spec declares for
@@ -91,16 +95,14 @@ func TestMaterialFlowControlConsumedTypesCarryTheDecodedFields(t *testing.T) {
 		}
 	})
 
-	// D6: the channel documents exactly the seven types of the pin; FE
-	// consumes five and must skip (never DLQ) ContainerSentToClarification
-	// and SubsystemCapacityChanged.
-	for _, name := range []string{
-		"TransportAccepted", "TransportRejected", "ContainerArrivedAtStation",
-		"TransportCompleted", "TransportFailed",
-		"ContainerSentToClarification", "SubsystemCapacityChanged",
-	} {
-		if _, ok := ch.Messages[name]; !ok {
-			t.Errorf("pinned channel documents no %s message", name)
+	// D6: the consumer declares five types (inboundkafka.MaterialFlowConsumedTypes);
+	// the loop below is scoped to THEM, never to a count of the producer's
+	// catalogue. The pin may document any number of further types
+	// (ContainerSentToClarification and SubsystemCapacityChanged today,
+	// arearestriction ones later): they are skipped, not asserted here.
+	for _, typ := range inboundkafka.MaterialFlowConsumedTypes() {
+		if _, ok := ch.Messages[string(kindOfType(typ))]; !ok {
+			t.Errorf("pinned channel documents no message for declared type %s", typ)
 		}
 	}
 }
