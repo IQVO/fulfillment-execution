@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -39,8 +40,8 @@ func parseTransportBootConfig(env func(string) string) (transportBootConfig, err
 		cfg.config.Mode = usecases.TransportModeOff
 	case string(usecases.TransportModeHTTP):
 		cfg.config.Mode = usecases.TransportModeHTTP
-		if cfg.baseURL == "" {
-			errs = append(errs, errors.New("MATERIAL_FLOW_CONTROL_BASE_URL is required when MATERIAL_FLOW_CONTROL_MODE=http"))
+		if err := checkTransportBaseURL(cfg.baseURL); err != nil {
+			errs = append(errs, err)
 		}
 	default:
 		errs = append(errs, fmt.Errorf("unknown MATERIAL_FLOW_CONTROL_MODE %q: want off or http (permissive is not offered on a request edge)", mode))
@@ -51,6 +52,19 @@ func parseTransportBootConfig(env func(string) string) (transportBootConfig, err
 		errs = append(errs, err)
 	}
 	return cfg, errors.Join(errs...)
+}
+
+// checkTransportBaseURL refuses a base URL that can only fail at request
+// time: it must be an http or https URL with a host.
+func checkTransportBaseURL(raw string) error {
+	if raw == "" {
+		return errors.New("MATERIAL_FLOW_CONTROL_BASE_URL is required when MATERIAL_FLOW_CONTROL_MODE=http")
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return fmt.Errorf("MATERIAL_FLOW_CONTROL_BASE_URL %q must be an http or https URL with a host", raw)
+	}
+	return nil
 }
 
 // parseTransportRetry reads the three D7 knobs over the Q1 defaults.
