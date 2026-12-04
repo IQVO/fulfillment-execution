@@ -7,6 +7,7 @@ package materialflow
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -108,6 +109,19 @@ func unavailable(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", ports.ErrTransportUnavailable, sanitizeLog(fmt.Sprintf(format, args...)))
 }
 
+// unavailableCause is unavailable that keeps the cause in the error chain
+// (%w), so errors.Is(err, context.Canceled) still matches (the breaker
+// excludes the caller giving up). The text stays sanitized.
+func unavailableCause(cause error, format string, args ...any) error {
+	return fmt.Errorf("%w: %s: %w", ports.ErrTransportUnavailable, sanitizeLog(fmt.Sprintf(format, args...)), cause)
+}
+
+// errRacingCancel marks a cancel answered 404 transport-request-not-found:
+// the cancel overtook the request. Transient for the dispatcher (it wraps
+// ports.ErrTransportUnavailable), but the dependency answered, so the
+// breaker does not count it.
+var errRacingCancel = errors.New("cancel raced ahead of the request")
+
 // transientStatus reports the statuses that are never an answer.
 func transientStatus(status int) bool {
 	return status == http.StatusRequestTimeout || status == http.StatusTooEarly ||
@@ -143,6 +157,9 @@ func cancelError(status int, body []byte) error {
 	code := p.code()
 	if status == http.StatusConflict && (code == "transport-not-cancellable" || code == "transport-ended") {
 		return ports.CancelRefusedError{Code: code, Detail: p.text()}
+	}
+	if status == http.StatusNotFound && code == "transport-request-not-found" {
+		return fmt.Errorf("%w: status %d %s: %w", ports.ErrTransportUnavailable, status, sanitizeLog(code), errRacingCancel)
 	}
 	return createError(status, body)
 }

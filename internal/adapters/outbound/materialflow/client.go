@@ -118,12 +118,12 @@ func (c *Client) post(ctx context.Context, endpoint string, payload []byte, key 
 
 	resp, err := c.doer.Do(req)
 	if err != nil {
-		return 0, nil, unavailable("%s", urlErrorText(err))
+		return 0, nil, unavailableCause(err, "%s", urlErrorText(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBody))
 	if err != nil {
-		return 0, nil, unavailable("read response: %s", urlErrorText(err))
+		return 0, nil, unavailableCause(err, "read response: %s", urlErrorText(err))
 	}
 	return resp.StatusCode, body, nil
 }

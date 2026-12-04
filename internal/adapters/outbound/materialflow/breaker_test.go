@@ -104,3 +104,41 @@ func TestBreakerPassesTheAcceptedAnswerThrough(t *testing.T) {
 		t.Fatalf("%+v %v", ans, err)
 	}
 }
+
+// A caller giving up (context.Canceled) is not the dependency failing: six
+// cancelled calls leave the breaker closed (M1).
+func TestBreakerIgnoresCancelledCalls(t *testing.T) {
+	srv, hits := counting(202, `{"transport_order_id":"o-1"}`)
+	defer srv.Close()
+	b := materialflow.NewBreakerClientWithTimeout(materialflow.NewClient(srv.URL, nil), nil, time.Hour)
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	for i := 0; i < 6; i++ {
+		if _, err := b.RequestTransport(cancelled, request()); !errors.Is(err, ports.ErrTransportUnavailable) || !errors.Is(err, context.Canceled) {
+			t.Fatalf("call %d: %v (want unavailable wrapping context.Canceled)", i, err)
+		}
+	}
+	if _, err := b.RequestTransport(context.Background(), request()); err != nil {
+		t.Fatalf("healthy call after six cancelled ones: %v (breaker opened)", err)
+	}
+	if hits.Load() != 1 {
+		t.Fatalf("server hit %d times, want 1", hits.Load())
+	}
+}
+
+// A cancel answered 404 transport-request-not-found is the documented race
+// (the cancel overtook the request): transient for the dispatcher, but the
+// dependency answered, so it never counts against the breaker (M2).
+func TestBreakerIgnoresRacingCancel404(t *testing.T) {
+	srv, hits := counting(404, `{"code":"transport-request-not-found"}`)
+	defer srv.Close()
+	b := materialflow.NewBreakerClientWithTimeout(materialflow.NewClient(srv.URL, nil), nil, time.Hour)
+	for i := 0; i < 6; i++ {
+		if err := b.CancelTransport(context.Background(), "r", "k"); !errors.Is(err, ports.ErrTransportUnavailable) {
+			t.Fatalf("cancel %d: %v (want still transient)", i, err)
+		}
+	}
+	if hits.Load() != 6 {
+		t.Fatalf("server hit %d times, want 6 (breaker must stay closed)", hits.Load())
+	}
+}

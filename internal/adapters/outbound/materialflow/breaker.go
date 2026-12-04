@@ -49,7 +49,7 @@ func NewBreakerClientWithTimeout(inner *Client, recorder resilience.StateRecorde
 			// cancel answer: the dependency replied), are not the
 			// dependency failing.
 			IsExcluded: func(err error) bool {
-				return errors.Is(err, context.Canceled) ||
+				return errors.Is(err, context.Canceled) || errors.Is(err, errRacingCancel) ||
 					errors.Is(err, ports.ErrTransportRefusedFinal) || errors.Is(err, ports.ErrTransportRefusedOutcome)
 			},
 			OnStateChange: resilience.RecordStateChange(DependencyName, recorder),
