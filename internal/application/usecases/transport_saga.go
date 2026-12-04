@@ -55,26 +55,33 @@ func isTransportStateConflict(err error) bool {
 // rejectAttempt ends the current attempt as Rejected (the OUTCOME or FINAL
 // refusal, synchronous or by fact) and applies the policy.
 func (s *transportSaga) rejectAttempt(ctx context.Context, t *task.Task, code string, now time.Time) (bool, error) {
+	arrived := t.Transport().State == task.TransportArrivedAtStation
 	if err := t.MarkTransportRejected(code, now); err != nil {
 		return false, err
 	}
-	return s.settle(ctx, t, TransportFailure{Code: code}, now)
+	return s.settle(ctx, t, TransportFailure{Code: code}, arrived, now)
 }
 
 // failAttempt ends the current attempt as Failed (a TransportFailed fact,
 // or a spent same-key window) and applies the policy.
 func (s *transportSaga) failAttempt(ctx context.Context, t *task.Task, code string, now time.Time) (bool, error) {
+	arrived := t.Transport().State == task.TransportArrivedAtStation
 	if err := t.MarkTransportFailed(code, now); err != nil {
 		return false, err
 	}
-	return s.settle(ctx, t, TransportFailure{Code: code}, now)
+	return s.settle(ctx, t, TransportFailure{Code: code}, arrived, now)
 }
 
 // settle runs the policy for the attempt that just ended (the task is
 // already Rejected/Failed), closes the attempt's command row and does what
 // the policy says. It reports whether a new command was enqueued (the
 // caller kicks the dispatcher after commit).
-func (s *transportSaga) settle(ctx context.Context, t *task.Task, failure TransportFailure, now time.Time) (bool, error) {
+//
+// arrived says the container had already reached its station when the
+// attempt ended (task 3 review M2): it is in place, so a new REQUEST would
+// only move it again. Such an attempt is never re-minted: the saga stalls
+// and escalates, and the task stays claimable (the ruling).
+func (s *transportSaga) settle(ctx context.Context, t *task.Task, failure TransportFailure, arrived bool, now time.Time) (bool, error) {
 	cur := t.Transport()
 	row, err := s.commands.FindByID(ctx, t.RequestIDFor(cur.Attempt))
 	if err != nil {
@@ -92,6 +99,9 @@ func (s *transportSaga) settle(ctx context.Context, t *task.Task, failure Transp
 	if action.Kind == EnqueueNewAttempt && row == nil {
 		action = TransportAction{Kind: Stall, Reason: action.Reason, Detail: "the attempt's command row is missing, cannot re-mint its request"}
 		s.logger.ErrorContext(ctx, "transport command row missing, stalling", "task_id", logSafe(string(t.Id())), "request_id", logSafe(t.RequestIDFor(cur.Attempt)))
+	}
+	if action.Kind == EnqueueNewAttempt && arrived {
+		action = TransportAction{Kind: Stall, Reason: action.Reason, Detail: "the container had already arrived, not re-requested"}
 	}
 	switch action.Kind {
 	case EnqueueNewAttempt:

@@ -3,6 +3,7 @@ package usecases
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -34,7 +35,11 @@ type DispatchTransport struct {
 }
 
 // RunOnce dispatches every command due now (up to BatchSize) and returns
-// how many it processed.
+// how many it processed without error. One poison row must never starve
+// the rows behind it: a row whose dispatch fails is logged, quarantined
+// (see quarantine) and the pass goes on; the failures are returned joined
+// so the caller's loop can log them. A cancelled context ends the pass
+// without touching the row it interrupted (a stop is not poison).
 func (uc *DispatchTransport) RunOnce(ctx context.Context) (int, error) {
 	batch := uc.BatchSize
 	if batch < 1 {
@@ -44,18 +49,58 @@ func (uc *DispatchTransport) RunOnce(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	for i, cmd := range due {
-		var perr error
-		if cmd.Kind == ports.TransportCommandCancel {
-			perr = uc.dispatchCancel(ctx, cmd)
-		} else {
-			perr = uc.dispatchRequest(ctx, cmd)
+	var errs []error
+	processed := 0
+	for _, cmd := range due {
+		perr := uc.dispatchOne(ctx, cmd)
+		if perr == nil {
+			processed++
+			continue
 		}
-		if perr != nil {
-			return i, perr
+		errs = append(errs, fmt.Errorf("transport command %s: %w", logSafe(cmd.ID), perr))
+		if ctx.Err() != nil {
+			break
+		}
+		if qerr := uc.quarantine(ctx, cmd, perr); qerr != nil {
+			errs = append(errs, fmt.Errorf("quarantine transport command %s: %w", logSafe(cmd.ID), qerr))
 		}
 	}
-	return len(due), nil
+	return processed, errors.Join(errs...)
+}
+
+func (uc *DispatchTransport) dispatchOne(ctx context.Context, cmd ports.TransportCommand) error {
+	if cmd.Kind == ports.TransportCommandCancel {
+		return uc.dispatchCancel(ctx, cmd)
+	}
+	return uc.dispatchRequest(ctx, cmd)
+}
+
+// poisonBackoffMax caps the wait before a failing row is looked at again.
+const poisonBackoffMax = 30 * time.Second
+
+// quarantine takes a row whose dispatch failed out of the front of the queue:
+// it is rescheduled with a doubling wait (1 s, 2 s ... 30 s) counting the
+// failure, so the same id and key are tried again and MFC's idempotency
+// makes a replay harmless. Once the row is older than the attempt deadline
+// (measured from its persisted CreatedAt) it is closed FAILED and logged at
+// ERROR: the task then waits for the CPT sweep and an operator, like any
+// stalled saga, instead of the row being retried forever.
+func (uc *DispatchTransport) quarantine(ctx context.Context, cmd ports.TransportCommand, cause error) error {
+	now := uc.Clock.Now()
+	spent := !now.Before(cmd.CreatedAt.Add(uc.Config.Retry.AttemptDeadline))
+	transportLogger(uc.Logger).ErrorContext(ctx, "transport command failed to dispatch, quarantined",
+		"command_id", logSafe(cmd.ID), "task_id", logSafe(cmd.TaskID), "kind", string(cmd.Kind),
+		"attempts", cmd.Attempts+1, "closed", spent, "error", logSafe(cause.Error()))
+	return atomically(ctx, uc.UnitOfWork, func(ctx context.Context) error {
+		if spent {
+			return uc.Commands.MarkFailed(ctx, cmd.ID, now)
+		}
+		wait := poisonBackoffMax
+		if cmd.Attempts < 5 {
+			wait = min(time.Second<<cmd.Attempts, poisonBackoffMax)
+		}
+		return uc.Commands.Reschedule(ctx, cmd.ID, now.Add(wait), cmd.Attempts+1)
+	})
 }
 
 func (uc *DispatchTransport) saga() *transportSaga {
