@@ -17,6 +17,10 @@ import (
 type TransportInput struct {
 	ContainerID string
 	Station     string
+	// Destination is where a REPLENISH container goes: a station id or a
+	// handoff LocationCode MFC can resolve. The pick-face bin code is not
+	// one, so it is never used as the wire destination.
+	Destination string
 }
 
 // TransportRoute is where a transport goes and why.
@@ -48,16 +52,18 @@ func asrsLogicalLocation(code string) (string, bool) {
 
 // DeriveTransportRoute maps a task to the first transport it needs (D4): a
 // REPLENISH task whose planned from_bin is an AutomatedStorage slot
-// requests REPLENISH from the AS/RS logical location to its destination
-// bin; a PICK task whose pick plan's from_bin is an AutomatedStorage slot
+// requests REPLENISH from the AS/RS logical location to the destination
+// the producer names (TransportInput.Destination); a PICK task whose pick plan's from_bin is an AutomatedStorage slot
 // requests PICK to station. ok is false for every other task (and for a
-// PICK without a station: nowhere to send it).
+// PICK without a station or a REPLENISH without a destination: nowhere to
+// send it — the pick-face bin code is never sent in its place, MFC cannot
+// resolve it).
 //
 // Priority: URGENT when the replenishment request is URGENT or the CPT is
 // missed-or-now; otherwise NORMAL. The repo has no "within N minutes of
 // CPT" urgency threshold to reuse, so none is invented (flagged in the
 // task 3 report). due_by is the task's CPT.
-func DeriveTransportRoute(t *task.Task, station string, now time.Time) (TransportRoute, bool) {
+func DeriveTransportRoute(t *task.Task, in TransportInput, now time.Time) (TransportRoute, bool) {
 	route := TransportRoute{Priority: ports.TransportPriorityNormal, DueBy: t.CPT().Time()}
 	if !now.Before(t.CPT().Time()) {
 		route.Priority = ports.TransportPriorityUrgent
@@ -65,6 +71,9 @@ func DeriveTransportRoute(t *task.Task, station string, now time.Time) (Transpor
 	switch {
 	case t.Type() == task.Replenish && t.Replenishment() != nil:
 		move := t.Replenishment()
+		if in.Destination == "" {
+			return TransportRoute{}, false
+		}
 		src, ok := asrsLogicalLocation(move.FromBin)
 		if !ok {
 			return TransportRoute{}, false
@@ -72,14 +81,14 @@ func DeriveTransportRoute(t *task.Task, station string, now time.Time) (Transpor
 		if move.Priority == task.ReplenishmentPriorityUrgent {
 			route.Priority = ports.TransportPriorityUrgent
 		}
-		route.Purpose, route.Source, route.Destination = ports.TransportPurposeReplenish, src, move.ToBin
+		route.Purpose, route.Source, route.Destination = ports.TransportPurposeReplenish, src, in.Destination
 		return route, true
-	case t.Type() == task.Pick && t.PickPlan() != nil && station != "":
+	case t.Type() == task.Pick && t.PickPlan() != nil && in.Station != "":
 		src, ok := asrsLogicalLocation(t.PickPlan().FromBin)
 		if !ok {
 			return TransportRoute{}, false
 		}
-		route.Purpose, route.Source, route.Destination = ports.TransportPurposePick, src, station
+		route.Purpose, route.Source, route.Destination = ports.TransportPurposePick, src, in.Station
 		return route, true
 	}
 	return TransportRoute{}, false

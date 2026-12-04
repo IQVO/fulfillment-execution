@@ -95,6 +95,18 @@ func (s *TransportCommands) Reschedule(_ context.Context, id string, next time.T
 	})
 }
 
+// Retract closes a PENDING row whose first send is still in the future.
+func (s *TransportCommands) Retract(_ context.Context, id string, now time.Time) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, ok := s.rows[id]
+	if !ok || r.status != StatusPending || r.cmd.Attempts != 0 || !r.cmd.NextAttemptAt.After(now) {
+		return false, nil
+	}
+	r.status = StatusFailed
+	return true, nil
+}
+
 // MarkDone closes the row.
 func (s *TransportCommands) MarkDone(_ context.Context, id string, _ time.Time) error {
 	return s.update(id, func(r *commandRow) { r.status = StatusDone })

@@ -88,7 +88,7 @@ func (s *transportSaga) settle(ctx context.Context, t *task.Task, failure Transp
 	// failure is never Transient here: a spent same-key window reaches
 	// settle as the ATTEMPT_DEADLINE code, after the dispatcher read the
 	// deadline from the persisted row (DispatchTransport.transient).
-	action := NextTransportAction(TransportPolicyInput{Failure: failure, Attempt: cur.Attempt, Now: now, Cfg: s.cfg.Retry})
+	action := NextTransportAction(TransportPolicyInput{Failure: failure, Attempt: cur.LegAttempt(), Now: now, Cfg: s.cfg.Retry})
 	if action.Kind == EnqueueNewAttempt && row == nil {
 		action = TransportAction{Kind: Stall, Reason: action.Reason, Detail: "the attempt's command row is missing, cannot re-mint its request"}
 		s.logger.ErrorContext(ctx, "transport command row missing, stalling", "task_id", logSafe(string(t.Id())), "request_id", logSafe(t.RequestIDFor(cur.Attempt)))

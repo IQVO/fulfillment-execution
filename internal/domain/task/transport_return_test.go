@@ -52,3 +52,41 @@ func TestBeginReturnLeg_RefusedWhenNothingArrived(t *testing.T) {
 		}
 	}
 }
+
+// M3 ruling: the retry budget is per leg. The counter keeps growing (ids are
+// never reused) but MaxAttempts counts attempts inside one leg.
+func TestBeginReturnLeg_StartsAFreshRetryBudget(t *testing.T) {
+	tk := newPickTask()
+	driveTransport(t, tk, task.TransportRejected)
+	if err := tk.NextAttempt(now, 2); err != nil {
+		t.Fatal(err)
+	}
+	if err := tk.MarkTransportRequested("LPN-1", now); err != nil {
+		t.Fatal(err)
+	}
+	if err := tk.MarkTransportAccepted("to-2", now); err != nil {
+		t.Fatal(err)
+	}
+	if err := tk.MarkContainerArrived(now); err != nil {
+		t.Fatal(err)
+	}
+	if got := tk.Transport().LegAttempt(); got != 2 {
+		t.Fatalf("pick leg used 2 attempts, got %d", got)
+	}
+	if err := tk.BeginReturnLeg(now); err != nil {
+		t.Fatal(err)
+	}
+	if got := tk.Transport(); got.Attempt != 3 || got.LegAttempt() != 1 {
+		t.Fatalf("RETURN is attempt 3 and leg attempt 1, got %+v", got)
+	}
+	_ = tk.MarkTransportRequested("LPN-1", now)
+	_ = tk.MarkTransportRejected("CONTAINER_BUSY", now)
+	if err := tk.NextAttempt(now, 2); err != nil {
+		t.Fatalf("the RETURN leg has its own budget of 2: %v", err)
+	}
+	_ = tk.MarkTransportRequested("LPN-1", now)
+	_ = tk.MarkTransportRejected("CONTAINER_BUSY", now)
+	if err := tk.NextAttempt(now, 2); !errors.Is(err, task.ErrAttemptExhausted) {
+		t.Fatalf("the RETURN leg's second attempt is its last, got %v", err)
+	}
+}

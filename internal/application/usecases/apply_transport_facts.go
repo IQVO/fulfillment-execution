@@ -159,7 +159,9 @@ func (uc *ApplyTransportFact) mutate(ctx context.Context, t *task.Task, f Transp
 	case TransportFactFailed:
 		return uc.saga().failAttempt(ctx, t, f.Reason, now)
 	case TransportFactArrived:
-		return false, uc.arrive(ctx, t, now)
+		return false, uc.release(ctx, t, now, t.MarkContainerArrived)
+	case TransportFactCompleted:
+		return false, uc.release(ctx, t, now, t.MarkTransportCompleted)
 	}
 	if err := markSimpleFact(t, f, now); err != nil {
 		return false, err
@@ -167,23 +169,22 @@ func (uc *ApplyTransportFact) mutate(ctx context.Context, t *task.Task, f Transp
 	return false, uc.Tasks.Save(ctx, t)
 }
 
-// markSimpleFact applies the two facts that only move the transport state.
+// markSimpleFact applies the fact that only moves the transport state.
 func markSimpleFact(t *task.Task, f TransportFact, now time.Time) error {
-	switch f.Kind {
-	case TransportFactAccepted:
+	if f.Kind == TransportFactAccepted {
 		return t.MarkTransportAccepted(f.OrderID, now)
-	case TransportFactCompleted:
-		return t.MarkTransportCompleted(now)
 	}
 	return fmt.Errorf("usecases: unsupported transport fact %q", f.Kind)
 }
 
-// arrive applies ContainerArrivedAtStation: a task waiting in
-// AwaitingContainer becomes Pending and enters the pool, so TaskAvailable
-// is raised now (it was not at creation).
-func (uc *ApplyTransportFact) arrive(ctx context.Context, t *task.Task, now time.Time) error {
+// release applies ContainerArrivedAtStation (a station destination) or
+// TransportCompleted (the only fact for a handoff destination): a task
+// waiting in AwaitingContainer becomes Pending and enters the pool, so
+// TaskAvailable is raised now (it was not at creation). A task that was
+// already released (arrival, then completion) announces nothing twice.
+func (uc *ApplyTransportFact) release(ctx context.Context, t *task.Task, now time.Time, mark func(time.Time) error) error {
 	was := t.Status()
-	if err := t.MarkContainerArrived(now); err != nil {
+	if err := mark(now); err != nil {
 		return err
 	}
 	if err := uc.Tasks.Save(ctx, t); err != nil {

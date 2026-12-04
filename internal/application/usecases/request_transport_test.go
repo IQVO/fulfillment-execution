@@ -17,6 +17,9 @@ const (
 	asrsSlot    = "WH1-AUTO-ASRS-ASRS1-02-14-S3"
 	asrsLogical = "WH1-AUTO-ASRS-ASRS1-00-00-S"
 	fwdBin      = "WH1-FWD-AMB-A01-01-01-A"
+	// replDest is what the producer names as a REPLENISH destination (a handoff
+	// MFC resolves), never the pick-face bin code.
+	replDest = "FWD1"
 )
 
 // scopedCommands wraps the memory outbox and records whether Enqueue ran
@@ -100,7 +103,7 @@ func replReq(id string, move *task.ReplenishmentMove, in usecases.TransportInput
 func TestRequestTransport_OffModeChangesNothing(t *testing.T) {
 	for _, mode := range []usecases.TransportMode{usecases.TransportModeOff, ""} {
 		f := newTransportFixture(mode)
-		tk := f.release(t, replReq("evt-1", asrsMove(t, "NORMAL"), usecases.TransportInput{ContainerID: "TOTE-1"}))
+		tk := f.release(t, replReq("evt-1", asrsMove(t, "NORMAL"), usecases.TransportInput{ContainerID: "TOTE-1", Destination: replDest}))
 		if tk.Status() != task.Pending {
 			t.Fatalf("mode %q: status must stay Pending, got %s", mode, tk.Status())
 		}
@@ -120,7 +123,7 @@ func TestRequestTransport_OffModeChangesNothing(t *testing.T) {
 // task-mutating unit of work, the task waiting for its container.
 func TestRequestTransport_FirstEnqueueReplenishFromAsrs(t *testing.T) {
 	f := newTransportFixture(usecases.TransportModeHTTP)
-	tk := f.release(t, replReq("evt-1", asrsMove(t, "NORMAL"), usecases.TransportInput{ContainerID: "TOTE-1"}))
+	tk := f.release(t, replReq("evt-1", asrsMove(t, "NORMAL"), usecases.TransportInput{ContainerID: "TOTE-1", Destination: replDest}))
 
 	cmds := f.commands.All()
 	if len(cmds) != 1 {
@@ -143,12 +146,12 @@ func TestRequestTransport_FirstEnqueueReplenishFromAsrs(t *testing.T) {
 
 func TestRequestTransport_PriorityUrgentFromRequestOrMissedCPT(t *testing.T) {
 	f := newTransportFixture(usecases.TransportModeHTTP)
-	f.release(t, replReq("evt-1", asrsMove(t, "URGENT"), usecases.TransportInput{ContainerID: "TOTE-1"}))
+	f.release(t, replReq("evt-1", asrsMove(t, "URGENT"), usecases.TransportInput{ContainerID: "TOTE-1", Destination: replDest}))
 	if got := firstCommand(t, f).Payload.Priority; got != "URGENT" {
 		t.Fatalf("an URGENT replenishment request is URGENT, got %s", got)
 	}
 	f2 := newTransportFixture(usecases.TransportModeHTTP)
-	req := replReq("evt-2", asrsMove(t, "NORMAL"), usecases.TransportInput{ContainerID: "TOTE-1"})
+	req := replReq("evt-2", asrsMove(t, "NORMAL"), usecases.TransportInput{ContainerID: "TOTE-1", Destination: replDest})
 	req.CPT = atomicEpoch.Add(-time.Minute)
 	f2.release(t, req)
 	if got := firstCommand(t, f2).Payload.Priority; got != "URGENT" {
@@ -165,7 +168,7 @@ func TestRequestTransport_NotEngagedWithoutContainerOrAsrsSlot(t *testing.T) {
 	plain := replenishmentMove(t, "NORMAL") // from_bin is a reserve rack, not an AS/RS slot
 	req := replenishRequest("evt-2", plain)
 	req.WorkUnitId = "replenish-req-10"
-	req.Transport = usecases.TransportInput{ContainerID: "TOTE-1"}
+	req.Transport = usecases.TransportInput{ContainerID: "TOTE-1", Destination: replDest}
 	tk = f.release(t, req)
 	if tk.Status() != task.Pending || len(f.commands.All()) != 0 {
 		t.Fatalf("a non-AS/RS from_bin never engages, got %s / %d commands", tk.Status(), len(f.commands.All()))
@@ -216,7 +219,7 @@ func TestDeriveTransportRoute_DerivesAsrsLogicalLocation(t *testing.T) {
 			continue
 		}
 		tk := task.NewReplenishmentTask("t-x", shared.NewCPT(atomicEpoch.Add(time.Hour)), "o", shared.NewCapabilitySet("replenish"), m)
-		route, ok := usecases.DeriveTransportRoute(tk, "", atomicEpoch)
+		route, ok := usecases.DeriveTransportRoute(tk, usecases.TransportInput{Destination: replDest}, atomicEpoch)
 		if ok != c.ok || route.Source != c.want {
 			t.Errorf("%q: want (%q,%v), got (%q,%v)", c.bin, c.want, c.ok, route.Source, ok)
 		}
@@ -335,7 +338,7 @@ func TestRequestTransport_ReturnLegIsGatedByModeAtCompletion(t *testing.T) {
 func assertReplenishCommand(t *testing.T, c ports.TransportCommand) {
 	t.Helper()
 	want := ports.TransportRequest{
-		RequestID: "rep1-attempt-1", ContainerID: "TOTE-1", Source: asrsLogical, Destination: fwdBin,
+		RequestID: "rep1-attempt-1", ContainerID: "TOTE-1", Source: asrsLogical, Destination: replDest,
 		Purpose: "REPLENISH", Priority: "NORMAL", DueBy: atomicEpoch.Add(time.Hour), IdempotencyKey: "rep1-attempt-1",
 	}
 	if c.Payload != want || c.ID != "rep1-attempt-1" || c.IdempotencyKey != "rep1-attempt-1" ||

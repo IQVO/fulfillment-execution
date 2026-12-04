@@ -14,6 +14,7 @@ import "time"
 func (t *Task) BeginReturnLeg(at time.Time) error {
 	switch t.transport.State {
 	case TransportArrivedAtStation, TransportCompleted:
+		t.transport.LegBase = t.transport.Attempt
 		t.transport.Attempt++
 		t.transport.OrderID = ""
 		t.transport.Refusal = ""

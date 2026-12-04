@@ -131,3 +131,23 @@ func TestKicker_CountsKicks(t *testing.T) {
 		t.Fatalf("expected 2 kicks, got %d", k.Count())
 	}
 }
+
+func TestTransportCommands_RetractClosesOnlyAnUnsentFutureRow(t *testing.T) {
+	ctx := context.Background()
+	s := memory.NewTransportCommands()
+	_ = s.Enqueue(ctx, ports.TransportCommand{ID: "future", NextAttemptAt: t0.Add(time.Minute), CreatedAt: t0})
+	_ = s.Enqueue(ctx, ports.TransportCommand{ID: "due", NextAttemptAt: t0, CreatedAt: t0})
+	_ = s.Enqueue(ctx, ports.TransportCommand{ID: "tried", NextAttemptAt: t0.Add(time.Minute), Attempts: 1, CreatedAt: t0})
+	for id, want := range map[string]bool{"future": true, "due": false, "tried": false, "ghost": false} {
+		got, err := s.Retract(ctx, id, t0)
+		if err != nil || got != want {
+			t.Errorf("%s: want %v, got %v %v", id, want, got, err)
+		}
+	}
+	if s.StatusOf("future") != memory.StatusFailed || s.StatusOf("due") != memory.StatusPending {
+		t.Fatalf("only the unsent future row is closed")
+	}
+	if again, _ := s.Retract(ctx, "future", t0); again {
+		t.Fatalf("a closed row is not retracted twice")
+	}
+}

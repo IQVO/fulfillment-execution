@@ -61,7 +61,15 @@ type Transport struct {
 	OrderID     string
 	State       TransportState
 	Refusal     string
+	// LegBase is the attempt counter at the start of the current leg (the
+	// pick leg starts at 0, the RETURN leg at the pick's last attempt). The
+	// counter itself only grows, so request ids are never reused; the retry
+	// budget (MaxAttempts) counts attempts inside one leg: LegAttempt.
+	LegBase int
 }
+
+// LegAttempt is the 1-based attempt number inside the current leg.
+func (tr Transport) LegAttempt() int { return tr.Attempt - tr.LegBase }
 
 // Transport returns the task's transport correlation value. A task created
 // without transport carries the zero value: TransportNone, Attempt 0, empty
@@ -154,7 +162,10 @@ func (t *Task) MarkContainerArrived(at time.Time) error {
 }
 
 // MarkTransportCompleted applies the TransportCompleted fact. Only an
-// accepted transport order can complete.
+// accepted transport order can complete. MFC raises
+// ContainerArrivedAtStation only for a STATION destination; a REPLENISH to
+// a handoff ends with TransportCompleted alone, so completion also releases
+// a task still waiting in AwaitingContainer (the container is there).
 func (t *Task) MarkTransportCompleted(at time.Time) error {
 	if t.transport.State.Terminal() {
 		return ErrTransportTerminal
@@ -163,6 +174,9 @@ func (t *Task) MarkTransportCompleted(at time.Time) error {
 		return ErrNoActiveTransport
 	}
 	t.transport.State = TransportCompleted
+	if t.status == AwaitingContainer {
+		t.status = Pending
+	}
 	return nil
 }
 
@@ -204,7 +218,7 @@ func (t *Task) MarkTransportRejected(reason string, at time.Time) error {
 func (t *Task) NextAttempt(at time.Time, maxAttempts int) error {
 	switch t.transport.State {
 	case TransportFailed, TransportRejected:
-		if t.transport.Attempt >= maxAttempts {
+		if t.transport.LegAttempt() >= maxAttempts {
 			return ErrAttemptExhausted
 		}
 		t.transport.Attempt++

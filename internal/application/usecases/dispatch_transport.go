@@ -135,7 +135,7 @@ func (uc *DispatchTransport) applyAnswer(ctx context.Context, cmd ports.Transpor
 // transient handles a retryable failure: reschedule the SAME id/key, or —
 // the window being spent — end the attempt as Failed ATTEMPT_DEADLINE.
 func (uc *DispatchTransport) transient(ctx context.Context, cmd ports.TransportCommand, t *task.Task, now time.Time) (bool, error) {
-	in := TransportPolicyInput{Failure: TransportFailure{Transient: true}, Attempt: t.Transport().Attempt,
+	in := TransportPolicyInput{Failure: TransportFailure{Transient: true}, Attempt: t.Transport().LegAttempt(),
 		SameKeyTries: cmd.Attempts + 1, AttemptStartedAt: cmd.CreatedAt, Now: now, Cfg: uc.Config.Retry}
 	action := NextTransportAction(in)
 	if action.Kind == RetrySameKey {

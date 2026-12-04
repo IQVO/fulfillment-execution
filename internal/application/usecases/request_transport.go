@@ -35,7 +35,7 @@ func (uc *RequestTransport) Prepare(t *task.Task, in TransportInput, now time.Ti
 	if !uc.Config.Enabled() || in.ContainerID == "" {
 		return nil, nil
 	}
-	route, ok := DeriveTransportRoute(t, in.Station, now)
+	route, ok := DeriveTransportRoute(t, in, now)
 	if !ok {
 		return nil, nil
 	}

@@ -64,7 +64,7 @@ func newSagaFixture(t *testing.T) *sagaFixture {
 // seed releases a REPLENISH task from the AS/RS (container TOTE-1): task
 // rep1, attempt 1 enqueued, AwaitingContainer.
 func (f *sagaFixture) seed() *task.Task {
-	return f.release(f.t, replReq("evt-seed", asrsMove(f.t, "NORMAL"), usecases.TransportInput{ContainerID: "TOTE-1"}))
+	return f.release(f.t, replReq("evt-seed", asrsMove(f.t, "NORMAL"), usecases.TransportInput{ContainerID: "TOTE-1", Destination: replDest}))
 }
 
 func (f *sagaFixture) fact(kind usecases.TransportFactKind, requestID, reason string) error {
@@ -523,7 +523,7 @@ func assertAttemptTwoCommand(t *testing.T, n ports.TransportCommand) {
 	if !n.NextAttemptAt.Equal(atomicEpoch.Add(30*time.Second)) || !n.CreatedAt.Equal(atomicEpoch.Add(30*time.Second)) {
 		t.Fatalf("backoff 30s, deadline clock starting when first due: %+v", n)
 	}
-	if n.Payload.ContainerID != "TOTE-1" || n.Payload.Source != asrsLogical || n.Payload.Destination != fwdBin || n.Payload.Purpose != "REPLENISH" {
+	if n.Payload.ContainerID != "TOTE-1" || n.Payload.Source != asrsLogical || n.Payload.Destination != replDest || n.Payload.Purpose != "REPLENISH" {
 		t.Fatalf("the route is copied from the previous attempt: %+v", n.Payload)
 	}
 }

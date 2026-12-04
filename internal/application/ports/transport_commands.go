@@ -59,6 +59,10 @@ type TransportCommands interface {
 	// Reschedule keeps the row PENDING for a later try of the SAME id and
 	// key, recording the new try count.
 	Reschedule(ctx context.Context, id string, nextAttemptAt time.Time, attempts int) error
+	// Retract closes (as failed) a PENDING row that was never sent: its
+	// NextAttemptAt is still after now, so no dispatcher can be sending it.
+	// It reports whether it retracted; any other row is left as it is.
+	Retract(ctx context.Context, id string, now time.Time) (bool, error)
 	MarkDone(ctx context.Context, id string, at time.Time) error
 	MarkFailed(ctx context.Context, id string, at time.Time) error
 }
