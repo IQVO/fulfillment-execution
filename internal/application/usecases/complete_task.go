@@ -36,6 +36,10 @@ type CompleteTask struct {
 	// WorkBatchCompleted. Nil means this completion runs exactly as
 	// before batching existed — every pre-existing caller and test.
 	Batches ports.WorkBatchRepo
+	// Transport, when non-nil, enqueues the RETURN transport of a completed
+	// goods-to-person pick's container back to automated storage (plan 05b,
+	// D4c), in the completion's unit of work. Nil: completion runs as before.
+	Transport *RequestTransport
 }
 
 // Execute completes taskId on behalf of stationId, with no confirmation
@@ -75,9 +79,18 @@ func (uc *CompleteTask) ExecuteWith(ctx context.Context, taskId shared.TaskId, s
 		}
 		extraEvents = evts
 	}
+	returnCmd, err := uc.prepareReturn(t, stationId, now)
+	if err != nil {
+		return err
+	}
 	err = atomically(ctx, uc.UnitOfWork, func(ctx context.Context) error {
 		if err := uc.Tasks.Save(ctx, t); err != nil {
 			return err
+		}
+		if returnCmd != nil {
+			if err := uc.Transport.Commands.Enqueue(ctx, *returnCmd); err != nil {
+				return err
+			}
 		}
 		events := []shared.DomainEvent{taskCompletedFor(t, stationId, now)}
 		events = append(events, transferFactFor(t, now)...)
@@ -87,10 +100,22 @@ func (uc *CompleteTask) ExecuteWith(ctx context.Context, taskId shared.TaskId, s
 	if err != nil {
 		return err
 	}
+	if returnCmd != nil {
+		uc.Transport.Kick()
+	}
 	if uc.Metrics != nil {
 		uc.Metrics.TaskCompleted(ctx, t.Type())
 	}
 	return nil
+}
+
+// prepareReturn starts the RETURN leg of a just-completed goods-to-person
+// pick; nil when the transport edge is absent or does not apply.
+func (uc *CompleteTask) prepareReturn(t *task.Task, stationId shared.StationId, now time.Time) (*ports.TransportCommand, error) {
+	if uc.Transport == nil {
+		return nil, nil
+	}
+	return uc.Transport.PrepareReturn(t, stationId, now)
 }
 
 // completeBatchMember applies a completion to the task's open work batch

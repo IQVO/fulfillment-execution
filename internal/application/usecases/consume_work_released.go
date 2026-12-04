@@ -48,6 +48,11 @@ type WorkReleasedRequest struct {
 	// for it). Only order work keeps it, as the task's order site (ADR
 	// 0065): a malformed value is ignored with a WARN, never an error.
 	SiteId string
+	// Transport is the container (and, for a goods-to-person pick, the
+	// station) the work needs, when the producer knows it (plan 05b). Nothing
+	// on the wire carries it today (ruling P5b-R3), so the consumer never
+	// sets it; the zero value leaves every task exactly as before.
+	Transport TransportInput
 }
 
 // ApplyWorkReleased applies one WorkReleased occurrence exactly once
@@ -178,7 +183,7 @@ func (uc *ApplyWorkReleased) createTask(ctx context.Context, req WorkReleasedReq
 	}
 	if req.Replenishment != nil {
 		// Replenishment work is neither order nor transfer work.
-		_, err := uc.CreateTask.ExecuteReplenishment(ctx, cpt, orderRef, required, *req.Replenishment)
+		_, err := uc.CreateTask.ExecuteReplenishmentFor(ctx, cpt, orderRef, required, *req.Replenishment, req.Transport)
 		return err
 	}
 	// The release ref is the ORDER id only for order-originated work;
@@ -193,7 +198,7 @@ func (uc *ApplyWorkReleased) createTask(ctx context.Context, req WorkReleasedReq
 	}
 	// The order's site is order-only too (ADR 0065): a transfer's site is
 	// inside its transfer block and nothing is stamped on top of it.
-	_, err := uc.CreateTask.ExecuteReleaseWithPickAtSite(ctx, taskType, cpt, orderRef, required, req.Fragile, req.GiftWrap, sourceOrderId, sourceLineNo, req.Transfer, req.Pick, uc.orderSite(ctx, req))
+	_, err := uc.CreateTask.ExecuteReleaseWithPickAtSiteFor(ctx, taskType, cpt, orderRef, required, req.Fragile, req.GiftWrap, sourceOrderId, sourceLineNo, req.Transfer, req.Pick, uc.orderSite(ctx, req), req.Transport)
 	return err
 }
 
