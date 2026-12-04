@@ -2,6 +2,7 @@ package ports
 
 import (
 	"context"
+	"errors"
 	"time"
 )
 
@@ -36,6 +37,11 @@ type TransportCommand struct {
 	NextAttemptAt time.Time
 	CreatedAt     time.Time
 }
+
+// ErrTransportRequestExists is returned by Enqueue when a REQUEST row with a
+// different command id already carries the same transport_request_id: a
+// request id is unique forever (P4-R21), enforced by the store.
+var ErrTransportRequestExists = errors.New("transport command: request id already enqueued")
 
 // TransportCommands is the command-outbox port.
 //

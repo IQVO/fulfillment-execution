@@ -63,7 +63,7 @@ func TestEquipmentCommands_RecordsCancelsAndRunsHook(t *testing.T) {
 }
 
 func cmd(id string, next time.Time) ports.TransportCommand {
-	return ports.TransportCommand{ID: id, TaskID: "t", Kind: ports.TransportCommandRequest, IdempotencyKey: id, NextAttemptAt: next, CreatedAt: next}
+	return ports.TransportCommand{ID: id, TaskID: "t", Kind: ports.TransportCommandRequest, Payload: ports.TransportRequest{RequestID: id}, IdempotencyKey: id, NextAttemptAt: next, CreatedAt: next}
 }
 
 func TestTransportCommands_DueOrderLimitAndStatus(t *testing.T) {

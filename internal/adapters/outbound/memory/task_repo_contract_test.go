@@ -1,0 +1,14 @@
+package memory_test
+
+import (
+	"testing"
+
+	"github.com/claudioed/fulfillment-execution/internal/adapters/outbound/memory"
+	"github.com/claudioed/fulfillment-execution/internal/adapters/outbound/repotest"
+	"github.com/claudioed/fulfillment-execution/internal/application/ports"
+)
+
+// The in-memory TaskRepo passes the same transport suite as Postgres.
+func TestTaskRepo_TransportContract(t *testing.T) {
+	repotest.RunTaskTransport(t, func(*testing.T) ports.TaskRepo { return memory.NewTaskRepo() })
+}

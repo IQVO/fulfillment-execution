@@ -44,6 +44,13 @@ func (s *TransportCommands) Enqueue(_ context.Context, cmd ports.TransportComman
 	if _, ok := s.rows[cmd.ID]; ok {
 		return nil
 	}
+	if cmd.Kind == ports.TransportCommandRequest {
+		for _, r := range s.rows {
+			if r.cmd.Kind == ports.TransportCommandRequest && r.cmd.Payload.RequestID == cmd.Payload.RequestID {
+				return ports.ErrTransportRequestExists
+			}
+		}
+	}
 	s.seq++
 	s.rows[cmd.ID] = &commandRow{cmd: cmd, status: StatusPending, seq: s.seq}
 	return nil
