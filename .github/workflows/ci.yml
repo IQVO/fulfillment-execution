@@ -239,17 +239,62 @@ jobs:
   # ============================================================
   integration:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
+    # The WCS e2e (cmd/execution/e2e_wcs_transport_integration_test.go, plan 05b D12)
+    # runs against the four RELEASED WCS images, each built from its pinned release
+    # commit below (GHCR is amd64-only: never pulled; kind is banned). Raising a pin
+    # is a deliberate change (a new sha here and in scripts/e2e-wcs-images.sh, the
+    # e2e rerun), never `develop`.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Check out material-flow-control (pinned commit)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: IQVO/material-flow-control
+          ref: bc26b63e2d74ebb22162eb0f452b881006cfb316 # v0.1.1
+          path: .e2e/material-flow-control
+      - name: Check out asrs-control (pinned commit)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: IQVO/asrs-control
+          ref: 1ed1375a06cd447574b613795d129ca7fa826c87 # v0.1.2
+          path: .e2e/asrs-control
+      - name: Check out amr-fleet-control (pinned commit)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: IQVO/amr-fleet-control
+          ref: c9a54ba4a7a01191d960ca02ee5fa21246e4ab14 # v0.1.1
+          path: .e2e/amr-fleet-control
+      - name: Check out the equipment emulator (pinned commit)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: IQVO/equipment-emulator
+          ref: b58201e14342c99f5033327214ea317eb2a17962 # v0.1.0
+          path: .e2e/equipment-emulator
+      - name: Build the four WCS images (BuildKit)
+        run: |
+          set -euo pipefail
+          docker build -t material-flow-control:e2e .e2e/material-flow-control
+          docker build -t asrs-control:e2e .e2e/asrs-control
+          docker build -t amr-fleet-control:e2e .e2e/amr-fleet-control
+          docker build -t equipment-emulator:e2e .e2e/equipment-emulator
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
       # Every Postgres and Kafka integration test boots its own container via
       # testcontainers (the runner's Docker daemon); there is no service
-      # container and no DATABASE_URL.
-      - name: Integration tests
-        run: go test -tags=integration ./... -race -count=1
+      # container and no DATABASE_URL. The WCS e2e also starts the four images
+      # above, Mosquitto and one docker network.
+      # -timeout 30m: a hang guard above the e2e's summed bounded waits (the
+      # default 10 min would panic before them and lose the container-log dumps).
+      - name: Integration tests (Postgres, Kafka, Mosquitto and the four WCS images)
+        env:
+          MATERIAL_FLOW_CONTROL_IMAGE: material-flow-control:e2e
+          ASRS_CONTROL_IMAGE: asrs-control:e2e
+          AMR_FLEET_CONTROL_IMAGE: amr-fleet-control:e2e
+          EQUIPMENT_EMULATOR_IMAGE: equipment-emulator:e2e
+          AMR_FLEET_CONTROL_MAP: ${{ github.workspace }}/.e2e/amr-fleet-control/config/map.example.yaml
+        run: go test -tags=integration ./... -race -count=1 -timeout 30m
 
   # Fast, BLOCKING test-quality sensor: runs on every push/PR.
   # Subset picked by measurement — ./internal/domain/task holds 16 of the
