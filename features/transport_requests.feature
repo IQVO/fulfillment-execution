@@ -217,13 +217,12 @@ Feature: Container transport requests to material-flow-control
     When Station "PK1" calls claimNext for task type "PICK"
     Then the response status is 200
 
-  # Task 7 carry, DOCUMENTS CURRENT BEHAVIOUR (flagged for the reviewer): a
-  # command row that cannot be dispatched (a poison row) is quarantined, then
-  # closed FAILED once older than the attempt deadline. No
-  # TaskTransportExhausted is published; the task keeps waiting and only the
-  # CPT-missed sweep surfaces it.
+  # Task 7 carry, ruling P5b-R6: a command row that cannot be dispatched (a
+  # poison row) is quarantined, then closed FAILED once older than the attempt
+  # deadline. The closure and TaskTransportExhausted (reason DISPATCH_FAILED)
+  # are ONE unit of work, published exactly once; the task keeps waiting.
   @bdd
-  Scenario: A quarantined poison command row is surfaced only by the CPT sweep
+  Scenario: A quarantined poison command row is escalated, exactly once
     Given the material-flow-control mode is "http"
     And the transport command row of the next task cannot be dispatched
     When a REPLENISH task for "rep-1" is released from bin "WH1-AUTO-ASRS-A1-03-07-02" to destination "WH1-FWD-01" for container "TOTE-1" due in 20 minutes
@@ -233,8 +232,16 @@ Feature: Container transport requests to material-flow-control
     And the transport dispatcher runs
     Then the transport command "{task}-attempt-1" is "FAILED"
     And the wire requests, in order, are ""
-    And no "TaskTransportExhausted" domain event is recorded
+    And exactly 1 "TaskTransportExhausted" domain events is recorded
+    And the published TaskTransportExhausted is keyed by "{task}" with type "com.warehouse.wes.fulfillment-execution.task.TaskTransportExhausted" and data:
+      | task_id                   | {task}           |
+      | container_id              | TOTE-1           |
+      | last_transport_request_id | {task}-attempt-1 |
+      | reason                    | DISPATCH_FAILED  |
     And the "REPLENISH" Task for order "rep-1" has status "AwaitingContainer"
     When the clock advances by 20 minutes
     And the CPT-missed sweep runs
     Then 1 task was reported as CPT-missed
+    When the clock advances by 60 minutes
+    And the transport dispatcher runs
+    Then exactly 1 "TaskTransportExhausted" domain events is recorded

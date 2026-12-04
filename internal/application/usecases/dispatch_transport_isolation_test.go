@@ -97,6 +97,9 @@ func TestDispatchTransport_PoisonRowIsFailedOncePastTheAttemptDeadline(t *testin
 	if row == nil || f.commands.StatusOf(row.ID) != "FAILED" {
 		t.Fatalf("the row must be FAILED, got status %q", f.commands.StatusOf("rep1-attempt-1"))
 	}
+	if n := len(f.exhausted()); n != 1 {
+		t.Fatalf("closing the row FAILED must publish one TaskTransportExhausted, got %d", n)
+	}
 }
 
 // A cancelled context (shutdown) mid-pass is not a poison row: nothing is

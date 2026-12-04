@@ -83,14 +83,24 @@ const poisonBackoffMax = 30 * time.Second
 // failure, so the same id and key are tried again and MFC's idempotency
 // makes a replay harmless. Once the row is older than the attempt deadline
 // (measured from its persisted CreatedAt) it is closed FAILED and logged at
-// ERROR: the task then waits for the CPT sweep and an operator, like any
-// stalled saga, instead of the row being retried forever.
+// ERROR instead of being retried forever. A REQUEST row closed FAILED ends
+// the saga, so the closure and TaskTransportExhausted are ONE unit of work
+// (P5b-R6); a CANCEL row has no saga to escalate and is only closed.
 func (uc *DispatchTransport) quarantine(ctx context.Context, cmd ports.TransportCommand, cause error) error {
 	now := uc.Clock.Now()
 	spent := !now.Before(cmd.CreatedAt.Add(uc.Config.Retry.AttemptDeadline))
 	transportLogger(uc.Logger).ErrorContext(ctx, "transport command failed to dispatch, quarantined",
 		"command_id", logSafe(cmd.ID), "task_id", logSafe(cmd.TaskID), "kind", string(cmd.Kind),
 		"attempts", cmd.Attempts+1, "closed", spent, "error", logSafe(cause.Error()))
+	if spent && cmd.Kind == ports.TransportCommandRequest {
+		if err := atomically(ctx, uc.UnitOfWork, func(ctx context.Context) error { return uc.exhaustRow(ctx, cmd, now, cause) }); err == nil {
+			return nil
+		}
+		// The task could not be read or saved: never close the row FAILED without the event.
+		return atomically(ctx, uc.UnitOfWork, func(ctx context.Context) error {
+			return uc.Commands.Reschedule(ctx, cmd.ID, now.Add(poisonBackoffMax), cmd.Attempts+1)
+		})
+	}
 	return atomically(ctx, uc.UnitOfWork, func(ctx context.Context) error {
 		if spent {
 			return uc.Commands.MarkFailed(ctx, cmd.ID, now)
@@ -101,6 +111,39 @@ func (uc *DispatchTransport) quarantine(ctx context.Context, cmd ports.Transport
 		}
 		return uc.Commands.Reschedule(ctx, cmd.ID, now.Add(wait), cmd.Attempts+1)
 	})
+}
+
+// reasonDispatchFailed is the exhaustion reason of a REQUEST row quarantined past its deadline.
+const reasonDispatchFailed = "DISPATCH_FAILED"
+
+// exhaustRow closes a spent REQUEST row FAILED and, if the row is still the
+// task's CURRENT attempt in an active transport state, ends the attempt as
+// Failed and publishes TaskTransportExhausted (saga.stall). A terminal state
+// means a fact or the saga already ended the attempt (and published): no
+// second event.
+func (uc *DispatchTransport) exhaustRow(ctx context.Context, cmd ports.TransportCommand, now time.Time, cause error) error {
+	t, readErr := uc.Tasks.FindById(ctx, shared.TaskId(cmd.TaskID))
+	if err := uc.Commands.MarkFailed(ctx, cmd.ID, now); err != nil {
+		return err
+	}
+	if readErr != nil {
+		// The task row is unreadable (the usual poison): the aggregate can not
+		// be moved, but the operators are still told, from the row alone.
+		_, attempt, _ := parseTransportRequestID(cmd.Payload.RequestID)
+		detail := logSafe(cause.Error() + "; task unreadable: " + readErr.Error())
+		return uc.Publisher.Publish(ctx, shared.NewTaskTransportExhausted(shared.TaskId(cmd.TaskID), "", cmd.Payload.ContainerID,
+			attempt, cmd.Payload.RequestID, reasonDispatchFailed, detail, now))
+	}
+	if t == nil || cmd.Payload.RequestID != t.RequestIDFor(t.Transport().Attempt) {
+		return nil
+	}
+	if err := t.MarkTransportFailed(reasonDispatchFailed, now); err != nil {
+		if isTransportStateConflict(err) {
+			return nil
+		}
+		return err
+	}
+	return uc.saga().stall(ctx, t, TransportAction{Kind: Stall, Reason: reasonDispatchFailed, Detail: logSafe(cause.Error())}, now)
 }
 
 func (uc *DispatchTransport) saga() *transportSaga {
