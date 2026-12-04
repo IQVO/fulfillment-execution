@@ -220,14 +220,18 @@ func retract(t *testing.T, h CommandsHarness) {
 	ctx := context.Background()
 	now := base
 	enqueue(t, h, cmd("fut", "fut-attempt-1", now.Add(time.Minute), now))
-	enqueue(t, h, cmd("due", "due-attempt-1", now, now))
+	enqueue(t, h, cmd("due", "due-attempt-1", now.Add(-time.Minute), now))
+	// Boundary (RULING: equal to now counts as due, so it is NOT retractable;
+	// one microsecond later is still in the future, so it is).
+	enqueue(t, h, cmd("edge", "edge-attempt-1", now, now))
+	enqueue(t, h, cmd("after", "after-attempt-1", now.Add(time.Microsecond), now))
 	enqueue(t, h, cmd("tried", "tried-attempt-1", now.Add(time.Minute), now))
 	must(t, h.Store.Reschedule(ctx, "tried-attempt-1", now.Add(time.Minute), 1))
 	enqueue(t, h, cmd("done", "done-attempt-1", now.Add(time.Minute), now))
 	must(t, h.Store.MarkDone(ctx, "done-attempt-1", now))
 
 	for id, want := range map[string]bool{
-		"fut-attempt-1": true, "due-attempt-1": false, "tried-attempt-1": false, "done-attempt-1": false, "ghost": false,
+		"fut-attempt-1": true, "due-attempt-1": false, "edge-attempt-1": false, "after-attempt-1": true, "tried-attempt-1": false, "done-attempt-1": false, "ghost": false,
 	} {
 		got, err := h.Store.Retract(ctx, id, now)
 		must(t, err)
@@ -235,8 +239,8 @@ func retract(t *testing.T, h CommandsHarness) {
 			t.Errorf("Retract(%s) = %v, want %v", id, got, want)
 		}
 	}
-	if due, _ := h.Store.Due(ctx, now.Add(time.Hour), 10); !slices.Equal(ids(due), []string{"due-attempt-1", "tried-attempt-1"}) {
-		t.Fatalf("after retracting, due = %v, want only the due and the tried rows", ids(due))
+	if due, _ := h.Store.Due(ctx, now.Add(time.Hour), 10); !slices.Equal(ids(due), []string{"due-attempt-1", "edge-attempt-1", "tried-attempt-1"}) {
+		t.Fatalf("after retracting, due = %v, want only the due, edge and tried rows", ids(due))
 	}
 	if again, _ := h.Store.Retract(ctx, "fut-attempt-1", now); again {
 		t.Fatal("a retracted row must not retract twice")
