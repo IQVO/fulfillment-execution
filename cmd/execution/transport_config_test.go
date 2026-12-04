@@ -35,6 +35,7 @@ func TestLoadBootConfig_TransportHTTPModeReadsEveryKnob(t *testing.T) {
 		"MATERIAL_FLOW_CONTROL_MODE":           " HTTP ",
 		"MATERIAL_FLOW_CONTROL_BASE_URL":       "http://mfc.invalid",
 		"MATERIAL_FLOW_CONTROL_CONSUMER_GROUP": "g-mfc",
+		"MATERIAL_FLOW_CONTROL_PICK_STATION":   " PK1 ",
 		"TRANSPORT_MAX_ATTEMPTS":               "2",
 		"TRANSPORT_ATTEMPT_DEADLINE":           "90s",
 		"TRANSPORT_RETRY_BACKOFF":              "5s, 1m",
@@ -43,7 +44,7 @@ func TestLoadBootConfig_TransportHTTPModeReadsEveryKnob(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	tc := cfg.transport
-	if !tc.config.Enabled() || tc.baseURL != "http://mfc.invalid" || tc.consumerGroup != "g-mfc" {
+	if !tc.config.Enabled() || tc.baseURL != "http://mfc.invalid" || tc.consumerGroup != "g-mfc" || tc.pickStation != "PK1" {
 		t.Fatalf("transport = %+v", tc)
 	}
 	r := tc.config.Retry

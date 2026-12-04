@@ -245,3 +245,65 @@ Feature: Container transport requests to material-flow-control
     When the clock advances by 60 minutes
     And the transport dispatcher runs
     Then exactly 1 "TaskTransportExhausted" domain events is recorded
+
+  # W0.3a (plan 05b, P5b-R3 closed for PICK): the container id arrives on the
+  # WorkReleased wire as pick.container_id, through the real consumer.
+  @bdd
+  Scenario: A released pick carrying a container id from automated storage requests a transport
+    Given the material-flow-control mode is "http"
+    And the goods-to-person pick station is "PK1"
+    When work planning publishes a WorkReleased event "evt-pc1" with:
+      | path_id            | pick-zone-a               |
+      | work_unit_id       | wu-pc1                    |
+      | ref                | order-pc1                 |
+      | cpt_minutes        | 60                        |
+      | pick.sku           | SKU-1                     |
+      | pick.quantity      | 1                         |
+      | pick.unit          | EACH                      |
+      | pick.site_id       | WH1                       |
+      | pick.from_bin      | WH1-AUTO-ASRS-A1-03-07-02 |
+      | pick.container_id  | TOTE-1                    |
+    Then the consumer accepts the message
+    And the "PICK" Task for order "wu-pc1" has status "AwaitingContainer"
+    And exactly 1 transport command is queued
+    And the transport command "task-1-attempt-1" is a "REQUEST" for purpose "PICK" from "WH1-AUTO-ASRS-A1-00-00-S" to "PK1" for container "TOTE-1"
+
+  # A pick without a container id (an old producer, a multi-tote line) behaves
+  # exactly as today.
+  @bdd
+  Scenario: A released pick without a container id is not engaged
+    Given the material-flow-control mode is "http"
+    And the goods-to-person pick station is "PK1"
+    When work planning publishes a WorkReleased event "evt-wu-pc2" with:
+      | path_id            | pick-zone-a               |
+      | work_unit_id       | wu-pc2                    |
+      | ref                | order-wu-pc2                 |
+      | cpt_minutes        | 60                        |
+      | pick.sku           | SKU-1                     |
+      | pick.quantity      | 1                         |
+      | pick.unit          | EACH                      |
+      | pick.site_id       | WH1                       |
+      | pick.from_bin      | WH1-AUTO-ASRS-A1-03-07-02 |
+    Then the consumer accepts the message
+    And the "PICK" Task for order "wu-pc2" has status "PENDING"
+    And exactly 0 transport commands are queued
+
+  # MATERIAL_FLOW_CONTROL_MODE=off: a container id on the wire engages nothing.
+  @bdd
+  Scenario: A released pick with a container id while the mode is off is not engaged
+    Given the material-flow-control mode is "off"
+    And the goods-to-person pick station is "PK1"
+    When work planning publishes a WorkReleased event "evt-wu-pc3" with:
+      | path_id            | pick-zone-a               |
+      | work_unit_id       | wu-pc3                    |
+      | ref                | order-wu-pc3                 |
+      | cpt_minutes        | 60                        |
+      | pick.sku           | SKU-1                     |
+      | pick.quantity      | 1                         |
+      | pick.unit          | EACH                      |
+      | pick.site_id       | WH1                       |
+      | pick.from_bin      | WH1-AUTO-ASRS-A1-03-07-02 |
+      | pick.container_id  | TOTE-1                    |
+    Then the consumer accepts the message
+    And the "PICK" Task for order "wu-pc3" has status "PENDING"
+    And exactly 0 transport commands are queued

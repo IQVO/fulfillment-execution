@@ -20,6 +20,10 @@ type transportBootConfig struct {
 	config        usecases.TransportConfig
 	baseURL       string
 	consumerGroup string
+	// pickStation is the goods-to-person station a released PICK whose wire
+	// carries a container id is sent to (W0.3a). Empty: such a pick does not
+	// engage the transport path, exactly as before.
+	pickStation string
 }
 
 // parseTransportBootConfig validates MATERIAL_FLOW_CONTROL_MODE,
@@ -32,6 +36,7 @@ type transportBootConfig struct {
 func parseTransportBootConfig(env func(string) string) (transportBootConfig, error) {
 	cfg := transportBootConfig{
 		baseURL:       strings.TrimSpace(env("MATERIAL_FLOW_CONTROL_BASE_URL")),
+		pickStation:   strings.TrimSpace(env("MATERIAL_FLOW_CONTROL_PICK_STATION")),
 		consumerGroup: inboundkafka.MaterialFlowConsumerGroup(strings.TrimSpace(env("MATERIAL_FLOW_CONTROL_CONSUMER_GROUP"))),
 	}
 	var errs []error

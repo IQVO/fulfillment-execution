@@ -163,6 +163,8 @@ func run(ctx context.Context) error {
 		Processed:  storage.processedEvents,
 		Catalogue:  catalogue.catalogue,
 		UnitOfWork: storage.uow,
+		// The WorkReleased wire names a container, never a station (W0.3a).
+		PickStation: cfg.transport.pickStation,
 	}, logger)
 	defer closeConsumer()
 

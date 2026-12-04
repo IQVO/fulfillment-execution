@@ -175,6 +175,13 @@ func (w *world) aGoodsToPersonPickIsReleased(order, from, container, station str
 // theDispatcherRuns drains every row due now, like the dispatcher goroutine
 // does on its poll. An error (a poison row) is logged by the use case and
 // ends the drain; the next run retries.
+// thePickStationIs configures the station a released PICK carrying a
+// container id is sent to (MATERIAL_FLOW_CONTROL_PICK_STATION).
+func (w *world) thePickStationIs(station string) error {
+	w.w2.workConsumer.Apply.PickStation = station
+	return nil
+}
+
 func (w *world) theDispatcherRuns() error {
 	ts, err := w.transportReady()
 	if err != nil {
@@ -208,6 +215,7 @@ func (w *world) registerTransportSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^a REPLENISH task for "([^"]*)" is released from bin "([^"]*)" to destination "([^"]*)" for container "([^"]*)" due in (\d+) minutes$`, w.aReplenishIsReleasedDue)
 	sc.Step(`^a REPLENISH task for "([^"]*)" is released from bin "([^"]*)" with no destination for container "([^"]*)"$`, w.aReplenishIsReleasedWithoutDestination)
 	sc.Step(`^a goods-to-person PICK task for "([^"]*)" is released from bin "([^"]*)" for container "([^"]*)" to station "([^"]*)"$`, w.aGoodsToPersonPickIsReleased)
+	sc.Step(`^the goods-to-person pick station is "([^"]*)"$`, w.thePickStationIs)
 	sc.Step(`^the transport dispatcher runs$`, w.theDispatcherRuns)
 	sc.Step(`^no material-flow-control consumer is built$`, w.noConsumerIsBuilt)
 	w.registerTransportFactSteps(sc)
