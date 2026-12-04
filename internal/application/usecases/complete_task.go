@@ -59,43 +59,17 @@ func (uc *CompleteTask) Execute(ctx context.Context, taskId shared.TaskId, stati
 // ones. The completion publishes the executed move on TaskCompleted. For any
 // other task the inputs must be empty (task.ErrNotRelocationTask otherwise).
 func (uc *CompleteTask) ExecuteWith(ctx context.Context, taskId shared.TaskId, stationId shared.StationId, in task.RelocationConfirmation) error {
-	t, err := uc.Tasks.FindById(ctx, taskId)
-	if err != nil {
-		return err
-	}
-	if t == nil {
-		return ErrTaskNotFound
-	}
-
 	now := uc.Clock.Now()
-	if err := completeAggregate(t, stationId, now, in); err != nil {
+	var t *task.Task
+	var returnCmd *ports.TransportCommand
+	// The read, the mutation and the save share ONE unit of work: FindById
+	// takes the row lock (FOR UPDATE) held to commit, so a transport fact
+	// applied meanwhile is never overwritten, and the lock order stays
+	// task THEN command.
+	err := atomically(ctx, uc.UnitOfWork, func(ctx context.Context) error {
+		var err error
+		t, returnCmd, err = uc.completeInTx(ctx, taskId, stationId, now, in)
 		return err
-	}
-	var extraEvents []shared.DomainEvent
-	if uc.Batches != nil {
-		evts, err := uc.completeBatchMember(ctx, t, now)
-		if err != nil {
-			return err
-		}
-		extraEvents = evts
-	}
-	returnCmd, err := uc.prepareReturn(t, stationId, now)
-	if err != nil {
-		return err
-	}
-	err = atomically(ctx, uc.UnitOfWork, func(ctx context.Context) error {
-		if err := uc.Tasks.Save(ctx, t); err != nil {
-			return err
-		}
-		if returnCmd != nil {
-			if err := uc.Transport.Commands.Enqueue(ctx, *returnCmd); err != nil {
-				return err
-			}
-		}
-		events := []shared.DomainEvent{taskCompletedFor(t, stationId, now)}
-		events = append(events, transferFactFor(t, now)...)
-		events = append(events, extraEvents...)
-		return uc.Publisher.Publish(ctx, events...)
 	})
 	if err != nil {
 		return err
@@ -107,6 +81,42 @@ func (uc *CompleteTask) ExecuteWith(ctx context.Context, taskId shared.TaskId, s
 		uc.Metrics.TaskCompleted(ctx, t.Type())
 	}
 	return nil
+}
+
+// completeInTx is the body of ExecuteWith inside the unit of work.
+func (uc *CompleteTask) completeInTx(ctx context.Context, taskId shared.TaskId, stationId shared.StationId, now time.Time, in task.RelocationConfirmation) (*task.Task, *ports.TransportCommand, error) {
+	t, err := uc.Tasks.FindById(ctx, taskId)
+	if err != nil {
+		return nil, nil, err
+	}
+	if t == nil {
+		return nil, nil, ErrTaskNotFound
+	}
+	if err := completeAggregate(t, stationId, now, in); err != nil {
+		return nil, nil, err
+	}
+	var extraEvents []shared.DomainEvent
+	if uc.Batches != nil {
+		if extraEvents, err = uc.completeBatchMember(ctx, t, now); err != nil {
+			return nil, nil, err
+		}
+	}
+	returnCmd, err := uc.prepareReturn(t, stationId, now)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := uc.Tasks.Save(ctx, t); err != nil {
+		return nil, nil, err
+	}
+	if returnCmd != nil {
+		if err := uc.Transport.Commands.Enqueue(ctx, *returnCmd); err != nil {
+			return nil, nil, err
+		}
+	}
+	events := []shared.DomainEvent{taskCompletedFor(t, stationId, now)}
+	events = append(events, transferFactFor(t, now)...)
+	events = append(events, extraEvents...)
+	return t, returnCmd, uc.Publisher.Publish(ctx, events...)
 }
 
 // prepareReturn starts the RETURN leg of a just-completed goods-to-person

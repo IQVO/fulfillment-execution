@@ -34,31 +34,51 @@ type CancelTransportForTask struct {
 
 // Execute enqueues the CANCEL command of taskId's current request id. With
 // the edge off, or no transport in flight, it does nothing.
+//
+// Everything runs in ONE unit of work and takes locks in the fleet's order,
+// task THEN command: the task is read through the locking FindById (so a
+// fact applied concurrently cannot be overwritten by this whole-row Save),
+// then Retract/Enqueue touch the command row, as the dispatcher and the
+// fact consumer do.
 func (uc *CancelTransportForTask) Execute(ctx context.Context, taskId shared.TaskId) error {
 	if !uc.Config.Enabled() {
 		return nil
 	}
-	t, err := uc.Tasks.FindById(ctx, taskId)
-	if err != nil {
+	now := uc.Clock.Now()
+	enqueued := false
+	err := atomically(ctx, uc.UnitOfWork, func(ctx context.Context) error {
+		var err error
+		enqueued, err = uc.cancelInTx(ctx, taskId, now)
+		return err
+	})
+	if err != nil || !enqueued {
 		return err
 	}
+	if uc.Kicker != nil {
+		uc.Kicker.Kick()
+	}
+	return nil
+}
+
+// cancelInTx runs inside the unit of work; it reports whether a CANCEL
+// command was enqueued (false: nothing in flight, or the unsent request was
+// retracted).
+func (uc *CancelTransportForTask) cancelInTx(ctx context.Context, taskId shared.TaskId, now time.Time) (bool, error) {
+	t, err := uc.Tasks.FindById(ctx, taskId)
+	if err != nil {
+		return false, err
+	}
 	if t == nil {
-		return ErrTaskNotFound
+		return false, ErrTaskNotFound
 	}
 	tr := t.Transport()
 	if !tr.State.Active() {
-		return nil
+		return false, nil
 	}
-	now := uc.Clock.Now()
 	requestID := t.RequestIDFor(tr.Attempt)
-	retracted := false
-	err = atomically(ctx, uc.UnitOfWork, func(ctx context.Context) error {
-		var rerr error
-		retracted, rerr = uc.retractUnsent(ctx, t, requestID, now)
-		return rerr
-	})
+	retracted, err := uc.retractUnsent(ctx, t, requestID, now)
 	if err != nil || retracted {
-		return err
+		return false, err
 	}
 	key := cancelKeyPrefix + requestID
 	cmd := ports.TransportCommand{
@@ -66,13 +86,10 @@ func (uc *CancelTransportForTask) Execute(ctx context.Context, taskId shared.Tas
 		Payload:        ports.TransportRequest{RequestID: requestID, ContainerID: tr.ContainerID, IdempotencyKey: key},
 		IdempotencyKey: key, NextAttemptAt: now, CreatedAt: now,
 	}
-	if err := atomically(ctx, uc.UnitOfWork, func(ctx context.Context) error { return uc.Commands.Enqueue(ctx, cmd) }); err != nil {
-		return err
+	if err := uc.Commands.Enqueue(ctx, cmd); err != nil {
+		return false, err
 	}
-	if uc.Kicker != nil {
-		uc.Kicker.Kick()
-	}
-	return nil
+	return true, nil
 }
 
 // retractUnsent withdraws the current attempt's REQUEST when it is still in
