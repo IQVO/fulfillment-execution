@@ -203,10 +203,14 @@ func (t *Task) finish() {
 }
 
 // EnterAwaitingContainer moves a Pending task whose container is being
-// moved out of automated storage (a transport in flight: Requested or
-// Accepted) into AwaitingContainer (plan 05b, D3). While there the task is
-// never available — IsAvailable is false regardless of CPT — and
-// MarkContainerArrived flips it back to Pending.
+// moved out of automated storage into AwaitingContainer (plan 05b, D3).
+// Entry requires a transport still on its way — Requested or Accepted.
+// An ArrivedAtStation transport is refused with ErrNoActiveTransport: the
+// container is already there, so there is nothing to wait for, and a task
+// parked here would be stranded (never claimable, no arrival left to
+// flip it back). While AwaitingContainer the task is never available —
+// IsAvailable is false regardless of CPT — and MarkContainerArrived flips
+// it back to Pending.
 func (t *Task) EnterAwaitingContainer() error {
 	if t.status == Completed {
 		return ErrAlreadyCompleted
@@ -214,7 +218,7 @@ func (t *Task) EnterAwaitingContainer() error {
 	if t.status != Pending {
 		return ErrAlreadyClaimed
 	}
-	if !t.transport.State.Active() {
+	if t.transport.State != TransportRequested && t.transport.State != TransportAccepted {
 		return ErrNoActiveTransport
 	}
 	t.status = AwaitingContainer

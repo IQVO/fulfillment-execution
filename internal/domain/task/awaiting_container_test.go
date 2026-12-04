@@ -50,6 +50,26 @@ func TestEnterAwaitingContainer_RefusedWithoutActiveTransport(t *testing.T) {
 	}
 }
 
+// Rule 4 (task 2 review F1): entry requires a transport in Requested or
+// Accepted — an already-arrived container leaves nothing to wait for. The
+// arrival fact can beat the enter (the same race that lets it beat the
+// answer application), and admitting it here would strand the task:
+// AwaitingContainer with no further arrival ever coming, never claimable.
+func TestEnterAwaitingContainer_RefusedAfterArrival(t *testing.T) {
+	tk := newPickTask()
+	mustTransport(t, tk.MarkTransportRequested("LPN-1", now))
+	mustTransport(t, tk.MarkContainerArrived(now)) // arrival beats the await
+	if err := tk.EnterAwaitingContainer(); !errors.Is(err, task.ErrNoActiveTransport) {
+		t.Fatalf("entering AwaitingContainer after the container arrived must be refused with ErrNoActiveTransport, got %v", err)
+	}
+	if tk.Status() != task.Pending {
+		t.Fatalf("a refused enter must keep the task claimable, got %s", tk.Status())
+	}
+	if !tk.IsAvailable(now) {
+		t.Fatal("the task whose container already arrived must stay available")
+	}
+}
+
 // Rule 4: only a Pending task can start waiting — a claimed task is already
 // being worked, a completed one is done.
 func TestEnterAwaitingContainer_RefusedFromClaimedAndCompleted(t *testing.T) {
