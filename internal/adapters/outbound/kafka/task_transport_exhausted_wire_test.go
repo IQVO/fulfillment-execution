@@ -18,8 +18,9 @@ const exhaustedData = `{"task_id":"task-rep-1","order_ref":"req-9","container_id
 	"last_transport_request_id":"task-rep-1-attempt-3","reason":"CONTAINER_BUSY",
 	"detail":"attempts exhausted (3 of 3), last failure CONTAINER_BUSY","exhausted_at":"2026-09-30T15:00:00Z"}`
 
-// Plan 05b D8: TaskTransportExhausted goes to the integration topic (where
-// exception-management consumes it) keyed by the task id, dataschema :v1.
+// Plan 05b D8: TaskTransportExhausted goes to the integration topic (which
+// exception-management will consume once W0.5c lands; it ignores the type
+// today) keyed by the task id, dataschema :v1.
 func TestGolden_Integration_TaskTransportExhausted(t *testing.T) {
 	p := outboundkafka.NewPublisherWithWriter(nil, nil, nil, goldenID1)
 	encs, err := p.Encode(context.Background(), exhaustedEvent())

@@ -10,8 +10,9 @@ import (
 // TaskTransportExhaustedData is the payload of a published
 // TaskTransportExhausted event (plan 05b, D8): a task whose transport saga
 // stalled — attempts spent, or a refusal no retry can fix.
-// exception-management consumes it from the integration topic and opens the
-// case. Every field comes straight off the domain event.
+// exception-management does NOT consume it yet (it ignores the type until
+// plan W0.5c lands a handler and policy); until then it reaches analytics
+// only. Every field comes straight off the domain event.
 type TaskTransportExhaustedData struct {
 	TaskId                 string    `json:"task_id"`
 	OrderRef               string    `json:"order_ref"`

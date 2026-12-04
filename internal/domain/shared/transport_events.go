@@ -4,9 +4,9 @@ import "time"
 
 // TaskTransportExhausted is raised when a task's transport saga stalls
 // (plan 05b, D8): the attempts are spent, or MFC refused in a way no retry
-// can fix. It is the escalation fact exception-management already consumes
-// from warehouse.fulfillment.events (it opens the case); no REST call goes
-// to it. Reason is the canonical upper-case code of the last failure
+// can fix. It is the escalation fact on warehouse.fulfillment.events;
+// exception-management does not consume it yet (plan W0.5c will, and open the
+// case), so today it reaches analytics only. No REST call goes to it. Reason is the canonical upper-case code of the last failure
 // (CONTAINER_BUSY, DESTINATION_UNREACHABLE, ATTEMPT_DEADLINE, ...), Detail
 // a short human sentence, Attempts the attempt counter at the stall and
 // LastTransportRequestId the id of that last attempt.
