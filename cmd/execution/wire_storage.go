@@ -36,6 +36,9 @@ type storageAdapters struct {
 	processedEvents   ports.ProcessedEvents
 	consolidationRepo ports.OrderConsolidationRepo
 	workBatchRepo     ports.WorkBatchRepo
+	// transportCommands is the transport command outbox (plan 05b); used only
+	// when MATERIAL_FLOW_CONTROL_MODE=http.
+	transportCommands ports.TransportCommands
 	pool              *pgxpool.Pool
 	uow               ports.UnitOfWork
 }
@@ -102,6 +105,7 @@ func openStorage(rootCtx context.Context, logger *slog.Logger, databaseURL, migr
 		processedEvents:   postgres.NewProcessedEventsRepo(pool),
 		consolidationRepo: postgres.NewOrderConsolidationRepo(pool),
 		workBatchRepo:     postgres.NewWorkBatchRepo(pool),
+		transportCommands: postgres.NewTransportCommands(pool),
 		pool:              pool,
 		uow:               postgres.NewUnitOfWork(pool),
 	}, nil

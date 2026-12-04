@@ -99,7 +99,7 @@ func (r *shutdownRig) cancelConsumer() {
 
 func (r *shutdownRig) serve(ctx context.Context, loops ...namedDone) error {
 	return serveUntilSignal(ctx, quietLogger(), &http.Server{}, inboundhttp.NewReadiness(time.Second, time.Second),
-		r.stopRelay, r.relayDone, r.cancelConsumer, r.consumerDone, loops...)
+		[]shutdownStage{{"consumers", r.cancelConsumer, r.consumerDone}, {"outbox relay", r.stopRelay, r.relayDone}}, loops...)
 }
 
 func serveResult(t *testing.T, serve func() error) error {
@@ -131,6 +131,7 @@ func TestServeUntilSignal_ADyingLoopEndsTheProcess(t *testing.T) {
 	for _, name := range []string{
 		"outbox relay", "WorkReleased consumer", "product classification consumer",
 		"interleaving hint consumer", "pack level consumer", "process-path catalogue consumer",
+		"transport dispatcher", "material-flow-control consumer",
 	} {
 		t.Run(name, func(t *testing.T) {
 			rig := newShutdownRig()

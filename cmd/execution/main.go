@@ -23,6 +23,17 @@
 //	EVENT_PUBLISHER                        kafka (default); log is a boot error
 //	OUTBOX_RELAY_INTERVAL, OUTBOX_MAX_ATTEMPTS, PATH_CATALOGUE_SOURCE, PATH_CATALOGUE_FILE,
 //	LOCATION_ROLE_MODE, FACILITY_LAYOUT_BASE_URL, HTTP_ADDR, LOG_LEVEL, OTEL_*
+//	MATERIAL_FLOW_CONTROL_MODE             off (default) | http — the relationship-1 edge to
+//	                                       material-flow-control (plan 05b); permissive is a boot
+//	                                       error. off never calls MFC, starts no consumer and no
+//	                                       dispatcher: tasks behave exactly as before.
+//	MATERIAL_FLOW_CONTROL_BASE_URL         MFC REST base URL (REQUIRED when the mode is http)
+//	MATERIAL_FLOW_CONTROL_CONSUMER_GROUP   group of the warehouse.material-flow-control.events
+//	                                       consumer (default fulfillment-execution.material-flow-control-events)
+//	TRANSPORT_MAX_ATTEMPTS                 attempts per leg, each with a new request id (default 3, >= 1)
+//	TRANSPORT_ATTEMPT_DEADLINE             same-key retry window of one attempt (default 300s, > 0)
+//	TRANSPORT_RETRY_BACKOFF                CSV waits before attempt 2, 3... (default 30s,2m,10m;
+//	                                       at least TRANSPORT_MAX_ATTEMPTS-1 steps, each > 0)
 //
 // GET /readyz is 200 only while Postgres answers a ping AND a Kafka broker
 // answers a metadata request (verdict cached 3s, bounded 2s) and, with
@@ -32,13 +43,10 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
-	"os/signal"
-	"syscall"
 	"time"
 
 	inboundhttp "github.com/claudioed/fulfillment-execution/internal/adapters/inbound/http"
@@ -132,8 +140,17 @@ func run(ctx context.Context) error {
 	}
 	defer closeLookups() // LIFO: interleaving, pack view, classification, before the pool
 
-	createTask := &usecases.CreateTask{Tasks: storage.taskRepo, Publisher: publisher, Clock: clock, NewId: newTaskId, UnitOfWork: storage.uow}
-	srv := newHTTPServer(storage, publisher, clock, metrics, wired.lookups, wired.interleaving.lookup, createTask, readiness, logger, getenv("HTTP_ADDR", ":8080"), buildWorkPlanningClient(logger, os.Getenv("WORK_PLANNING_A2A_URL")))
+	// The material-flow-control edge (plan 05b): MATERIAL_FLOW_CONTROL_MODE
+	// off (the default) builds nothing, so the use cases below are exactly
+	// today's; http builds the client, the dispatcher and the consumer.
+	transport, err := buildTransport(transportDeps{cfg: cfg.transport, storage: storage, publisher: publisher, clock: clock, brokers: cfg.kafkaBrokers, logger: logger})
+	if err != nil {
+		return err
+	}
+	defer transport.close()
+
+	createTask := newCreateTask(storage, publisher, clock, transport.request)
+	srv := newHTTPServer(storage, publisher, clock, metrics, wired.lookups, wired.interleaving.lookup, createTask, readiness, logger, getenv("HTTP_ADDR", ":8080"), buildWorkPlanningClient(logger, os.Getenv("WORK_PLANNING_A2A_URL")), transport.request)
 
 	// ApplyWorkReleased wraps the same CreateTask the HTTP surface uses,
 	// plus the processed-events claim, inside ONE UnitOfWork — the
@@ -158,6 +175,9 @@ func run(ctx context.Context) error {
 	}
 	workReleasedDone := startWorkReleasedConsumer(consumer, consumerCtx, logger, cfg.kafkaBrokers)
 	lc := startLookupConsumers(consumerCtx, logger, wired.classification, wired.interleaving, wired.packView)
+	// The MFC consumer and the transport dispatcher start only in http mode,
+	// after the migrations (storage is open) and the catalogue replay.
+	tr := transport.start(consumerCtx, logger)
 
 	// The outbox relay (ADR 0020) runs alongside the HTTP server in the
 	// same process, draining outbox_events onto both Kafka topics. It is
@@ -165,15 +185,10 @@ func run(ctx context.Context) error {
 	stopRelay, relayDone := startRelay(relay, logger)
 	defer stopRelay()
 
-	return serveUntilSignal(ctx, logger, srv, readiness, stopRelay, relayDone, cancelConsumer,
-		joinDone(workReleasedDone, lc.classification, lc.interleaving, lc.packView),
-		namedDone{"outbox relay", relayDone},
-		namedDone{"WorkReleased consumer", workReleasedDone},
-		namedDone{"product classification consumer", lc.classification},
-		namedDone{"interleaving hint consumer", lc.interleaving},
-		namedDone{"pack level consumer", lc.packView},
-		namedDone{"process-path catalogue consumer", catalogue.done},
-	)
+	return serveBackground(ctx, logger, srv, readiness, backgroundLoops{
+		stopRelay: stopRelay, relayDone: relayDone, cancelConsumer: cancelConsumer,
+		workReleased: workReleasedDone, lookups: lc, catalogue: catalogue.done, transport: tr, transportOn: transport.enabled(),
+	})
 }
 
 // lookupSources wires the three optional Kafka-sourced lookup adapters —
@@ -259,8 +274,8 @@ func serveWhileWarmingUp(srv *http.Server, readiness *inboundhttp.Readiness, wai
 // newHTTPServer builds the handler set and the HTTP server around it, with
 // the idempotency pool bound (the real runtime always has one; only the unit
 // tests build a server over test doubles without it).
-func newHTTPServer(storage storageAdapters, publisher ports.EventPublisher, clock system.Clock, metrics *observability.Metrics, lookups outboundLookups, hintLookup ports.InterleavingHintLookup, createTask *usecases.CreateTask, readiness *inboundhttp.Readiness, logger *slog.Logger, httpAddr string, planning ports.WorkPlanning) *http.Server {
-	handlers := buildHandlers(storage, publisher, clock, metrics, lookups.classification, lookups.locationRole, hintLookup, createTask, readiness, logger, planning)
+func newHTTPServer(storage storageAdapters, publisher ports.EventPublisher, clock system.Clock, metrics *observability.Metrics, lookups outboundLookups, hintLookup ports.InterleavingHintLookup, createTask *usecases.CreateTask, readiness *inboundhttp.Readiness, logger *slog.Logger, httpAddr string, planning ports.WorkPlanning, transport *usecases.RequestTransport) *http.Server {
+	handlers := buildHandlers(storage, publisher, clock, metrics, lookups.classification, lookups.locationRole, hintLookup, createTask, readiness, logger, planning, transport)
 	handlers.SealPackage.CaseLevels = lookups.cases
 	if lookups.packs != nil {
 		handlers.ConfirmPickScan = &usecases.ConfirmPickScan{Tasks: storage.taskRepo, Packs: lookups.packs, Clock: clock, UnitOfWork: storage.uow}
@@ -303,72 +318,4 @@ func watchDone(loops ...namedDone) <-chan string {
 		}()
 	}
 	return died
-}
-
-// serveUntilSignal blocks until SIGINT/SIGTERM, ctx cancellation or one of
-// the loops returning on its own, then stops the Kafka consumers and drains
-// the HTTP server and the outbox relay, bounded by a 10s deadline. A loop
-// that died on its own is returned as an error so the process exits non-zero
-// and the orchestrator restarts it, instead of sitting "alive" with a dead
-// consumer or relay.
-func serveUntilSignal(ctx context.Context, logger *slog.Logger, srv *http.Server, readiness *inboundhttp.Readiness, stopRelay context.CancelFunc, relayDone <-chan struct{}, cancelConsumer context.CancelFunc, consumerDone <-chan struct{}, loops ...namedDone) error {
-	sigCtx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
-	died := watchDone(loops...)
-	var dead error
-	select {
-	case <-sigCtx.Done():
-	case name := <-died:
-		dead = fmt.Errorf("%s stopped unexpectedly: exiting so the orchestrator restarts the service", name)
-		logger.Error("a background loop stopped on its own; shutting down", "loop", name)
-	}
-
-	// Graceful shutdown (ADR-0029 §graceful shutdown), in order:
-	//
-	//  1. Flip readiness to not-ready FIRST, before anything else
-	//     stops — a Kubernetes readinessProbe polling /readyz needs a
-	//     window to observe this and stop routing NEW traffic to this
-	//     pod before step 2 below ever closes the listener, so a
-	//     request racing the SIGTERM is far less likely to be routed
-	//     here only to hit a closing connection.
-	//  2. Stop accepting new HTTP connections and drain in-flight
-	//     requests, bounded by shutdownCtx.
-	//  3. Stop the outbox relay and the Kafka consumers' loops
-	//     cleanly: cancel their contexts (no new message is
-	//     fetched/handled after this) and wait, bounded by the SAME
-	//     shutdownCtx, for their goroutines to actually finish
-	//     in-flight work rather than merely asking them to stop and
-	//     moving on.
-	//  4. Only THEN do the deferred consumer.Close()/kafkaCatalogue.
-	//     Close()/pool.Close() calls (registered earlier, so by defer's
-	//     LIFO order they run AFTER every consumer/relay goroutine above
-	//     has already stopped touching them, not before).
-	readiness.SetNotReady()
-
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	err := srv.Shutdown(shutdownCtx)
-
-	// Let the relay finish its in-flight pass so an event committed by a
-	// request that completed just before shutdown is not stranded until
-	// the next pod boots; bounded by the same shutdown deadline.
-	stopRelay()
-	select {
-	case <-relayDone:
-	case <-shutdownCtx.Done():
-		logger.Warn("outbox relay did not stop before the shutdown deadline")
-	}
-
-	// Stop the consumers' loops cleanly: cancel so no NEW message is
-	// fetched, then wait (bounded) for any message already being handled
-	// to finish before this function returns and the deferred
-	// consumer.Close()/kafkaCatalogue.Close() calls run.
-	cancelConsumer()
-	select {
-	case <-consumerDone:
-	case <-shutdownCtx.Done():
-		logger.Warn("kafka consumer did not stop before the shutdown deadline")
-	}
-
-	return errors.Join(dead, err)
 }
