@@ -98,8 +98,6 @@ func (c *Client) RequestTransport(ctx context.Context, r ports.TransportRequest)
 	return ports.TransportAnswer{OrderID: view.TransportOrderID}, nil
 }
 
-// CancelTransport is implemented in cancel.go.
-
 // post sends one JSON POST and returns the status and the (bounded) body. A
 // transport failure (dial refused, timeout, reset) is ErrTransportUnavailable.
 func (c *Client) post(ctx context.Context, endpoint string, payload []byte, key string) (int, []byte, error) {
