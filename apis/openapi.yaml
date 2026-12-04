@@ -624,6 +624,7 @@ paths:
   /work-batches/{batchId}/lease-renewals:
     post:
       operationId: renewWorkBatchLease
+      x-no-event-reason: "Extends the batch lease expiry only; no event is raised by a renewal."
       tags: [Stations, Tasks]
       summary: Renew every open member's task lease (LeaseTogether)
       description: >
@@ -692,6 +693,7 @@ paths:
   /stations/{stationId}/check-ins:
     post:
       operationId: checkInStation
+      x-no-event-reason: "Operational station state, not a labor domain event (ADR-0014); publishes none."
       tags: [Stations]
       summary: Check a worker or robot into a station
       description: >
@@ -767,6 +769,7 @@ paths:
   /stations/{stationId}/check-outs:
     post:
       operationId: checkOutStation
+      x-no-event-reason: "Operational station state, not a labor domain event (ADR-0014); publishes none."
       tags: [Stations]
       summary: Check the current occupant out of a station
       description: >
@@ -829,6 +832,7 @@ paths:
   /tasks/{id}/lease-renewals:
     post:
       operationId: renewLease
+      x-no-event-reason: "Extends the active claim's expiry only; LeaseExpired is raised by the expiry sweep, not by a renewal."
       tags: [Tasks]
       summary: Extend the active lease held by the claiming station
       description: >
@@ -1015,6 +1019,7 @@ paths:
   /tasks/{id}/scans:
     post:
       operationId: confirmPickScan
+      x-no-event-reason: "Adds the scanned eaches to the task; TaskCompleted is raised by the completion call (POST /tasks/{id}/completions), not per scan."
       tags: [Tasks]
       summary: Confirm one scan of an each or case GTIN against a PICK task
       description: >
