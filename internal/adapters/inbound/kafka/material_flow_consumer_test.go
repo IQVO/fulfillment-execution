@@ -5,6 +5,8 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"slices"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -374,5 +376,45 @@ func TestMaterialFlowConsumer_PoisonIsNeverRetried(t *testing.T) {
 		if strings.Contains(r.Message, "retrying") {
 			t.Fatalf("poison was retried: %q", r.Message)
 		}
+	}
+}
+
+// A broken payload of a DECLARED type (TransportRejected without reason) is
+// poison: no retry log, the applier never called, one DLQ write (M3).
+func TestMaterialFlowConsumer_BrokenDeclaredPayloadIsNeverRetried(t *testing.T) {
+	bad := mfcData(usecases.TransportFactRejected)
+	delete(bad, "reason")
+	r := &scriptedReader{msgs: []kafkago.Message{{Topic: MaterialFlowControlTopic, Offset: 0, Key: []byte("bad"),
+		Value: mfcCE(t, "bad", TypeTransportRejected, bad)}}}
+	app, sink, rec := &recordingApplier{}, &fakeSink{}, newCRLFRecorder()
+	c := NewMaterialFlowConsumerFromReader(r, MaterialFlowControlTopic, app, sink, slog.New(rec)).
+		WithRetryIntervals(time.Millisecond, 2*time.Millisecond)
+	runUntil(t, c, func() bool { return len(r.committed()) == 1 })
+	if len(sink.written()) != 1 {
+		t.Fatalf("dlq = %d, want 1", len(sink.written()))
+	}
+	if n := len(app.calls()); n != 0 {
+		t.Fatalf("applier called %d times, want 0", n)
+	}
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	for _, r := range *rec.records {
+		if strings.Contains(r.Message, "retrying") {
+			t.Fatalf("a broken declared payload was retried: %q", r.Message)
+		}
+	}
+}
+
+// One source of truth: the declared list and the dispatch map hold the same
+// types, so the contract test (which iterates the list) cannot miss one (M5).
+func TestMaterialFlowConsumer_DeclaredListIsTheDispatchMap(t *testing.T) {
+	var keys []string
+	for k := range consumedFacts {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	got := MaterialFlowConsumedTypes()
+	if !sort.StringsAreSorted(got) || !slices.Equal(keys, got) {
+		t.Fatalf("MaterialFlowConsumedTypes() = %v, dispatch map keys = %v", got, keys)
 	}
 }

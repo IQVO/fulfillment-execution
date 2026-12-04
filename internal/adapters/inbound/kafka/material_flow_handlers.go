@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"sort"
 
 	kafkago "github.com/segmentio/kafka-go"
 	"go.opentelemetry.io/otel"
@@ -28,8 +29,16 @@ type TransportFactApplier interface {
 // MaterialFlowConsumedTypes returns the full CloudEvents types this
 // consumer declares — the contract test iterates THESE, never a count of
 // the producer's catalogue.
+//
+// It is derived from consumedFacts, the map production dispatches on, so the
+// two cannot drift; the result is sorted.
 func MaterialFlowConsumedTypes() []string {
-	return []string{TypeTransportAccepted, TypeTransportRejected, TypeContainerArrived, TypeTransportCompleted, TypeTransportFailed}
+	types := make([]string, 0, len(consumedFacts))
+	for typ := range consumedFacts {
+		types = append(types, typ)
+	}
+	sort.Strings(types)
+	return types
 }
 
 // Handle processes one message in a "kafka.consume <topic>" span (parent =
