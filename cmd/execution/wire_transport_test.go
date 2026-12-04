@@ -184,3 +184,17 @@ func TestBuildTransport_HTTPJittersTheBackoff(t *testing.T) {
 		t.Fatal("the dispatcher and the fact consumer must both jitter the new-attempt backoff")
 	}
 }
+
+// The MFC consumer's DLQ writer carries AllowAutoTopicCreation (P5b-R9): the
+// first poison record creates <topic>.dlq; without the flag it is dropped.
+func TestBuildTransport_DLQWriterAutoCreatesTheTopic(t *testing.T) {
+	srv, _ := countingMFC(t)
+	w, err := buildTransport(newTransportRig(t, httpTransportConfig(srv.URL)).deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.close()
+	if w.dlq == nil || !w.dlq.AllowAutoTopicCreation {
+		t.Fatal("the MFC DLQ writer must allow auto topic creation (same constructor as the storage DLQ)")
+	}
+}

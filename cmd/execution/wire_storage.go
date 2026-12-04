@@ -120,7 +120,7 @@ func openStorage(rootCtx context.Context, logger *slog.Logger, databaseURL, migr
 // the writer for the caller to close.
 func wireDeadLetter(consumer *inboundkafka.Consumer, brokers []string, logger *slog.Logger) *kafkago.Writer {
 	dlqWriter := newDeadLetterWriter(brokers)
-	consumer.DeadLetter = dlqWriter
+	consumer.DeadLetter = outboundkafka.NewDeadLetterSink(dlqWriter)
 	logger.Info("dead-letter handling configured", "dlq_topic", inboundkafka.DeadLetterTopic(workReleasedTopic))
 	return dlqWriter
 }

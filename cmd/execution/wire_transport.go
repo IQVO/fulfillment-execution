@@ -41,6 +41,7 @@ type transportWiring struct {
 	apply      *usecases.ApplyTransportFact
 	kick       *transportKick
 	consumer   *inboundkafka.MaterialFlowConsumer
+	dlq        *kafkago.Writer
 	closers    []func() error
 }
 
@@ -87,13 +88,14 @@ func buildTransport(d transportDeps) (transportWiring, error) {
 	// The DLQ topic warehouse.material-flow-control.events.dlq is created
 	// like every other DLQ of the fleet: on the first write (the writer
 	// allows auto topic creation), never by a boot step.
-	dlq := outboundkafka.NewDeadLetterWriter(d.brokers)
-	consumer, err := inboundkafka.NewMaterialFlowConsumer(cfg.Mode, d.brokers, inboundkafka.MaterialFlowControlTopic, d.cfg.consumerGroup, w.apply, dlqSink(dlq), d.logger)
+	dlq := newDeadLetterWriter(d.brokers) // the storage DLQ's constructor, not a second config
+	consumer, err := inboundkafka.NewMaterialFlowConsumer(cfg.Mode, d.brokers, inboundkafka.MaterialFlowControlTopic, d.cfg.consumerGroup, w.apply, outboundkafka.NewDeadLetterSink(dlq), d.logger)
 	if err != nil {
 		_ = dlq.Close()
 		return transportWiring{}, err
 	}
 	w.consumer = consumer
+	w.dlq = dlq
 	w.closers = []func() error{consumer.Close, dlq.Close}
 	d.logger.Info("material-flow-control edge configured", "mode", cfg.Mode, "base_url", d.cfg.baseURL, "consumer_group", d.cfg.consumerGroup,
 		"max_attempts", cfg.Retry.MaxAttempts, "attempt_deadline", cfg.Retry.AttemptDeadline, "circuit_breaker", "enabled")
@@ -110,9 +112,6 @@ func jitterTenPercent(d time.Duration) time.Duration {
 	}
 	return d - d/10 + time.Duration(rand.Int64N(spread+1)) //nolint:gosec // jitter, not a secret
 }
-
-// dlqSink adapts the kafka-go writer to the consumer's sink interface.
-func dlqSink(w *kafkago.Writer) inboundkafka.DeadLetterSink { return w }
 
 // newMaterialFlowPort is the real EquipmentCommandPort: the REST client
 // behind its circuit breaker (Task 4). The breaker gauge is best effort,
