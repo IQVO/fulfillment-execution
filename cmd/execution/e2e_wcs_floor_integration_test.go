@@ -219,7 +219,7 @@ func (f *wcsFloor) copyOf(path string) string {
 func (f *wcsFloor) write(b []byte) string {
 	f.t.Helper()
 	p := filepath.Join(f.t.TempDir(), "f.yaml")
-	if err := os.WriteFile(p, b, 0o644); err != nil { //nolint:gosec // read by a container's non-root user
+	if err := os.WriteFile(p, b, 0o644); err != nil {
 		f.t.Fatal(err)
 	}
 	return p
