@@ -40,7 +40,8 @@ type shutdownStage struct {
 //     deadline) before the next starts: run passes the Kafka consumers, then
 //     the transport dispatcher, then the outbox relay. The relay goes LAST
 //     of the three so the events the consumers and the dispatcher committed
-//     while stopping are still published by its final pass.
+//     while stopping are still published by its final pass (one RelayOnce after its
+//     cancellation, bounded at 3 s).
 //  4. Only THEN do run's deferred Close calls and, last of all, the DB pool
 //     close (registered earlier, so by LIFO order they run after every
 //     goroutine above has stopped touching them).
