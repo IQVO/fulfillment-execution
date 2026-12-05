@@ -140,7 +140,7 @@ func TestLegacyUnchanged_OffModeLeavesTheTaskUseCasesUntouched(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := buildHandlers(rig.deps.storage, rig.deps.publisher, system.Clock{}, nil, nil, nil, nil,
-		newCreateTask(rig.deps.storage, rig.deps.publisher, system.Clock{}, w.request), nil, quietLogger(), nil, w.request)
+		newCreateTask(rig.deps.storage, rig.deps.publisher, w.request), nil, quietLogger(), nil, w.request)
 	if h.CompleteTask.Transport != nil || h.CreateTask.Transport != nil {
 		t.Fatalf("off mode: no use case may carry the transport edge (create=%v complete=%v)", h.CreateTask.Transport, h.CompleteTask.Transport)
 	}
@@ -154,7 +154,7 @@ func TestHTTPMode_TaskUseCasesCarryTheTransportEdge(t *testing.T) {
 	}
 	defer w.close()
 	h := buildHandlers(rig.deps.storage, rig.deps.publisher, system.Clock{}, nil, nil, nil, nil,
-		newCreateTask(rig.deps.storage, rig.deps.publisher, system.Clock{}, w.request), nil, quietLogger(), nil, w.request)
+		newCreateTask(rig.deps.storage, rig.deps.publisher, w.request), nil, quietLogger(), nil, w.request)
 	if h.CompleteTask.Transport != w.request || h.CreateTask.Transport != w.request {
 		t.Fatal("http mode: CreateTask and CompleteTask must share the one RequestTransport")
 	}

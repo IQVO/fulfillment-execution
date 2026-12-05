@@ -30,6 +30,8 @@
 //	MATERIAL_FLOW_CONTROL_BASE_URL         MFC REST base URL (REQUIRED when the mode is http)
 //	MATERIAL_FLOW_CONTROL_CONSUMER_GROUP   group of the warehouse.material-flow-control.events
 //	                                       consumer (default fulfillment-execution.material-flow-control-events)
+//	MATERIAL_FLOW_CONTROL_PICK_STATION     goods-to-person station a released PICK that carries a container id is
+//	                                       sent to (default unset: such a pick does not engage the transport path)
 //	TRANSPORT_MAX_ATTEMPTS                 attempts per leg, each with a new request id (default 3, >= 1)
 //	TRANSPORT_ATTEMPT_DEADLINE             same-key retry window of one attempt (default 300s, > 0)
 //	TRANSPORT_RETRY_BACKOFF                CSV waits before attempt 2, 3... (default 30s,2m,10m;
@@ -149,7 +151,7 @@ func run(ctx context.Context) error {
 	}
 	defer transport.close()
 
-	createTask := newCreateTask(storage, publisher, clock, transport.request)
+	createTask := newCreateTask(storage, publisher, transport.request)
 	srv := newHTTPServer(storage, publisher, clock, metrics, wired.lookups, wired.interleaving.lookup, createTask, readiness, logger, getenv("HTTP_ADDR", ":8080"), buildWorkPlanningClient(logger, os.Getenv("WORK_PLANNING_A2A_URL")), transport.request)
 
 	// ApplyWorkReleased wraps the same CreateTask the HTTP surface uses,

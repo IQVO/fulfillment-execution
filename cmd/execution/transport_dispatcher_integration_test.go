@@ -101,7 +101,7 @@ func startTransportPG(t *testing.T, answer func(id string, w http.ResponseWriter
 	done := make(chan struct{})
 	go runTransportDispatcher(loopCtx, done, w.dispatcher, w.kick.wake(), transportPollInterval, quietLogger())
 	t.Cleanup(func() { stop(); <-done })
-	return &transportPG{storage: storage, wiring: w, mfc: mfc, create: newCreateTask(storage, publisher, system.Clock{}, w.request)}
+	return &transportPG{storage: storage, wiring: w, mfc: mfc, create: newCreateTask(storage, publisher, w.request)}
 }
 
 // releaseReplenish creates the AS/RS REPLENISH task through the real use

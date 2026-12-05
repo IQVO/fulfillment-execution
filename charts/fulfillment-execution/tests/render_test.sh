@@ -110,6 +110,24 @@ tuned_mfc="$(render --set config.materialFlowControlMode=http --set config.mater
 [[ "$(env_value "$tuned_mfc" MATERIAL_FLOW_CONTROL_BASE_URL)" == "http://mfc.values" ]] || fail "config.materialFlowControlBaseUrl is not rendered"
 [[ "$(env_value "$tuned_mfc" MATERIAL_FLOW_CONTROL_CONSUMER_GROUP)" == "g-values" ]] || fail "config.materialFlowControlConsumerGroup is not rendered"
 
+# plan 05b: every other variable the branch reads renders too: the pick
+# station only when set, the three retry knobs always at the binary's defaults,
+# and extraEnv wins without duplicating.
+[[ -z "$(env_value "$api_deployment" MATERIAL_FLOW_CONTROL_PICK_STATION)" ]] \
+  || fail "MATERIAL_FLOW_CONTROL_PICK_STATION must not render while empty (a pick without it never engages)"
+[[ "$(env_value "$api_deployment" TRANSPORT_MAX_ATTEMPTS)" == "3" ]] || fail "TRANSPORT_MAX_ATTEMPTS default is not rendered"
+[[ "$(env_value "$api_deployment" TRANSPORT_ATTEMPT_DEADLINE)" == "300s" ]] || fail "TRANSPORT_ATTEMPT_DEADLINE default is not rendered"
+[[ "$(env_value "$api_deployment" TRANSPORT_RETRY_BACKOFF)" == "30s,2m,10m" ]] || fail "TRANSPORT_RETRY_BACKOFF default is not rendered"
+tuned_transport="$(render --set config.materialFlowControlPickStation=PS-7 --set config.transportMaxAttempts=5 --set config.transportAttemptDeadline=120s --set-json 'config.transportRetryBackoff="10s,20s,30s,40s"' --show-only templates/deployment.yaml)"
+for pair in "MATERIAL_FLOW_CONTROL_PICK_STATION:PS-7" "TRANSPORT_MAX_ATTEMPTS:5" "TRANSPORT_ATTEMPT_DEADLINE:120s" "TRANSPORT_RETRY_BACKOFF:10s,20s,30s,40s"; do
+  [[ "$(env_value "$tuned_transport" "${pair%%:*}")" == "${pair#*:}" ]] || fail "config value for ${pair%%:*} is not rendered"
+done
+transport_over="$(render --set config.materialFlowControlPickStation=PS-7 --set-json 'extraEnv=[{"name":"MATERIAL_FLOW_CONTROL_PICK_STATION","value":"PS-extra"},{"name":"TRANSPORT_MAX_ATTEMPTS","value":"9"},{"name":"TRANSPORT_ATTEMPT_DEADLINE","value":"1s"},{"name":"TRANSPORT_RETRY_BACKOFF","value":"1s,2s"}]' --show-only templates/deployment.yaml)"
+for pair in "MATERIAL_FLOW_CONTROL_PICK_STATION:PS-extra" "TRANSPORT_MAX_ATTEMPTS:9" "TRANSPORT_ATTEMPT_DEADLINE:1s" "TRANSPORT_RETRY_BACKOFF:1s,2s"; do
+  [[ "$(env_value "$transport_over" "${pair%%:*}")" == "${pair#*:}" ]] || fail "extraEnv must win for ${pair%%:*}"
+  [[ "$(grep -cE "^ {12}- name: ${pair%%:*}\$" <<<"$transport_over")" == "1" ]] || fail "extraEnv override of ${pair%%:*} must not duplicate the env entry"
+done
+
 # No permissive / off / log value and no in-memory mention anywhere (the
 # MATERIAL_FLOW_CONTROL_MODE value line, asserted above, is the one exception).
 all_docs_no_mfc="$(awk '/- name: MATERIAL_FLOW_CONTROL_MODE$/ {skip=1; next} skip {skip=0; next} {print}' <<<"$all_docs")"
@@ -152,6 +170,7 @@ infra_api="$(helm template "$release" "$chart_dir" "${infra[@]}" --show-only tem
 [[ "$(env_value "$infra_api" MATERIAL_FLOW_CONTROL_MODE)" == "off" ]] || fail "infra values: MATERIAL_FLOW_CONTROL_MODE"
 [[ "$(env_value "$infra_api" MATERIAL_FLOW_CONTROL_BASE_URL)" == "http://material-flow-control.warehouse-systems.svc.cluster.local" ]] || fail "infra values: MATERIAL_FLOW_CONTROL_BASE_URL"
 [[ "$(env_value "$infra_api" MATERIAL_FLOW_CONTROL_CONSUMER_GROUP)" == "fulfillment-execution.material-flow-control-events" ]] || fail "infra values: MATERIAL_FLOW_CONTROL_CONSUMER_GROUP"
+[[ "$(env_value "$infra_api" MATERIAL_FLOW_CONTROL_PICK_STATION)" == "ST1" ]] || fail "infra values: MATERIAL_FLOW_CONTROL_PICK_STATION"
 grep -q 'fulfillment-execution-db' <<<"$infra_api" || fail "infra values: DATABASE_URL must come from the fulfillment-execution-db secret"
 dups="$(grep -E '^ {12}- name: ' <<<"$infra_api" | sort | uniq -d)"
 [[ -z "$dups" ]] || fail "infra values: duplicate env entries in the api Deployment: $dups"

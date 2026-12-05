@@ -14,6 +14,7 @@ import (
 	inboundkafka "github.com/claudioed/fulfillment-execution/internal/adapters/inbound/kafka"
 	outboundkafka "github.com/claudioed/fulfillment-execution/internal/adapters/outbound/kafka"
 	"github.com/claudioed/fulfillment-execution/internal/adapters/outbound/materialflow"
+	"github.com/claudioed/fulfillment-execution/internal/adapters/outbound/system"
 	"github.com/claudioed/fulfillment-execution/internal/application/ports"
 	"github.com/claudioed/fulfillment-execution/internal/application/usecases"
 	"github.com/claudioed/fulfillment-execution/internal/observability"
@@ -157,6 +158,6 @@ func (w transportWiring) start(consumerCtx context.Context, logger *slog.Logger)
 // newCreateTask builds the CreateTask the HTTP surface and the WorkReleased
 // consumer share. request is nil when the edge is off, so the use case is
 // exactly today's.
-func newCreateTask(storage storageAdapters, publisher ports.EventPublisher, clock ports.Clock, request *usecases.RequestTransport) *usecases.CreateTask {
-	return &usecases.CreateTask{Tasks: storage.taskRepo, Publisher: publisher, Clock: clock, NewId: newTaskId, UnitOfWork: storage.uow, Transport: request}
+func newCreateTask(storage storageAdapters, publisher ports.EventPublisher, request *usecases.RequestTransport) *usecases.CreateTask {
+	return &usecases.CreateTask{Tasks: storage.taskRepo, Publisher: publisher, Clock: system.Clock{}, NewId: newTaskId, UnitOfWork: storage.uow, Transport: request}
 }

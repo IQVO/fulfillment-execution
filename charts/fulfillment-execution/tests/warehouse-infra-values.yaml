@@ -92,6 +92,8 @@ extraEnv:
     value: "off"
   - name: MATERIAL_FLOW_CONTROL_BASE_URL
     value: http://material-flow-control.warehouse-systems.svc.cluster.local
+  - name: MATERIAL_FLOW_CONTROL_PICK_STATION
+    value: ST1
 
 frontend:
   enabled: true

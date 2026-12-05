@@ -88,7 +88,7 @@ func startWCSRun(t *testing.T, f *wcsFloor) *wcsRun {
 	// MFC topic would go to a member nobody reads. The running service owns the consumer and the dispatcher.
 	request := &usecases.RequestTransport{Commands: storage.transportCommands, Config: cfg.config}
 	r.storage = storage
-	r.create = newCreateTask(storage, publisher, system.Clock{}, request)
+	r.create = newCreateTask(storage, publisher, request)
 	r.feedPackView(e2e)
 	return r
 }
@@ -388,7 +388,7 @@ func TestWCSTransport_ModeOffEngagesNothing(t *testing.T) {
 	if w.enabled() || w.consumer != nil || w.request != nil {
 		t.Fatalf("mode off must build nothing: %+v", w)
 	}
-	r := &wcsRun{t: t, f: f, ctx: ctx, storage: storage, create: newCreateTask(storage, publisher, system.Clock{}, w.request)}
+	r := &wcsRun{t: t, f: f, ctx: ctx, storage: storage, create: newCreateTask(storage, publisher, w.request)}
 	mark := f.endOffset(mfcTopic)
 	tk := r.replenish("TOTE-OFF", "ST1")
 	time.Sleep(2 * time.Second)
