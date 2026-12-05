@@ -55,7 +55,7 @@
       "repo": "IQVO/material-flow-control",
       "path": "apis/asyncapi.yaml",
       "ref": "develop",
-      "pinned_commit": "12d2d81678ef6417ca393edce186de8556756a0b"
+      "pinned_commit": "fbe65496c4d7446f296564c5362329e1f96870d5"
     },
     {
       "local": "internal/adapters/inbound/kafka/testdata/fulfillment-execution.asyncapi.yaml",
