@@ -40,6 +40,11 @@ func WithIdempotencyPool(pool *pgxpool.Pool) RouterOption {
 	return func(cfg *routerConfig) { cfg.idempotencyPool = pool }
 }
 
+// healthzPath is the kubelet's liveness probe path. The routers below exclude
+// it from otelchi spans and the otelchimetric RED histogram: probes fire every
+// few seconds per pod and would otherwise dominate traces and dashboards.
+const healthzPath = "/healthz"
+
 // NewRouter builds the chi router for every Fulfillment Execution endpoint.
 // A nil logger falls back to slog.Default() rather than panicking.
 func NewRouter(h *Handlers, logger *slog.Logger, opts ...RouterOption) *chi.Mux {
@@ -63,12 +68,26 @@ func NewRouter(h *Handlers, logger *slog.Logger, opts ...RouterOption) *chi.Mux 
 	// otelchimetric middleware (ADR-0019), directly after otelchi and
 	// ahead of the request logger.
 	serviceName := observability.ServiceName()
+	// Probe endpoints (/healthz) fire every few seconds per pod; excluding them
+	// from otelchi spans and the otelchimetric RED histogram keeps dashboards and
+	// traces free of health-check noise.
 	r.Use(otelchi.Middleware(
 		serviceName,
 		otelchi.WithChiRoutes(r),
 		otelchi.WithRequestMethodInSpanName(true),
+		otelchi.WithFilter(func(r *http.Request) bool { return r.URL.Path != healthzPath }),
 	))
-	r.Use(otelchimetric.NewServerRequestDuration(otelchimetric.NewBaseConfig(serviceName)))
+	requestDuration := otelchimetric.NewServerRequestDuration(otelchimetric.NewBaseConfig(serviceName))
+	r.Use(func(next http.Handler) http.Handler {
+		instrumented := requestDuration(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			if req.URL.Path == healthzPath {
+				next.ServeHTTP(w, req)
+				return
+			}
+			instrumented.ServeHTTP(w, req)
+		})
+	})
 	r.Use(RequestLogger(logger))
 	r.Use(middleware.Recoverer)
 	r.Use(corsMiddleware())
