@@ -342,6 +342,12 @@ const sidebar: SidebarsConfig = {
         },
         {
           type: "doc",
+          id: "api-reference/rest/schemas/tasktransport",
+          label: "TaskTransport",
+          className: "schema",
+        },
+        {
+          type: "doc",
           id: "api-reference/rest/schemas/claimnextrequest",
           label: "ClaimNextRequest",
           className: "schema",

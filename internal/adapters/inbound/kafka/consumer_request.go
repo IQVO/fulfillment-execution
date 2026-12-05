@@ -2,6 +2,7 @@ package kafka
 
 import (
 	"fmt"
+	"regexp"
 
 	"github.com/claudioed/fulfillment-execution/internal/application/usecases"
 	"github.com/claudioed/fulfillment-execution/internal/domain/task"
@@ -46,6 +47,7 @@ func requestOf(env workReleased) (usecases.WorkReleasedRequest, error) {
 		Pick:          pick,
 		CaseBreak:     caseBreak,
 		SiteId:        orderSiteOf(env.Data, transfer),
+		Transport:     transportOf(env.Data),
 	}, nil
 }
 
@@ -164,4 +166,20 @@ func transferDetailsOf(d WorkReleasedData) (*task.TransferDetails, error) {
 		SKU:         d.SKU,
 		Quantity:    d.Quantity,
 	}, nil
+}
+
+// containerIdPattern is material-flow-control's container id rule (1-64 of
+// [A-Za-z0-9._-]): an id it would refuse with 400 is never sent.
+var containerIdPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
+
+// transportOf is what the wire says about the container a PICK needs (plan
+// 05b, W0.3a): pick.container_id when present and well formed. An absent or
+// unusable id leaves the zero TransportInput, so the task behaves exactly as
+// before; it never fails the release. The station is not on the wire; the
+// use case adds the configured pick station.
+func transportOf(d WorkReleasedData) usecases.TransportInput {
+	if d.Pick == nil || !containerIdPattern.MatchString(d.Pick.ContainerId) {
+		return usecases.TransportInput{}
+	}
+	return usecases.TransportInput{ContainerID: d.Pick.ContainerId}
 }

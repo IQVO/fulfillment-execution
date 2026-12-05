@@ -217,8 +217,9 @@ published.
 
 ## The outbound ports
 
-All in `internal/application/ports/ports.go` (plus the deliberately
-unimplemented `EquipmentCommandPort` in `equipment.go`, ADR-0015). The
+All in `internal/application/ports/ports.go` (plus the
+`EquipmentCommandPort` in `equipment.go`, ADR-0015, implemented by the
+material-flow-control REST adapter, ADR-0067). The
 application layer depends on these interfaces; adapters implement them.
 
 | Port | Methods | Implemented by |

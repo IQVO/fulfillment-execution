@@ -694,6 +694,59 @@ func TestGetQueueDepth_CountsPendingTasksOfType(t *testing.T) {
 	}
 }
 
+// parkAwaiting drives a created task into AwaitingContainer the way the
+// transport use case will (request the transport, enter the wait) and
+// persists it, so the read model sees it the way a stored row would.
+func parkAwaiting(t *testing.T, h *harness, tk *task.Task, lpn string) {
+	t.Helper()
+	if tk == nil {
+		t.Fatal("parkAwaiting: no task")
+	}
+	if err := tk.MarkTransportRequested(lpn, h.clock.Now()); err != nil {
+		t.Fatalf("request transport %s: %v", lpn, err)
+	}
+	if err := tk.EnterAwaitingContainer(); err != nil {
+		t.Fatalf("enter AwaitingContainer: %v", err)
+	}
+	if err := h.tasks.Save(context.Background(), tk); err != nil {
+		t.Fatalf("save awaiting task: %v", err)
+	}
+}
+
+// Queue depth is the type's unstarted backlog: Pending AND AwaitingContainer
+// (plan 05b ruling P5b-R2). A task waiting for its container is not
+// claimable yet, but it is still work queued for that type — a depth that
+// excluded it would undercount exactly the tasks the transport path parks.
+func TestGetQueueDepth_CountsAwaitingContainerTasksOfType(t *testing.T) {
+	h := newHarness()
+	ctx := context.Background()
+	create := &usecases.CreateTask{Tasks: h.tasks, Publisher: h.publisher, Clock: h.clock, NewId: idSeq("t")}
+	_, _ = create.Execute(ctx, task.Pick, shared.NewCPT(epoch.Add(time.Hour)), "order-1", shared.NewCapabilitySet("pick"), false, false)
+	awaitingPick, err := create.Execute(ctx, task.Pick, shared.NewCPT(epoch.Add(2*time.Hour)), "order-2", shared.NewCapabilitySet("pick"), false, false)
+	if err != nil {
+		t.Fatalf("create awaiting pick: %v", err)
+	}
+	parkAwaiting(t, h, awaitingPick, "LPN-1")
+	// Another type's awaiting task must not leak into Pick's depth.
+	awaitingPack, err := create.Execute(ctx, task.Pack, shared.NewCPT(epoch.Add(time.Hour)), "order-3", shared.NewCapabilitySet("pack"), false, false)
+	if err != nil {
+		t.Fatalf("create awaiting pack: %v", err)
+	}
+	parkAwaiting(t, h, awaitingPack, "LPN-2")
+
+	depth := &usecases.GetQueueDepth{Tasks: h.tasks}
+	got, err := depth.Execute(ctx, task.Pick)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got != 2 {
+		t.Fatalf("expected 2 (1 Pending + 1 AwaitingContainer), got %d", got)
+	}
+	if got, err := depth.Execute(ctx, task.Pack); err != nil || got != 1 {
+		t.Fatalf("pack: expected 1, got %d (err %v)", got, err)
+	}
+}
+
 func TestGetInstalledCapacity_CountsStationsHoldingCapability(t *testing.T) {
 	h := newHarness()
 	ctx := context.Background()

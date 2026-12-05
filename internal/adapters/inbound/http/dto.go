@@ -79,6 +79,9 @@ type taskResponse struct {
 	// Replenishment is the pick-face replenishment move of a REPLENISH
 	// task (ADR 0050), omitted for every other task type.
 	Replenishment *replenishmentResponse `json:"replenishment,omitempty"`
+	// Transport is the task's material-flow-control transport correlation
+	// (plan 05b, D13), omitted entirely for a task that never engaged it.
+	Transport *transportResponse `json:"transport,omitempty"`
 }
 
 // replenishmentResponse is a REPLENISH task's planned move, plus the

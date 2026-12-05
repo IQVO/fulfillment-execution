@@ -30,6 +30,11 @@ const (
 	Pending   Status = "PENDING"
 	Claimed   Status = "CLAIMED"
 	Completed Status = "COMPLETED"
+	// AwaitingContainer: the task's container is being moved out of
+	// automated storage by material-flow-control (plan 05b, D3). The task
+	// is not claimable until the ContainerArrivedAtStation fact lands;
+	// the CPT clock keeps running, exactly as for Pending.
+	AwaitingContainer Status = "AwaitingContainer"
 )
 
 // ErrUnknownType is returned by ParseType for a string that is not one of
@@ -116,7 +121,7 @@ func ParseType(value string) (Type, error) {
 // ParseStatus validates the persisted string form of a Status.
 func ParseStatus(value string) (Status, error) {
 	switch Status(value) {
-	case Pending, Claimed, Completed:
+	case Pending, Claimed, Completed, AwaitingContainer:
 		return Status(value), nil
 	default:
 		return "", ErrUnknownStatus
@@ -218,6 +223,13 @@ type Task struct {
 	// inherits it from the order's PICK tasks (ArriveAtRebin), and
 	// PackageManifested publishes it as site_id.
 	orderSiteId string
+	// transport is the task's material-flow-control transport correlation
+	// (plan 05b, D5): the container id, attempt counter, order id, state
+	// and refusal of the current transport attempt. Zero value (State
+	// TransportNone, Attempt 0, empty container id) for every task whose
+	// work never engages the transport path — including every task
+	// created before this field existed.
+	transport Transport
 }
 
 // New creates a task in the Pending state, ready for the pool. fragile is a
@@ -240,6 +252,7 @@ func New(id shared.TaskId, taskType Type, cpt shared.CPT, orderRef shared.OrderR
 		requiredCapabilities: required,
 		fragile:              fragile,
 		giftWrap:             giftWrap,
+		transport:            Transport{State: TransportNone},
 	}
 }
 
@@ -288,6 +301,7 @@ func Rehydrate(id shared.TaskId, taskType Type, status Status, cpt shared.CPT, o
 		fragile:              fragile,
 		giftWrap:             giftWrap,
 		claimedAt:            claimedAt,
+		transport:            Transport{State: TransportNone},
 	}
 }
 
@@ -464,3 +478,13 @@ func (t *Task) WithSourceLineNo(lineNo int) *Task {
 // the width of the source_line_no column and of the line_no field in the
 // WorkReleased and TaskCompleted contracts.
 const MaxSourceLineNo = math.MaxInt32
+
+// WithTransport stamps the transport correlation and returns the task, for
+// use when a repository rehydrates the columns (migration 0029). The value
+// is restored verbatim — rehydration never re-validates construction
+// invariants — so a row written before the transport columns exist comes
+// back as the zero value (TransportNone, Attempt 0, empty container id).
+func (t *Task) WithTransport(tr Transport) *Task {
+	t.transport = tr
+	return t
+}
