@@ -105,5 +105,6 @@ func (d Deps) registerOnTimeToCPTTool(server *mcp.Server) {
 			"order-management ADR 0014 §6 (promise-basis distribution, re-promise rate, split-shipment rate, and " +
 			"promise-to-cutoff gap live there instead). Reads via the fulfillment-reports REST service.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: readOnly},
+		Meta:        authorityMeta(authorityL1),
 	}, d.getOnTimeToCPT)
 }

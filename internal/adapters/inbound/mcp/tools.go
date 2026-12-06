@@ -249,18 +249,21 @@ func (d Deps) registerTools(server *mcp.Server) {
 		Name:        "get_queue_status",
 		Description: "Return the number of Pending tasks in a process-path queue (PICK, PACK, SLAM, RELOCATE, REPLENISH, or BREAK_CASE).",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: readOnly},
+		Meta:        authorityMeta(authorityL1),
 	}, d.getQueueStatus)
 
 	addTool(server, &mcp.Tool{
 		Name:        "find_claimable_work",
 		Description: "Return the highest-priority (earliest-CPT) task a station could claim now in a given process path, plus how many candidates exist. A RELOCATE candidate carries its slot-plan move (sku, bins, kind); a REPLENISH candidate its replenishment move (sku, bins, quantity, priority).",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: readOnly},
+		Meta:        authorityMeta(authorityL1),
 	}, d.findClaimableWork)
 
 	addTool(server, &mcp.Tool{
 		Name:        "diagnose_stuck_tasks",
 		Description: "List claimed tasks whose lease has expired (or expires within a given window), each with the reason it is flagged.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: readOnly},
+		Meta:        authorityMeta(authorityL1),
 	}, d.diagnoseStuckTasks)
 
 	// Pick batching (ADR 0063): one station walk by id — the batch, its
@@ -270,6 +273,7 @@ func (d Deps) registerTools(server *mcp.Server) {
 		Name:        "get_work_batch",
 		Description: "Return one work batch (a station's pick walk) by id: station, status (OPEN, COMPLETED or ABANDONED), CPT band, formation time, and the stops in visit order with task id, stop sequence, cart compartment and member state (OPEN, COMPLETED or DETACHED). A DETACHED member left the walk early (its lease expired and the task returned to the pool).",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: readOnly},
+		Meta:        authorityMeta(authorityL1),
 	}, d.getWorkBatch)
 
 	// Write tool: completes a claimed task. Annotated destructive
@@ -282,6 +286,7 @@ func (d Deps) registerTools(server *mcp.Server) {
 		Name:        "complete_task",
 		Description: "Complete a claimed task on behalf of the station that holds its active claim. Rejected if the task is not found, not claimed, already completed, or the station does not own the claim. A RELOCATE task also needs the operator's confirmation: quantity (counted, at least 1) and the scanned fromBin (Assign) or toBin (Vacate) the move left open; a REPLENISH task needs the counted quantity (the bins are optional scans that must equal the planned ones); never invent these values, ask the operator.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: &destructive, IdempotentHint: notIdempotent},
+		Meta:        authorityMeta(authorityL3),
 	}, d.completeTask)
 
 	// Curated read-only data-product tools, registered only when the reports

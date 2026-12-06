@@ -1,5 +1,5 @@
-complete_task	false	true
-diagnose_stuck_tasks	true	false
-find_claimable_work	true	false
-get_queue_status	true	false
-get_work_batch	true	false
+complete_task	false	true	L3
+diagnose_stuck_tasks	true	false	L1
+find_claimable_work	true	false	L1
+get_queue_status	true	false	L1
+get_work_batch	true	false	L1
