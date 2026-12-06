@@ -185,5 +185,6 @@ func (d Deps) registerReportTool(server *mcp.Server) {
 		Name:        "get_fulfillment_throughput_report",
 		Description: "Return the fulfillment throughput report (completions, avg claim-to-complete seconds, lease expiries, weigh-check diverts) for a time window, optionally filtered by process path and station. Reads via the fulfillment-reports REST service.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: readOnly},
+		Meta:        authorityMeta(authorityL1),
 	}, d.getThroughputReport)
 }

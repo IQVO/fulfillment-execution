@@ -7,6 +7,8 @@ for Pick, Pack, SLAM, and Rebin. Downstream of Work Planning; issues commands
 to WCS/equipment (seam only — no WCS tier exists yet). **Study project**, not
 production (see README.md banner). Module `github.com/claudioed/fulfillment-execution`, Go 1.26.
 
+Agent authority: every MCP tool and A2A skill declares a level (`com.warehouse/authority` _meta / `authority:L<n>` skill tag; L1 read, L2 recommend, L3 write - ADR 0068).
+
 ## Core invariant: the task claim/lease is AT-MOST-ONCE
 
 Design rule is **pull, not push**: a station claims the next task
