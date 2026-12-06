@@ -226,11 +226,11 @@ becomes pod-wide (`tests/test_agents_colocation.py`).
 Two skills, called as a `SendMessage` data part
 `{"skill": "<id>", "arguments": {...}}`:
 
-- `backlog_status` (read): `{processPath[, withinSeconds]}` returns the Pending
+- `backlog_status` (read, `authority:L1`): `{processPath[, withinSeconds]}` returns the Pending
   depth of that path, how many tasks are claimable now with the earliest-CPT one,
   and the path's claimed tasks whose lease has expired (or expires within
   `withinSeconds`).
-- `complete_task` (write): `{taskId, stationId[, quantity, fromBin, toBin]}`
+- `complete_task` (write, `authority:L3`): `{taskId, stationId[, quantity, fromBin, toBin]}`
   completes a claimed task for the station holding the claim and publishes
   `TaskCompleted` through the transactional outbox (the relay runs only in the
   main deployment). The RELOCATE/REPLENISH confirmation values are the
