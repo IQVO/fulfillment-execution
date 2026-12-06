@@ -5,12 +5,13 @@ info:
   description: >-
     The facts of material-flow-control, the WCS material flow controller and the one door from the WES to the
     automation: transport requests accepted or rejected, containers arriving at goods-to-person stations, transports
-    completed or failed, containers sent to clarification, and the aggregated capacity of the AMR fleet, the AS/RS
+    completed or failed, containers sent to clarification, area restrictions requested, cleared for entry, revoked,
+    stalled or lifted, and the aggregated capacity of the AMR fleet, the AS/RS
     and the stations. CloudEvents 1.0 structured mode; every event is written to warehouse.material-flow-control.events
     and warehouse.material-flow-control.analytics under the same id; the Kafka key is the subject; every *_at is
     material-flow-control's own clock. No payload names a robot, leg, node, shuttle, aisle, rack position, port or
-    storage job (seam decision 3). It consumes ten facts of the two subsystem controllers (asrsControlEvents,
-    amrFleetControlEvents; WCS context map relationships 4 and 5) and commits every other type on those topics past.
+    storage job (seam decision 3). It consumes fourteen facts of the two subsystem controllers (asrsControlEvents,
+    amrFleetControlEvents, the four traffic-area facts of amr-fleet-control included; WCS context map relationships 4 and 5) and commits every other type on those topics past.
   x-classification: Supporting
   contact:
     name: material-flow-control maintainers
@@ -29,6 +30,8 @@ info:
       description: Facts raised by the ContainerTrack aggregate.
     - name: subsystemcapacity
       description: Aggregated capacity of the AMR fleet, the AS/RS and the stations.
+    - name: arearestriction
+      description: Facts of the AreaRestriction aggregate (keeping automation out of an automation area).
 servers:
   cluster:
     host: kafka.warehouse-systems.svc.cluster.local:9092
@@ -45,6 +48,11 @@ channels:
       TransportFailed: {$ref: '#/components/messages/TransportFailed'}
       ContainerSentToClarification: {$ref: '#/components/messages/ContainerSentToClarification'}
       SubsystemCapacityChanged: {$ref: '#/components/messages/SubsystemCapacityChanged'}
+      AreaRestricted: {$ref: '#/components/messages/AreaRestricted'}
+      AreaClearedForEntry: {$ref: '#/components/messages/AreaClearedForEntry'}
+      AreaEntryRevoked: {$ref: '#/components/messages/AreaEntryRevoked'}
+      AreaRestrictionStalled: {$ref: '#/components/messages/AreaRestrictionStalled'}
+      AreaRestrictionLifted: {$ref: '#/components/messages/AreaRestrictionLifted'}
   materialFlowControlAnalytics:
     address: warehouse.material-flow-control.analytics
     description: The analytics twin of every event (same id; dataschema urn:warehouse:material-flow-control:analytics:<EventName>:v1).
@@ -56,6 +64,11 @@ channels:
       TransportFailed: {$ref: '#/components/messages/TransportFailed'}
       ContainerSentToClarification: {$ref: '#/components/messages/ContainerSentToClarification'}
       SubsystemCapacityChanged: {$ref: '#/components/messages/SubsystemCapacityChanged'}
+      AreaRestricted: {$ref: '#/components/messages/AreaRestricted'}
+      AreaClearedForEntry: {$ref: '#/components/messages/AreaClearedForEntry'}
+      AreaEntryRevoked: {$ref: '#/components/messages/AreaEntryRevoked'}
+      AreaRestrictionStalled: {$ref: '#/components/messages/AreaRestrictionStalled'}
+      AreaRestrictionLifted: {$ref: '#/components/messages/AreaRestrictionLifted'}
   asrsControlEvents:
     address: warehouse.asrs-control.events
     description: asrs-control's integration topic (WCS context map relationship 5), consumed by group MFC_ASRS_CONSUMER_GROUP; every other type on it is committed past.
@@ -74,6 +87,10 @@ channels:
       ConsumedLegCompleted: {$ref: '#/components/messages/ConsumedLegCompleted'}
       ConsumedLegFailed: {$ref: '#/components/messages/ConsumedLegFailed'}
       ConsumedFleetCapacityChanged: {$ref: '#/components/messages/ConsumedFleetCapacityChanged'}
+      ConsumedTrafficAreaClosed: {$ref: '#/components/messages/ConsumedTrafficAreaClosed'}
+      ConsumedTrafficAreaClosureReverted: {$ref: '#/components/messages/ConsumedTrafficAreaClosureReverted'}
+      ConsumedTrafficAreaReopened: {$ref: '#/components/messages/ConsumedTrafficAreaReopened'}
+      ConsumedTrafficAreaClearanceStalled: {$ref: '#/components/messages/ConsumedTrafficAreaClearanceStalled'}
 operations:
   publishTransportRejected: {action: send, description: 'A transport request was refused at once (UNKNOWN_CONTAINER, CONTAINER_BUSY, DESTINATION_UNREACHABLE, SUBSYSTEM_UNAVAILABLE); written with the stored 422 answer.', channel: {$ref: '#/channels/materialFlowControlEvents'}, messages: [{$ref: '#/channels/materialFlowControlEvents/messages/TransportRejected'}]}
   publishTransportAccepted: {action: send, description: 'A transport request was accepted and its transport order created; the first leg is requested after commit.', channel: {$ref: '#/channels/materialFlowControlEvents'}, messages: [{$ref: '#/channels/materialFlowControlEvents/messages/TransportAccepted'}]}
@@ -82,8 +99,13 @@ operations:
   publishTransportFailed: {action: send, description: 'A transport order ended without reaching its destination, with a reason code.', channel: {$ref: '#/channels/materialFlowControlEvents'}, messages: [{$ref: '#/channels/materialFlowControlEvents/messages/TransportFailed'}]}
   publishContainerSentToClarification: {action: send, description: 'A container was held at clarification (no read, mismatch, not at source or port, storage map mismatch, on a failed robot).', channel: {$ref: '#/channels/materialFlowControlEvents'}, messages: [{$ref: '#/channels/materialFlowControlEvents/messages/ContainerSentToClarification'}]}
   publishSubsystemCapacityChanged: {action: send, description: 'A subsystem or station capacity snapshot changed (published on change, never periodically).', channel: {$ref: '#/channels/materialFlowControlEvents'}, messages: [{$ref: '#/channels/materialFlowControlEvents/messages/SubsystemCapacityChanged'}]}
+  publishAreaRestricted: {action: send, description: 'A restriction was requested for an automation area; amr-fleet-control is asked to close it.', channel: {$ref: '#/channels/materialFlowControlEvents'}, messages: [{$ref: '#/channels/materialFlowControlEvents/messages/AreaRestricted'}]}
+  publishAreaClearedForEntry: {action: send, description: 'The fleet controller reported the area closed: it holds no reservation there and sends no robot there (not a safety function).', channel: {$ref: '#/channels/materialFlowControlEvents'}, messages: [{$ref: '#/channels/materialFlowControlEvents/messages/AreaClearedForEntry'}]}
+  publishAreaEntryRevoked: {action: send, description: 'A cleared area is no longer closed; a person told it was clear must be told it no longer is.', channel: {$ref: '#/channels/materialFlowControlEvents'}, messages: [{$ref: '#/channels/materialFlowControlEvents/messages/AreaEntryRevoked'}]}
+  publishAreaRestrictionStalled: {action: send, description: 'A restriction made no progress (CLEARANCE_STALLED, PRODUCER_REFUSED, PRODUCER_UNREACHABLE, LIFT_UNCONFIRMED); published once per stalled period.', channel: {$ref: '#/channels/materialFlowControlEvents'}, messages: [{$ref: '#/channels/materialFlowControlEvents/messages/AreaRestrictionStalled'}]}
+  publishAreaRestrictionLifted: {action: send, description: 'The reopening of the area was confirmed; the restriction is over.', channel: {$ref: '#/channels/materialFlowControlEvents'}, messages: [{$ref: '#/channels/materialFlowControlEvents/messages/AreaRestrictionLifted'}]}
   receiveAsrsControlEvents: {action: receive, description: 'The five asrs-control facts that confirm or fail an AS/RS leg and feed the routing and capacity views; inbox claim and effect in one unit of work, bounded retry then warehouse.asrs-control.events.dlq.', channel: {$ref: '#/channels/asrsControlEvents'}, messages: [{$ref: '#/channels/asrsControlEvents/messages/ConsumedContainerStored'}, {$ref: '#/channels/asrsControlEvents/messages/ConsumedContainerPresentedAtPort'}, {$ref: '#/channels/asrsControlEvents/messages/ConsumedStorageJobFailed'}, {$ref: '#/channels/asrsControlEvents/messages/ConsumedEquipmentStateChanged'}, {$ref: '#/channels/asrsControlEvents/messages/ConsumedAsrsCapacityChanged'}]}
-  receiveAmrFleetControlEvents: {action: receive, description: 'The five amr-fleet-control facts that confirm or fail an AMR leg and feed the capacity view; inbox claim and effect in one unit of work, bounded retry then warehouse.amr-fleet-control.events.dlq.', channel: {$ref: '#/channels/amrFleetControlEvents'}, messages: [{$ref: '#/channels/amrFleetControlEvents/messages/ConsumedLegAssigned'}, {$ref: '#/channels/amrFleetControlEvents/messages/ConsumedContainerPickedUp'}, {$ref: '#/channels/amrFleetControlEvents/messages/ConsumedLegCompleted'}, {$ref: '#/channels/amrFleetControlEvents/messages/ConsumedLegFailed'}, {$ref: '#/channels/amrFleetControlEvents/messages/ConsumedFleetCapacityChanged'}]}
+  receiveAmrFleetControlEvents: {action: receive, description: 'The nine amr-fleet-control facts that confirm or fail an AMR leg, feed the capacity view and drive the area restrictions; inbox claim and effect in one unit of work, bounded retry then warehouse.amr-fleet-control.events.dlq.', channel: {$ref: '#/channels/amrFleetControlEvents'}, messages: [{$ref: '#/channels/amrFleetControlEvents/messages/ConsumedLegAssigned'}, {$ref: '#/channels/amrFleetControlEvents/messages/ConsumedContainerPickedUp'}, {$ref: '#/channels/amrFleetControlEvents/messages/ConsumedLegCompleted'}, {$ref: '#/channels/amrFleetControlEvents/messages/ConsumedLegFailed'}, {$ref: '#/channels/amrFleetControlEvents/messages/ConsumedFleetCapacityChanged'}, {$ref: '#/channels/amrFleetControlEvents/messages/ConsumedTrafficAreaClosed'}, {$ref: '#/channels/amrFleetControlEvents/messages/ConsumedTrafficAreaClosureReverted'}, {$ref: '#/channels/amrFleetControlEvents/messages/ConsumedTrafficAreaReopened'}, {$ref: '#/channels/amrFleetControlEvents/messages/ConsumedTrafficAreaClearanceStalled'}]}
 components:
   messages:
     TransportRejected:
@@ -147,7 +169,6 @@ components:
       summary: The transport order ended without reaching the destination, with a reason code.
       description: '`type` = `com.warehouse.wes.material-flow-control.transportorder.TransportFailed`; subject and key = the transport order id. The other outcome of an accepted request; `subsystem_reason` is the subsystem''s bare reason and `container_location` the container''s last confirmed location, each omitted when unknown.'
       contentType: application/cloudevents+json
-      x-no-consumer-reason: 'pending: fulfillment-execution (plan 05b)'
       payload: {$ref: '#/components/schemas/TransportFailedEvent'}
       examples:
         - payload: {specversion: '1.0', id: 6a3f2c1e-0000-4000-8000-000000000005, source: /warehouse/material-flow-control,
@@ -161,7 +182,6 @@ components:
       summary: The container is held at clarification and is never dispatched until resolved.
       description: '`type` = `com.warehouse.wes.material-flow-control.containertrack.ContainerSentToClarification`; subject and key = the container id. `detected_at_location` is the location code or station id where the problem was detected; for a container on a failed robot, the place the failed leg started from. `transport_order_id` may name an internal clarification move, and then `transport_request_id` is absent. `clarification_point` is set when the container is moved there.'
       contentType: application/cloudevents+json
-      x-no-consumer-reason: 'pending: exception-management WCS anomalies (plan 05b)'
       payload: {$ref: '#/components/schemas/ContainerSentToClarificationEvent'}
       examples:
         - payload: {specversion: '1.0', id: 6a3f2c1e-0000-4000-8000-000000000006, source: /warehouse/material-flow-control,
@@ -320,6 +340,123 @@ components:
             properties:
               type: {type: string, const: com.warehouse.wes.amr-fleet-control.fleet.FleetCapacityChanged}
               data: {type: object, required: [fleet_id, robots_total, robots_online, robots_available, robots_charging, robots_held, legs_queued, legs_active, changed_at], properties: {fleet_id: {}, robots_total: {}, robots_online: {}, robots_available: {}, robots_charging: {}, robots_held: {}, legs_queued: {}, legs_active: {}, changed_at: {}}}
+    ConsumedTrafficAreaClosed:
+      name: TrafficAreaClosed
+      title: TrafficAreaClosed (consumed)
+      summary: The bound area is closed and clear of robots; the restriction is cleared for entry.
+      description: '`type` = `com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaClosed`. The producer''s own contract (pinned at contracts/amr-fleet-control.asyncapi.yaml) is authoritative; restated here are only the fields this consumer reads, and a fact missing a required one is dead-lettered.'
+      contentType: application/cloudevents+json
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/ConsumedEvent'
+          - type: object
+            properties:
+              type: {type: string, const: com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaClosed}
+              data: {type: object, required: [fleet_id, area_id, closure_id, map_version, closed_at], properties: {fleet_id: {}, area_id: {}, closure_id: {}, map_version: {}, closed_at: {}, handoff_point_ids: {}}}
+    ConsumedTrafficAreaClosureReverted:
+      name: TrafficAreaClosureReverted
+      title: TrafficAreaClosureReverted (consumed)
+      summary: The bound area is no longer closed; a cleared restriction goes back to requested and the clearance is revoked.
+      description: '`type` = `com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaClosureReverted`. The producer''s own contract (pinned at contracts/amr-fleet-control.asyncapi.yaml) is authoritative; restated here are only the fields this consumer reads, and a fact missing a required one is dead-lettered.'
+      contentType: application/cloudevents+json
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/ConsumedEvent'
+          - type: object
+            properties:
+              type: {type: string, const: com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaClosureReverted}
+              data: {type: object, required: [fleet_id, area_id, closure_id, map_version, reverted_at], properties: {fleet_id: {}, area_id: {}, closure_id: {}, map_version: {}, reverted_at: {}, handoff_point_ids: {}, robots_inside: {}}}
+    ConsumedTrafficAreaReopened:
+      name: TrafficAreaReopened
+      title: TrafficAreaReopened (consumed)
+      summary: The bound area is open to traffic again; a lifting restriction is lifted, a cleared one is revoked, a closing one whose close was accepted is closed again.
+      description: '`type` = `com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaReopened`. The producer''s own contract (pinned at contracts/amr-fleet-control.asyncapi.yaml) is authoritative; restated here are only the fields this consumer reads, and a fact missing a required one is dead-lettered.'
+      contentType: application/cloudevents+json
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/ConsumedEvent'
+          - type: object
+            properties:
+              type: {type: string, const: com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaReopened}
+              data: {type: object, required: [fleet_id, area_id, closure_id, map_version, reopened_at], properties: {fleet_id: {}, area_id: {}, closure_id: {}, map_version: {}, reopened_at: {}, handoff_point_ids: {}}}
+    ConsumedTrafficAreaClearanceStalled:
+      name: TrafficAreaClearanceStalled
+      title: TrafficAreaClearanceStalled (consumed)
+      summary: The closure of the bound area waits for robots that do not leave; the restriction stalls with cause CLEARANCE_STALLED.
+      description: '`type` = `com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaClearanceStalled`. The producer''s own contract (pinned at contracts/amr-fleet-control.asyncapi.yaml) is authoritative; restated here are only the fields this consumer reads, and a fact missing a required one is dead-lettered.'
+      contentType: application/cloudevents+json
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/ConsumedEvent'
+          - type: object
+            properties:
+              type: {type: string, const: com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaClearanceStalled}
+              data: {type: object, required: [fleet_id, area_id, closure_id, map_version, stalled_at], properties: {fleet_id: {}, area_id: {}, closure_id: {}, map_version: {}, stalled_at: {}, handoff_point_ids: {}, robots_inside: {}}}
+    AreaRestricted:
+      title: Area restricted
+      summary: Automation is to be kept out of an automation area.
+      description: "`type` = `com.warehouse.wes.material-flow-control.arearestriction.AreaRestricted`; subject and key = the automation area's name. A supervisor (or an approved agent) asked to keep automation out of the area; the area stays open to robots until the fleet controller reports it closed."
+      contentType: application/cloudevents+json
+      x-no-consumer-reason: 'pending: fulfillment-execution reads the state of an area'
+      payload: {$ref: '#/components/schemas/AreaRestrictedEvent'}
+      examples:
+        - payload: {specversion: '1.0', id: 6a3f2c1e-0000-4000-8000-000000000008, source: /warehouse/material-flow-control,
+                    type: com.warehouse.wes.material-flow-control.arearestriction.AreaRestricted, subject: RACK_FACE,
+                    time: '2026-11-20T08:00:00Z', datacontenttype: application/json,
+                    dataschema: 'urn:warehouse:material-flow-control:events:AreaRestricted:v1',
+                    data: {restriction_id: ar-1, area: RACK_FACE, location_codes: [WH1-RCK-A01, WH1-RCK-A02], reason: a person enters the rack face, requested_by: supervisor-1, initiated_by: {via: mcp, proposal_id: prop-9, approved_by: supervisor-1, agent_id: warehouse-ops-agent}, restricted_at: '2026-11-20T08:00:00Z'}}
+    AreaClearedForEntry:
+      title: Area cleared for entry
+      summary: The fleet controller holds no reservation in the area and sends no robot there.
+      description: "`type` = `com.warehouse.wes.material-flow-control.arearestriction.AreaClearedForEntry`; subject and key = the automation area's name. The fleet controller reported the area closed: it holds no reservation there and sends no robot there; a person is protected by the robot's own safety-rated scanner and stop circuit, never by this fact."
+      contentType: application/cloudevents+json
+      x-no-consumer-reason: 'pending: fulfillment-execution reads the state of an area'
+      payload: {$ref: '#/components/schemas/AreaClearedForEntryEvent'}
+      examples:
+        - payload: {specversion: '1.0', id: 6a3f2c1e-0000-4000-8000-000000000009, source: /warehouse/material-flow-control,
+                    type: com.warehouse.wes.material-flow-control.arearestriction.AreaClearedForEntry, subject: RACK_FACE,
+                    time: '2026-11-20T08:00:00Z', datacontenttype: application/json,
+                    dataschema: 'urn:warehouse:material-flow-control:events:AreaClearedForEntry:v1',
+                    data: {restriction_id: ar-1, area: RACK_FACE, location_codes: [WH1-RCK-A01, WH1-RCK-A02], cleared_at: '2026-11-20T08:00:00Z'}}
+    AreaEntryRevoked:
+      title: Area entry revoked
+      summary: A cleared area is closed no longer.
+      description: "`type` = `com.warehouse.wes.material-flow-control.arearestriction.AreaEntryRevoked`; subject and key = the automation area's name. The area was reported cleared and is no longer closed (it was reopened or replaced on the fleet controller's side): anyone told it was clear must be told it no longer is."
+      contentType: application/cloudevents+json
+      x-no-consumer-reason: 'pending: exception-management opens a case'
+      payload: {$ref: '#/components/schemas/AreaEntryRevokedEvent'}
+      examples:
+        - payload: {specversion: '1.0', id: 6a3f2c1e-0000-4000-8000-000000000010, source: /warehouse/material-flow-control,
+                    type: com.warehouse.wes.material-flow-control.arearestriction.AreaEntryRevoked, subject: RACK_FACE,
+                    time: '2026-11-20T08:00:00Z', datacontenttype: application/json,
+                    dataschema: 'urn:warehouse:material-flow-control:events:AreaEntryRevoked:v1',
+                    data: {restriction_id: ar-1, area: RACK_FACE, location_codes: [WH1-RCK-A01, WH1-RCK-A02], revoked_at: '2026-11-20T08:00:00Z'}}
+    AreaRestrictionStalled:
+      title: Area restriction stalled
+      summary: A restriction made no progress and needs a person.
+      description: "`type` = `com.warehouse.wes.material-flow-control.arearestriction.AreaRestrictionStalled`; subject and key = the automation area's name. The restriction made no progress; `cause` is `CLEARANCE_STALLED` (the fleet controller did not report the area closed in time), `PRODUCER_REFUSED` (it refused the close for good), `PRODUCER_UNREACHABLE` (it could not be reached) or `LIFT_UNCONFIRMED` (a lift was not confirmed in time). Published once per stalled period."
+      contentType: application/cloudevents+json
+      x-no-consumer-reason: 'pending: exception-management opens a case'
+      payload: {$ref: '#/components/schemas/AreaRestrictionStalledEvent'}
+      examples:
+        - payload: {specversion: '1.0', id: 6a3f2c1e-0000-4000-8000-000000000011, source: /warehouse/material-flow-control,
+                    type: com.warehouse.wes.material-flow-control.arearestriction.AreaRestrictionStalled, subject: RACK_FACE,
+                    time: '2026-11-20T08:00:00Z', datacontenttype: application/json,
+                    dataschema: 'urn:warehouse:material-flow-control:events:AreaRestrictionStalled:v1',
+                    data: {restriction_id: ar-1, area: RACK_FACE, cause: CLEARANCE_STALLED, location_codes: [WH1-RCK-A01, WH1-RCK-A02], stalled_at: '2026-11-20T08:00:00Z'}}
+    AreaRestrictionLifted:
+      title: Area restriction lifted
+      summary: The area was reopened to automation.
+      description: "`type` = `com.warehouse.wes.material-flow-control.arearestriction.AreaRestrictionLifted`; subject and key = the automation area's name. The reopening of the area was confirmed and the restriction is over; `lifted_by` names who lifted it."
+      contentType: application/cloudevents+json
+      x-no-consumer-reason: 'pending: fulfillment-execution reads the state of an area'
+      payload: {$ref: '#/components/schemas/AreaRestrictionLiftedEvent'}
+      examples:
+        - payload: {specversion: '1.0', id: 6a3f2c1e-0000-4000-8000-000000000012, source: /warehouse/material-flow-control,
+                    type: com.warehouse.wes.material-flow-control.arearestriction.AreaRestrictionLifted, subject: RACK_FACE,
+                    time: '2026-11-20T08:00:00Z', datacontenttype: application/json,
+                    dataschema: 'urn:warehouse:material-flow-control:events:AreaRestrictionLifted:v1',
+                    data: {restriction_id: ar-1, area: RACK_FACE, lifted_by: supervisor-1, location_codes: [WH1-RCK-A01, WH1-RCK-A02], initiated_by: {via: a2a, agent_id: warehouse-ops-agent}, lifted_at: '2026-11-20T08:00:00Z'}}
   schemas:
     CloudEventEnvelope:
       type: object
@@ -493,3 +630,89 @@ components:
                 occupied: {type: integer, minimum: 0}
                 queue_depth: {type: integer, minimum: 0}
                 measured_at: {type: string, format: date-time}
+    AreaRestrictedEvent:
+      allOf:
+        - $ref: '#/components/schemas/CloudEventEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              required: [restriction_id, area, location_codes, reason, requested_by, restricted_at]
+              properties:
+                restriction_id: {type: string, minLength: 1, maxLength: 128}
+                area: {type: string, minLength: 1, maxLength: 128, description: The automation area's name}
+                location_codes: {type: array, minItems: 1, items: {type: string, minLength: 1}}
+                reason: {type: string, minLength: 1}
+                requested_by: {type: string, minLength: 1}
+                initiated_by: {$ref: '#/components/schemas/InitiatedBy'}
+                restricted_at: {type: string, format: date-time}
+    AreaClearedForEntryEvent:
+      allOf:
+        - $ref: '#/components/schemas/CloudEventEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              required: [restriction_id, area, location_codes, cleared_at]
+              properties:
+                restriction_id: {type: string, minLength: 1, maxLength: 128}
+                area: {type: string, minLength: 1, maxLength: 128, description: The automation area's name}
+                location_codes: {type: array, minItems: 1, items: {type: string, minLength: 1}}
+                cleared_at: {type: string, format: date-time}
+    AreaEntryRevokedEvent:
+      allOf:
+        - $ref: '#/components/schemas/CloudEventEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              required: [restriction_id, area, location_codes, revoked_at]
+              properties:
+                restriction_id: {type: string, minLength: 1, maxLength: 128}
+                area: {type: string, minLength: 1, maxLength: 128, description: The automation area's name}
+                location_codes: {type: array, minItems: 1, items: {type: string, minLength: 1}}
+                revoked_at: {type: string, format: date-time}
+    AreaRestrictionStalledEvent:
+      allOf:
+        - $ref: '#/components/schemas/CloudEventEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              required: [restriction_id, area, cause, location_codes, stalled_at]
+              properties:
+                restriction_id: {type: string, minLength: 1, maxLength: 128}
+                area: {type: string, minLength: 1, maxLength: 128, description: The automation area's name}
+                cause: {type: string, enum: [CLEARANCE_STALLED, PRODUCER_REFUSED, PRODUCER_UNREACHABLE, LIFT_UNCONFIRMED]}
+                location_codes: {type: array, minItems: 1, items: {type: string, minLength: 1}}
+                stalled_at: {type: string, format: date-time}
+    AreaRestrictionLiftedEvent:
+      allOf:
+        - $ref: '#/components/schemas/CloudEventEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              required: [restriction_id, area, location_codes, lifted_at]
+              properties:
+                restriction_id: {type: string, minLength: 1, maxLength: 128}
+                area: {type: string, minLength: 1, maxLength: 128, description: The automation area's name}
+                location_codes: {type: array, minItems: 1, items: {type: string, minLength: 1}}
+                lifted_by: {type: string, minLength: 1}
+                initiated_by: {$ref: '#/components/schemas/InitiatedBy'}
+                lifted_at: {type: string, format: date-time}
+    InitiatedBy:
+      description: The attribution of a write that arrived through an agent surface (the fleet's attribution fields); absent on a write over REST.
+      type: object
+      additionalProperties: false
+      required: [via]
+      properties:
+        via: {type: string, enum: [mcp, a2a]}
+        proposal_id: {type: string}
+        approved_by: {type: string}
+        agent_id: {type: string}
