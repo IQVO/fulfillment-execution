@@ -6,6 +6,7 @@ import (
 	stdhttp "net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -85,22 +86,24 @@ func TestRouter_RecordsRequestDurationByRoutePattern(t *testing.T) {
 	}
 }
 
-// The reports reader router carries the same instrumentation.
+// The reports reader router carries the same instrumentation. A real
+// report route, not the probe: /healthz is excluded from the RED
+// histogram, so the wiring is pinned on a route that is recorded.
 func TestReportsRouter_RecordsRequestDurationByRoutePattern(t *testing.T) {
 	reader := installMeterProvider(t)
 
-	router := http.NewReportsRouter(&http.ReportsHandlers{}, slog.Default())
+	router := http.NewReportsRouter(&http.ReportsHandlers{Store: &fakeReportStore{lag: 90 * time.Second}}, slog.Default())
 
 	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, httptest.NewRequest(stdhttp.MethodGet, "/healthz", nil))
+	router.ServeHTTP(rec, httptest.NewRequest(stdhttp.MethodGet, "/reports/throughput/freshness", nil))
 	if rec.Code != stdhttp.StatusOK {
 		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
 	}
 
 	attrs := requestDuration(t, reader).Attributes
 	route, ok := attrs.Value(attribute.Key("http.route"))
-	if !ok || route.AsString() != "/healthz" {
-		t.Errorf("http.route = %v, want %q", route, "/healthz")
+	if !ok || route.AsString() != "/reports/throughput/freshness" {
+		t.Errorf("http.route = %v, want %q", route, "/reports/throughput/freshness")
 	}
 }
 

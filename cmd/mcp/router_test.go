@@ -11,6 +11,8 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -74,10 +76,15 @@ func TestRouterRecordsRequestDuration(t *testing.T) {
 	otel.SetMeterProvider(provider)
 	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
 
+	// A real MCP request, not the probe: /healthz is excluded from the RED
+	// histogram, so the wiring is pinned on a route that is recorded.
+	req := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"0"}}}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
 	rec := httptest.NewRecorder()
-	testRouter(t).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	testRouter(t).ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /healthz: got %d, want 200", rec.Code)
+		t.Fatalf("POST /mcp initialize: got %d, want 200 (body %q)", rec.Code, rec.Body.String())
 	}
 
 	var rm metricdata.ResourceMetrics
@@ -94,8 +101,8 @@ func TestRouterRecordsRequestDuration(t *testing.T) {
 				t.Fatalf("unexpected histogram shape: %T %+v", m.Data, m.Data)
 			}
 			route, ok := hist.DataPoints[0].Attributes.Value(attribute.Key("http.route"))
-			if !ok || route.AsString() != "/healthz" {
-				t.Errorf("http.route = %v, want /healthz", route)
+			if !ok || route.AsString() != "/mcp" {
+				t.Errorf("http.route = %v, want /mcp", route)
 			}
 			return
 		}
@@ -138,5 +145,19 @@ func TestUnknownPathIsNotFound(t *testing.T) {
 	testRouter(t).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/nope", nil))
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("GET /nope: got %d, want 404", rec.Code)
+	}
+}
+
+// The kubelet probes /healthz every few seconds per pod: probes must stay
+// out of traces, or they drown the spans of real traffic.
+func TestRouterDoesNotTraceTheLivenessProbe(t *testing.T) {
+	tp := otel.GetTracerProvider()
+	t.Cleanup(func() { otel.SetTracerProvider(tp) })
+	recorder := tracetest.NewSpanRecorder()
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)))
+
+	testRouter(t).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	if spans := recorder.Ended(); len(spans) != 0 {
+		t.Fatalf("/healthz produced %d spans, want none: probes must stay out of traces", len(spans))
 	}
 }
