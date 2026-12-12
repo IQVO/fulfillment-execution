@@ -98,7 +98,10 @@ func NewOutboxRelay(pool *pgxpool.Pool, sink Sink, logger *slog.Logger, opts ...
 // full batch is followed immediately by another pass (there is probably
 // more waiting); an empty pass sleeps for the configured interval. A
 // failing pass is logged and retried after the interval — the rows stay
-// unpublished, so nothing is lost.
+// unpublished, so nothing is lost. When ctx is cancelled the relay makes ONE
+// final pass, on a context detached from the cancellation and bounded by
+// finalPassTimeout, so rows committed while it slept (by a consumer or the
+// dispatcher finishing during shutdown) still go out.
 func (r *OutboxRelay) Run(ctx context.Context) error {
 	for {
 		n, err := r.RelayOnce(ctx)
@@ -110,9 +113,21 @@ func (r *OutboxRelay) Run(ctx context.Context) error {
 		}
 		select {
 		case <-ctx.Done():
+			r.finalPass(ctx)
 			return ctx.Err()
 		case <-time.After(r.interval):
 		}
+	}
+}
+
+// finalPassTimeout bounds the final pass inside the shared shutdown deadline.
+const finalPassTimeout = 3 * time.Second
+
+func (r *OutboxRelay) finalPass(ctx context.Context) {
+	fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), finalPassTimeout)
+	defer cancel()
+	if _, err := r.RelayOnce(fctx); err != nil {
+		r.logger.ErrorContext(fctx, "outbox relay final pass failed", "error", sanitizeErr(err))
 	}
 }
 

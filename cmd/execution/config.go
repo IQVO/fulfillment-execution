@@ -35,6 +35,8 @@ type bootConfig struct {
 	packViewGroup string
 	// inventoryStorageURL is INVENTORY_STORAGE_BASE_URL (ADR 0054).
 	inventoryStorageURL string
+	// transport is the material-flow-control edge (plan 05b): off by default.
+	transport transportBootConfig
 }
 
 // parseBrokers splits KAFKA_BROKERS (comma separated), trimming blanks. It
@@ -115,6 +117,9 @@ func loadBootConfig(env func(string) string) (bootConfig, error) {
 	}
 	if cfg.inventoryStorageURL = strings.TrimSpace(env("INVENTORY_STORAGE_BASE_URL")); cfg.inventoryStorageURL == "" {
 		errs = append(errs, errNoInventoryStorage)
+	}
+	if cfg.transport, err = parseTransportBootConfig(env); err != nil {
+		errs = append(errs, err)
 	}
 	if err := errors.Join(errs...); err != nil {
 		return bootConfig{}, fmt.Errorf("invalid configuration: %w", err)

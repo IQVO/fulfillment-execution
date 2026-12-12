@@ -38,8 +38,9 @@ func scanTask(row rowScanner) (*task.Task, error) {
 	var pick pickColumns
 	var workStartedAt *time.Time
 	var orderSiteId *string
+	var transport transportColumns
 	dest := append(append(append([]any{&id, &taskType, &status, &cpt, &orderRef, &requiredCapabilities, &leaseStationId, &leaseExpiry, &fragile, &giftWrap, &claimedAt, &transferRef, &demandId, &workKind, &siteId, &sku, &quantity, &sourceOrderId, &sourceLineNo},
-		relocation.dest()...), replenishment.dest()...), append(pick.dest(), &workStartedAt, &orderSiteId)...)
+		relocation.dest()...), replenishment.dest()...), append(pick.dest(), append([]any{&workStartedAt, &orderSiteId}, transport.dest()...)...)...)
 	if err := row.Scan(dest...); err != nil {
 		return nil, err
 	}
@@ -74,6 +75,10 @@ func scanTask(row rowScanner) (*task.Task, error) {
 	if err != nil {
 		return nil, err
 	}
+	tr, err := transport.rehydrate(id)
+	if err != nil {
+		return nil, err
+	}
 	t := task.RehydrateTransfer(
 		shared.TaskId(id),
 		taskTypeParsed,
@@ -87,6 +92,13 @@ func scanTask(row rowScanner) (*task.Task, error) {
 		claimedAt,
 		transfer,
 	)
+	withOptionalSource(t, sourceOrderId, sourceLineNo, orderSiteId)
+	return t.WithRelocation(move, result).WithReplenishment(replMove, replResult).WithPickPlan(pickPlan, pickedEaches).WithCaseBreak(caseBreak).WithWorkStartedAt(workStartedAt).WithTransport(tr), nil
+}
+
+// withOptionalSource restores the nullable order-source columns; NULL is
+// "not set", as for a row written before the column existed.
+func withOptionalSource(t *task.Task, sourceOrderId *string, sourceLineNo *int, orderSiteId *string) {
 	if sourceOrderId != nil {
 		t.WithSourceOrderId(*sourceOrderId)
 	}
@@ -94,7 +106,6 @@ func scanTask(row rowScanner) (*task.Task, error) {
 		t.WithSourceLineNo(*sourceLineNo)
 	}
 	t.WithOrderSiteId(derefString(orderSiteId))
-	return t.WithRelocation(move, result).WithReplenishment(replMove, replResult).WithPickPlan(pickPlan, pickedEaches).WithCaseBreak(caseBreak).WithWorkStartedAt(workStartedAt), nil
 }
 
 // scanTransferDetails rebuilds the nullable transfer-correlation block

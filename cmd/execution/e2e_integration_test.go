@@ -136,7 +136,11 @@ func startService(t *testing.T, ctx context.Context, e2e e2eEnv) func() error {
 	t.Setenv("HTTP_ADDR", e2e.addr)
 	t.Setenv("PATH_CATALOGUE_FILE", filepath.Join(e2e.dir, "process-paths.yaml"))
 	t.Setenv("OUTBOX_RELAY_INTERVAL", "200ms")
-	t.Setenv("LOG_LEVEL", "error")
+	logLevel := "error"
+	if v := os.Getenv("E2E_LOG_LEVEL"); v != "" { // diagnosis only: the CI run keeps the service quiet
+		logLevel = v
+	}
+	t.Setenv("LOG_LEVEL", logLevel)
 	// No collector in this test: keep the OTel exporters from retrying a
 	// dial to localhost:4317 at shutdown.
 	t.Setenv("OTEL_SDK_DISABLED", "true")

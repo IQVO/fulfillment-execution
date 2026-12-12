@@ -51,6 +51,10 @@ linters:
       min-occurrences: 3
     errcheck:
       check-type-assertions: true
+    misspell:
+      # Eclipse Mosquitto is the MQTT broker's name (the WCS e2e floor), not a typo.
+      ignore-rules:
+        - mosquitto
     # File-length budget (fleet rule, 2026-10-31): at most 300 lines of CODE per
     # production Go file; comments and blank lines are not counted, so documentation
     # is never penalised. revive is deliberately NOT listed under `enable:`, so the

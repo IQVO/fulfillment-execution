@@ -1,7 +1,7 @@
 ---
 id: taskstatus
 title: "TaskStatus"
-description: "Lifecycle state of a Task."
+description: "Lifecycle state of a Task. `AwaitingContainer` (ADR 0067, only with `MATERIAL_FLOW_CONTROL_MODE=http`) means the task's container is being moved to its station by material-flow-control; the task is not claimable until the container arrives. The value keeps the casing the service emits; readers must tolerate values they do not know."
 sidebar_label: "TaskStatus"
 hide_title: true
 hide_table_of_contents: true
@@ -22,7 +22,8 @@ import Heading from "@theme/Heading";
 
 
 
-Lifecycle state of a Task.
+Lifecycle state of a Task. `AwaitingContainer` (ADR 0067, only with `MATERIAL_FLOW_CONTROL_MODE=http`) means the task's container is being moved to its station by material-flow-control; the task is not claimable until the container arrives. The value keeps the casing the service emits; readers must tolerate values they do not know.
+
 
 <Schema
   {...require("./taskstatus.Schema.json")}

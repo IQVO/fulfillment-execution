@@ -18,6 +18,10 @@ type CreateTask struct {
 	// nil means "no transactional backing" and the two calls run back to
 	// back, which is exactly the in-memory / log-publisher configuration.
 	UnitOfWork ports.UnitOfWork
+	// Transport, when non-nil, engages the transport edge for a task whose
+	// creator knows its container (plan 05b). Nil: tasks are created as
+	// they always were.
+	Transport *RequestTransport
 }
 
 // Execute creates and persists the task, then publishes TaskCreated. fragile
@@ -29,7 +33,7 @@ type CreateTask struct {
 func (uc *CreateTask) Execute(ctx context.Context, taskType task.Type, cpt shared.CPT, orderRef shared.OrderRef, required shared.CapabilitySet, fragile bool, giftWrap bool) (*task.Task, error) {
 	id := uc.NewId()
 	t := task.New(id, taskType, cpt, orderRef, required, fragile, giftWrap)
-	return uc.save(ctx, t)
+	return uc.save(ctx, t, TransportInput{})
 }
 
 // ExecuteTransfer is Execute for a task released for an inter-warehouse
@@ -68,46 +72,82 @@ func (uc *CreateTask) ExecuteReleaseWithPick(ctx context.Context, taskType task.
 // An empty or malformed orderSiteId leaves the task without one, and the
 // transfer branch is untouched by it: callers pass "" for transfer work.
 func (uc *CreateTask) ExecuteReleaseWithPickAtSite(ctx context.Context, taskType task.Type, cpt shared.CPT, orderRef shared.OrderRef, required shared.CapabilitySet, fragile bool, giftWrap bool, sourceOrderId string, sourceLineNo int, transfer *task.TransferDetails, pick *task.PickPlan, orderSiteId string) (*task.Task, error) {
+	return uc.ExecuteReleaseWithPickAtSiteFor(ctx, taskType, cpt, orderRef, required, fragile, giftWrap, sourceOrderId, sourceLineNo, transfer, pick, orderSiteId, TransportInput{})
+}
+
+// ExecuteReleaseWithPickAtSiteFor is ExecuteReleaseWithPickAtSite for a
+// release whose creator knows the container the work needs (plan 05b): with
+// the transport edge live and a goods-to-person pick plan, the task enters
+// AwaitingContainer and its transport request is enqueued in the same unit
+// of work. A zero TransportInput makes this identical to
+// ExecuteReleaseWithPickAtSite.
+func (uc *CreateTask) ExecuteReleaseWithPickAtSiteFor(ctx context.Context, taskType task.Type, cpt shared.CPT, orderRef shared.OrderRef, required shared.CapabilitySet, fragile bool, giftWrap bool, sourceOrderId string, sourceLineNo int, transfer *task.TransferDetails, pick *task.PickPlan, orderSiteId string, in TransportInput) (*task.Task, error) {
 	id := uc.NewId()
 	if transfer == nil {
 		t := task.New(id, taskType, cpt, orderRef, required, fragile, giftWrap).WithSourceOrderId(sourceOrderId).WithSourceLineNo(sourceLineNo).WithPickPlan(pick, 0).WithOrderSiteId(orderSiteId)
-		return uc.save(ctx, t)
+		return uc.save(ctx, t, in)
 	}
 	t := task.NewTransferTask(id, taskType, cpt, orderRef, required, fragile, giftWrap, *transfer).WithSourceOrderId(sourceOrderId).WithSourceLineNo(sourceLineNo).WithPickPlan(pick, 0).WithOrderSiteId(orderSiteId)
-	return uc.save(ctx, t)
+	return uc.save(ctx, t, in)
 }
 
 // ExecuteCaseBreak creates a BREAK_CASE task carrying the sealed-case break
 // (ADR 0054), released by the WorkReleased consumer on the BREAK_CASE path.
 func (uc *CreateTask) ExecuteCaseBreak(ctx context.Context, cpt shared.CPT, orderRef shared.OrderRef, required shared.CapabilitySet, brk task.CaseBreak) (*task.Task, error) {
-	return uc.save(ctx, task.NewCaseBreakTask(uc.NewId(), cpt, orderRef, required, brk))
+	return uc.save(ctx, task.NewCaseBreakTask(uc.NewId(), cpt, orderRef, required, brk), TransportInput{})
 }
 
 // ExecuteRelocation creates a RELOCATE task carrying the slot-plan move
 // (ADR 0047), released by the WorkReleased consumer on the RELOCATE path.
 func (uc *CreateTask) ExecuteRelocation(ctx context.Context, cpt shared.CPT, orderRef shared.OrderRef, required shared.CapabilitySet, move task.RelocationMove) (*task.Task, error) {
-	return uc.save(ctx, task.NewRelocationTask(uc.NewId(), cpt, orderRef, required, move))
+	return uc.save(ctx, task.NewRelocationTask(uc.NewId(), cpt, orderRef, required, move), TransportInput{})
 }
 
 // ExecuteReplenishment creates a REPLENISH task carrying the pick-face
 // replenishment move (ADR 0050), released by the WorkReleased consumer on
 // the REPLENISH path.
 func (uc *CreateTask) ExecuteReplenishment(ctx context.Context, cpt shared.CPT, orderRef shared.OrderRef, required shared.CapabilitySet, move task.ReplenishmentMove) (*task.Task, error) {
-	return uc.save(ctx, task.NewReplenishmentTask(uc.NewId(), cpt, orderRef, required, move))
+	return uc.ExecuteReplenishmentFor(ctx, cpt, orderRef, required, move, TransportInput{})
 }
 
-func (uc *CreateTask) save(ctx context.Context, t *task.Task) (*task.Task, error) {
+// ExecuteReplenishmentFor is ExecuteReplenishment for a move whose creator
+// knows the container (plan 05b): with the transport edge live and the
+// move's from_bin an AutomatedStorage slot, the task enters AwaitingContainer
+// and its REPLENISH transport request is enqueued in the same unit of work.
+func (uc *CreateTask) ExecuteReplenishmentFor(ctx context.Context, cpt shared.CPT, orderRef shared.OrderRef, required shared.CapabilitySet, move task.ReplenishmentMove, in TransportInput) (*task.Task, error) {
+	return uc.save(ctx, task.NewReplenishmentTask(uc.NewId(), cpt, orderRef, required, move), in)
+}
+
+func (uc *CreateTask) save(ctx context.Context, t *task.Task, in TransportInput) (*task.Task, error) {
+	now := uc.Clock.Now()
+	var cmd *ports.TransportCommand
+	if uc.Transport != nil {
+		var err error
+		if cmd, err = uc.Transport.Prepare(t, in, now); err != nil {
+			return nil, err
+		}
+	}
 	err := atomically(ctx, uc.UnitOfWork, func(ctx context.Context) error {
 		if err := uc.Tasks.Save(ctx, t); err != nil {
 			return err
 		}
-		now := uc.Clock.Now()
+		if cmd != nil {
+			if err := uc.Transport.Commands.Enqueue(ctx, *cmd); err != nil {
+				return err
+			}
+			// A task waiting for its container is not in the pool yet:
+			// TaskAvailable is raised when the container arrives.
+			return uc.Publisher.Publish(ctx, shared.NewTaskCreated(t.Id(), now))
+		}
 		// The task entered the pool: TaskCreated (analytics) and TaskAvailable
 		// (integration, ADR 0049) in the same transaction as the Save.
 		return uc.Publisher.Publish(ctx, shared.NewTaskCreated(t.Id(), now), shared.NewTaskAvailable(t.Id(), now))
 	})
 	if err != nil {
 		return nil, err
+	}
+	if cmd != nil {
+		uc.Transport.Kick()
 	}
 	return t, nil
 }

@@ -1,0 +1,33 @@
+---
+id: tasktransport
+title: "TaskTransport"
+description: "The task's material-flow-control transport correlation (ADR 0067). Present only for a task that engaged the transport path (a container id on the wire and `MATERIAL_FLOW_CONTROL_MODE=http`); omitted entirely otherwise. Serialized wherever a TaskResponse is (the by-order-reference lookup, claim-next, task creation)."
+sidebar_label: "TaskTransport"
+hide_title: true
+hide_table_of_contents: true
+schema: true
+sample: {"containerId":"TOTE-1","attempt":2,"requestId":"20260101T120000.000000000-attempt-2","orderId":"to-1","state":"Accepted","refusal":"CONTAINER_BUSY"}
+custom_edit_url: null
+---
+
+import Schema from "@theme/Schema";
+import Heading from "@theme/Heading";
+
+<Heading
+  as={"h1"}
+  className={"openapi__heading"}
+  children={"TaskTransport"}
+>
+</Heading>
+
+
+
+The task's material-flow-control transport correlation (ADR 0067). Present only for a task that engaged the transport path (a container id on the wire and `MATERIAL_FLOW_CONTROL_MODE=http`); omitted entirely otherwise. Serialized wherever a TaskResponse is (the by-order-reference lookup, claim-next, task creation).
+
+
+<Schema
+  {...require("./tasktransport.Schema.json")}
+>
+  
+</Schema>
+            

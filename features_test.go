@@ -63,6 +63,10 @@ type world struct {
 	// rules holds the state of the documentation-derived steps; see
 	// steps_rules_test.go.
 	rules rulesState
+
+	// transport is the plan 05b transport edge of the scenario (nil until
+	// a step sets the material-flow-control mode); see steps_transport_test.go.
+	transport *transportState
 }
 
 // reset builds a brand-new service (fresh in-memory repos, fresh event
@@ -123,6 +127,7 @@ func (w *world) reset() {
 	w.claimBody = nil
 	w.packageId = ""
 	w.sealBody = nil
+	w.transport = nil
 }
 
 // call issues a real HTTP request against the running server and returns the
@@ -743,6 +748,7 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	w.registerWave3Steps(sc)
 	w.registerRulesSteps(sc)
 	w.registerCloseoutSteps(sc)
+	w.registerTransportSteps(sc)
 }
 
 // TestFeatures runs every Gherkin scenario under features/ as a Go test.
