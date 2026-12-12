@@ -28,7 +28,9 @@ info:
     **Two idempotency layers.** The fleet `Idempotency-Key` (24 hours) and the domain key `transport_request_id`
     (a retry of the same id and request returns the original outcome and creates nothing; the same id with
     another request is `409 transport-request-conflict`; a rejected id stays rejected, so the caller sends a NEW
-    `transport_request_id`, derived from the task id and the attempt, to try again).
+    `transport_request_id`, derived from the task id and the attempt, to try again). `restriction_id` is the same kind
+    of domain key: a retry of the same id and request answers the restriction's current view and changes nothing;
+    the same id with another request is `409 area-restriction-conflict`.
 
     **Retention.** A request record is never deleted. Once the retention purges an ended transport's order
     (`ORDER_RETENTION_HOURS`, ADR 0008), its `transport_request_id` answers `410 transport-request-expired` on a
@@ -37,13 +39,13 @@ info:
     **Replay classes** (every problem type declares one): FINAL — a function of the request alone, stored and
     replayed (`bad-request`, `invalid-parameter`, `transport-request-conflict`, `station-not-found`,
     `unknown-location`, `idempotency-key-required`, `idempotency-key-invalid`, `idempotency-key-reused`,
-    `transport-request-expired`); OUTCOME — the four rejections
+    `transport-request-expired`, `area-restriction-conflict`, `area-already-restricted`, `unknown-area`); OUTCOME — the four rejections
     (`unknown-container`, `container-busy`, `destination-unreachable`, `subsystem-unavailable`): the rejection
     record and `TransportRejected` commit WITH
     the stored answer, and a replay creates nothing; RETRYABLE — the key is released, so a retry under the same key
     executes again (`transport-request-not-found`, `container-track-not-found` — the caller mints the
     `transport_request_id` and a `ContainerStored` fact or an acceptance creates a track, so the target can exist
-    by the retry; `transport-not-cancellable`, `transport-ended`, `not-in-clarification`, `internal-error`,
+    by the retry; `area-restriction-not-found` — the same for a `restriction_id`; `transport-not-cancellable`, `transport-ended`, `not-in-clarification`, `internal-error`,
     `dependency-unavailable`). 2xx answers are stored; 5xx answers and panics never are. Releasing a key means the
     same key with another body is a NEW request, not `idempotency-key-reused`.
 
@@ -62,6 +64,8 @@ tags:
     description: Goods-to-person station queues.
   - name: subsystems
     description: The capacity snapshots published as SubsystemCapacityChanged.
+  - name: area-restrictions
+    description: Keeping automation out of an automation area so a person may enter; not a safety function.
   - name: probes
     description: Liveness and readiness.
 
@@ -225,11 +229,100 @@ paths:
         '200': {description: The snapshots., content: {application/json: {schema: {$ref: '#/components/schemas/Subsystems'}}}}
         '500': {$ref: '#/components/responses/Internal'}
 
+  /area-restrictions:
+    post:
+      operationId: requestAreaRestriction
+      summary: Request an area restriction
+      description: |
+        Keeps automation out of an automation area of the layout so a person may enter. Not a safety function: the
+        restriction does not stop a robot already inside the area, and entering stays a decision of the people on
+        the floor. `202` answers the restriction as `REQUESTED` with `Location`. From then on a transport request to
+        or from a place of the area is refused (`422 destination-unreachable`), an accepted leg that has not picked
+        up is asked to cancel, and `AreaRestricted` is published; the area is cleared for entry only when
+        `AreaClearedForEntry` is published (`CLEARED`). A retry of the same `restriction_id` and request answers the
+        restriction's current view and changes nothing; the same `restriction_id` with another request is
+        `409 area-restriction-conflict`. An area has at most one open restriction. The area named here is an area
+        of the layout (`areas` in the layout file); a layout without areas answers `422 unknown-area` to every
+        request.
+      tags: [area-restrictions]
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/AreaRestrictionRequest'}}}
+      responses:
+        '202':
+          description: Requested. The restriction is `REQUESTED` until the producer reports the area closed.
+          headers:
+            Location: {description: '`/area-restrictions/{restrictionId}`.', schema: {type: string}}
+            Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}
+          content: {application/json: {schema: {$ref: '#/components/schemas/AreaRestriction'}}}
+        '400': {$ref: '#/components/responses/BadRequest', description: '`bad-request` (malformed body), `invalid-parameter` (a field rule), `idempotency-key-required`, `idempotency-key-invalid`. Replay class FINAL.'}
+        '409':
+          $ref: '#/components/responses/Conflict'
+          description: '`area-restriction-conflict` (the same `restriction_id` with another request), `area-already-restricted` (the area has another open restriction; nothing is recorded, retry with a new `restriction_id` and a new key), `idempotency-key-reused`. Replay class FINAL.'
+        '422':
+          description: '`unknown-area` (the area is not declared in the layout). Replay class FINAL.'
+          content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+        '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+    get:
+      operationId: listAreaRestrictions
+      summary: List the open area restrictions
+      description: 'The restrictions that are not lifted, in area-name order (a bounded set: an area has at most one open restriction). `open` may be absent or `true`; a lifted restriction is read by its id.'
+      tags: [area-restrictions]
+      x-pagination-exempt: view
+      parameters:
+        - {name: open, in: query, required: false, description: 'Only `true` is accepted: the open restrictions, which is also the default.', schema: {type: boolean, enum: [true]}}
+      responses:
+        '200': {description: The open restrictions., content: {application/json: {schema: {$ref: '#/components/schemas/AreaRestrictions'}}}}
+        '400': {$ref: '#/components/responses/BadRequest', description: '`invalid-parameter` (`open` other than `true`).'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /area-restrictions/{restrictionId}:
+    get:
+      operationId: getAreaRestriction
+      summary: Read an area restriction
+      description: 'The restriction''s status (`REQUESTED`, `CLEARED`, `LIFTING`, `LIFTED`), whether it is stalled and why, and its attempts. `close_error` and `reopen_error` carry the stable code the AMR fleet answered with (or `unreachable`), absent once the call was accepted. A lifted restriction stays readable.'
+      tags: [area-restrictions]
+      parameters: [{$ref: '#/components/parameters/RestrictionId'}]
+      responses:
+        '200': {description: The restriction., content: {application/json: {schema: {$ref: '#/components/schemas/AreaRestriction'}}}}
+        '400': {$ref: '#/components/responses/BadRequest', description: '`invalid-parameter`.'}
+        '404': {$ref: '#/components/responses/NotFound', description: '`area-restriction-not-found`.'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /area-restrictions/{restrictionId}/lifting:
+    post:
+      operationId: liftAreaRestriction
+      summary: Ask to lift an area restriction
+      description: |
+        Asks to restore the flow. `202` answers the restriction as `LIFTING`; it is `LIFTED` (and
+        `AreaRestrictionLifted` is published) only when the AMR fleet confirms the area is open again, so a lift
+        that is not confirmed is published as a stall (`LIFT_UNCONFIRMED`) and never silent. The body names who
+        asks (`requested_by`, required, 1 to 128 characters) and becomes `lifted_by`. Lifting a `LIFTING` or a
+        `LIFTED` restriction answers its view and changes nothing, but the requester is checked first: a bad one is
+        `400` whatever the state. A transport request refused while the area was restricted stays
+        rejected: the caller sends a new `transport_request_id`.
+      tags: [area-restrictions]
+      parameters: [{$ref: '#/components/parameters/RestrictionId'}, {$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/LiftingRequest'}}}
+      responses:
+        '202':
+          description: Lifting requested.
+          headers: {Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}
+          content: {application/json: {schema: {$ref: '#/components/schemas/AreaRestriction'}}}
+        '400': {$ref: '#/components/responses/BadRequest', description: '`bad-request` (no body, a malformed body or an unknown field), `invalid-parameter` (a blank or too long `requested_by`, or a too long path id), `idempotency-key-required`, `idempotency-key-invalid`. Replay class FINAL.'}
+        '404': {$ref: '#/components/responses/NotFound', description: '`area-restriction-not-found`. Replay class RETRYABLE (the key is released: the restriction may be requested after this answer).'}
+        '409': {$ref: '#/components/responses/Conflict', description: '`idempotency-key-reused`. Replay class FINAL.'}
+        '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
 components:
   parameters:
     TransportRequestId: {name: transportRequestId, in: path, required: true, description: The caller's transport request id., schema: {$ref: '#/components/schemas/Id'}}
     ContainerId: {name: containerId, in: path, required: true, description: The container id (LPN)., schema: {$ref: '#/components/schemas/Id'}}
     StationId: {name: stationId, in: path, required: true, description: A goods-to-person station id of the layout., schema: {$ref: '#/components/schemas/Id'}}
+    RestrictionId: {name: restrictionId, in: path, required: true, description: "The caller's restriction id. A `restriction_id` in a request body is capped at 100 characters; a path id uses the 128 character `Id` schema, so an id of 101 to 128 characters is a well formed path that answers `404`.", schema: {$ref: '#/components/schemas/Id'}}
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -245,10 +338,10 @@ components:
       description: '`bad-request`, `invalid-parameter`, `idempotency-key-required`, `idempotency-key-invalid`. Replay class FINAL.'
       content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
     NotFound:
-      description: '`transport-request-not-found`, `container-track-not-found` — Replay class RETRYABLE on the keyed routes (the id can be created later); `station-not-found` — read route only.'
+      description: '`transport-request-not-found`, `container-track-not-found`, `area-restriction-not-found` — Replay class RETRYABLE on the keyed routes (the id can be created later); `station-not-found` — read route only.'
       content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
     Conflict:
-      description: '`transport-request-conflict`, `idempotency-key-reused` — Replay class FINAL; `transport-not-cancellable`, `transport-ended`, `not-in-clarification` — Replay class RETRYABLE.'
+      description: '`transport-request-conflict`, `area-restriction-conflict`, `area-already-restricted`, `idempotency-key-reused` — Replay class FINAL; `transport-not-cancellable`, `transport-ended`, `not-in-clarification` — Replay class RETRYABLE.'
       content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
     Expired:
       description: '`transport-request-expired`: the retention purged this ended transport''s order (ADR 0008); the request record is kept, so the id is never accepted again — use a new `transport_request_id`. Replay class FINAL.'
@@ -431,3 +524,50 @@ components:
       additionalProperties: false
       properties:
         location: {$ref: '#/components/schemas/Id', description: 'Where the container now is (a place reference); default: where the track is.'}
+    AreaRestrictionRequest:
+      type: object
+      description: Keeping automation out of one automation area of the layout. Not a safety function.
+      required: [restriction_id, area, reason, requested_by]
+      additionalProperties: false
+      properties:
+        restriction_id: {type: string, minLength: 1, maxLength: 100, description: 'The caller''s key of the restriction, 1 to 100 characters without control characters.'}
+        area: {$ref: '#/components/schemas/Id', description: The name of an automation area of the layout.}
+        reason: {type: string, minLength: 1, maxLength: 200, description: Why the area is restricted.}
+        requested_by: {$ref: '#/components/schemas/Id', description: Who asks.}
+    LiftingRequest:
+      type: object
+      additionalProperties: false
+      required: [requested_by]
+      properties:
+        requested_by: {$ref: '#/components/schemas/Id', description: Who asks to lift; becomes `lifted_by`.}
+    AreaRestriction:
+      type: object
+      description: |
+        An area restriction in the layout's vocabulary: the area name and its location codes, never a fleet or a
+        map identifier. `CLEARED` means the AMR fleet reported the area closed and no robot inside: it is the only
+        status that clears the area for entry, and it is revoked if the closure is reverted. `stalled` is a
+        published condition of `REQUESTED` and of `LIFTING`; software does not solve it.
+      required: [restriction_id, area, location_codes, status, stalled, reason, requested_by, requested_at, close_attempts, reopen_attempts]
+      properties:
+        restriction_id: {type: string}
+        area: {type: string}
+        location_codes: {type: array, items: {type: string}, description: The places of the area, as the layout lists them.}
+        status: {type: string, enum: [REQUESTED, CLEARED, LIFTING, LIFTED]}
+        stalled: {type: boolean}
+        stall_cause: {type: string, enum: [CLEARANCE_STALLED, PRODUCER_REFUSED, PRODUCER_UNREACHABLE, LIFT_UNCONFIRMED], description: Present while `stalled`.}
+        reason: {type: string}
+        requested_by: {type: string}
+        requested_at: {type: string, format: date-time}
+        cleared_at: {type: string, format: date-time, description: When the area was last reported closed and clear.}
+        lift_requested_at: {type: string, format: date-time}
+        lifted_at: {type: string, format: date-time}
+        lifted_by: {type: string}
+        close_attempts: {type: integer, minimum: 0}
+        reopen_attempts: {type: integer, minimum: 0}
+        close_error: {type: string, description: 'The stable code of the AMR fleet''s last refusal of the closure, or `unreachable`; absent once accepted.'}
+        reopen_error: {type: string, description: 'The stable code of the AMR fleet''s last refusal of the reopening, or `unreachable`; absent once accepted.'}
+    AreaRestrictions:
+      type: object
+      required: [area_restrictions]
+      properties:
+        area_restrictions: {type: array, description: The open restrictions in area-name order; empty when there are none., items: {$ref: '#/components/schemas/AreaRestriction'}}

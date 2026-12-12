@@ -116,7 +116,7 @@ func Card(cfg Config) *a2a.AgentCard {
 				ID:          skillBacklogStatus,
 				Name:        "Backlog status for a process path",
 				Description: "Composed read for one process-path queue (PICK, PACK, SLAM, RELOCATE, REPLENISH or BREAK_CASE): the number of Pending tasks, how many tasks a station could claim now with the highest-priority (earliest-CPT) one, and the claimed tasks of that path whose lease has already expired or expires within withinSeconds (default 0 = only already expired). Changes nothing.",
-				Tags:        []string{"fulfillment", "backlog", "read"},
+				Tags:        []string{"fulfillment", "backlog", "read", "authority:L1"},
 				InputModes:  []string{mediaTypeJSON},
 				Examples: []string{
 					`{"skill":"backlog_status","arguments":{"processPath":"PICK"}}`,
@@ -127,7 +127,7 @@ func Card(cfg Config) *a2a.AgentCard {
 				ID:          skillCompleteTask,
 				Name:        "Complete a claimed task",
 				Description: "Completes a claimed task on behalf of the station that holds its active claim, exactly as the REST and MCP surfaces do, and publishes TaskCompleted through the transactional outbox. Rejected (as a problem answer, nothing written) when the task is unknown, not claimed, already completed, or the station does not own the claim. A RELOCATE task also needs the operator's counted quantity and the scanned fromBin (Assign) or toBin (Vacate) the move left open; a REPLENISH task needs the counted quantity (bins are optional scans that must equal the planned ones); never invent these values. NOT idempotent: a second call on the same task is rejected as already completed.",
-				Tags:        []string{"fulfillment", "task", "write"},
+				Tags:        []string{"fulfillment", "task", "write", "authority:L3"},
 				InputModes:  []string{mediaTypeJSON},
 				Examples: []string{
 					`{"skill":"complete_task","arguments":{"taskId":"task-1","stationId":"station-1"}}`,

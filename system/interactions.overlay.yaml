@@ -1,10 +1,11 @@
 # Interactions of fulfillment-execution (STANDARD.md Part B): every call this
 # context MAKES (technology + operation + business) and every event it consumes.
 #
-# Outbound calls (3, one per distinct use case + producer operation):
+# Outbound calls (4, one per distinct use case + producer operation):
 #   rest facility-layout  GET  /locations/{locationCode}        (RegisterStation, ADR-0024)
 #   rest inventory-storage POST /containers/{lpn}/case-breaks   (CompleteCaseBreak, ADR-0054)
 #   a2a  wes-work-planning skill release_next_work              (RequestNextWork, ADR-0058)
+#   rest material-flow-control POST /transport-requests         (DispatchTransport, ADR-0067, MATERIAL_FLOW_CONTROL_MODE=http only)
 # Published events go through the transactional outbox (ADR-0020) to the
 # integration channel warehouse.fulfillment.events and, for analytics, to
 # warehouse.fulfillment.analytics.
@@ -63,6 +64,91 @@ interactions:
       purpose: "Delegate to Work Planning 'admit the next unit for this process path' when the claimable queue drains; the released work still arrives as the WorkReleased CloudEvent."
       criticality: blocking
       onFailure: "the request is answered 502 (peer unreachable), 404 (unknown path) or 503 (delegation not configured) and no work is released"
+  # --- DispatchTransport: outbound REST to material-flow-control (ADR-0067, the one door to the WCS tier; MATERIAL_FLOW_CONTROL_MODE=http only, default off)
+  - id: dispatch-transport-call-request-transport
+    technology: rest
+    operation:
+      asset: material-flow-control/openapi    # pinned: internal/adapters/outbound/materialflow/testdata/material-flow-control.openapi.yaml
+      id: requestTransport
+      effect: write
+      rest: { method: POST, path: "/transport-requests" }
+    business:
+      capability: execution.container-transport
+      process: container-transport
+      useCase: DispatchTransport
+      triggers:
+        - { kind: schedule, ref: transportDispatcher, actor: system }
+      purpose: "Ask material-flow-control to move the task's container to the station: the dispatcher drains transport_commands outside any unit of work and mints <taskId>-attempt-<n> request ids, each with a fresh Idempotency-Key (ADR-0067 D7/D10)."
+      criticality: degradable
+      onFailure: "the Task stays AwaitingContainer: a transient failure retries the same id and key, a retryable refusal mints a new attempt, a terminal refusal or an exhausted saga publishes TaskTransportExhausted (ADR-0067 D8)"
+  # --- DispatchTransport: TaskTransportExhausted (a quarantined poison command row closed FAILED, ADR-0067 D8/P5b-R6)
+  - id: dispatch-transport-publish-task-transport-exhausted
+    technology: event.publish
+    operation:
+      asset: fulfillment-execution/asyncapi
+      id: consumeFulfillmentIntegrationEvents
+      effect: write
+      event: { channel: warehouse.fulfillment.events, type: com.warehouse.wes.fulfillment-execution.task.TaskTransportExhausted }
+    business:
+      capability: execution.container-transport
+      process: container-transport
+      useCase: DispatchTransport
+      triggers:
+        - { kind: schedule, ref: transportDispatcher, actor: system }
+      purpose: "Announce that a task's transport saga exhausted (attempts spent, or a refusal no retry can fix) so exception handling can act; published only with MATERIAL_FLOW_CONTROL_MODE=http."
+      criticality: best-effort
+      onFailure: "outbox-retry"
+  - id: dispatch-transport-publish-task-transport-exhausted-analytics
+    technology: event.publish
+    operation:
+      asset: fulfillment-execution/asyncapi
+      id: consumeFulfillmentAnalyticsEvents
+      effect: write
+      event: { channel: warehouse.fulfillment.analytics, type: com.warehouse.wes.fulfillment-execution.task.TaskTransportExhausted }
+    business:
+      capability: execution.container-transport
+      process: container-transport
+      useCase: DispatchTransport
+      triggers:
+        - { kind: schedule, ref: transportDispatcher, actor: system }
+      purpose: "Analytics copy of TaskTransportExhausted for the throughput read model and the data platform."
+      criticality: best-effort
+      onFailure: "outbox-retry"
+  # --- ApplyTransportFact: TaskTransportExhausted (a fact ends the saga as Failed with no attempt left, ADR-0067 D8)
+  - id: apply-transport-fact-publish-task-transport-exhausted
+    technology: event.publish
+    operation:
+      asset: fulfillment-execution/asyncapi
+      id: consumeFulfillmentIntegrationEvents
+      effect: write
+      event: { channel: warehouse.fulfillment.events, type: com.warehouse.wes.fulfillment-execution.task.TaskTransportExhausted }
+    business:
+      capability: execution.container-transport
+      process: container-transport
+      useCase: ApplyTransportFact
+      triggers:
+        - { kind: event, ref: com.warehouse.wes.material-flow-control.transportrequest.TransportRejected, actor: system }
+        - { kind: event, ref: com.warehouse.wes.material-flow-control.transportorder.TransportFailed, actor: system }
+      purpose: "Announce that a task's transport saga stalled on a transport fact (retryable refusals spent or a terminal failure) so exception handling can act; published only with MATERIAL_FLOW_CONTROL_MODE=http."
+      criticality: best-effort
+      onFailure: "outbox-retry"
+  - id: apply-transport-fact-publish-task-transport-exhausted-analytics
+    technology: event.publish
+    operation:
+      asset: fulfillment-execution/asyncapi
+      id: consumeFulfillmentAnalyticsEvents
+      effect: write
+      event: { channel: warehouse.fulfillment.analytics, type: com.warehouse.wes.fulfillment-execution.task.TaskTransportExhausted }
+    business:
+      capability: execution.container-transport
+      process: container-transport
+      useCase: ApplyTransportFact
+      triggers:
+        - { kind: event, ref: com.warehouse.wes.material-flow-control.transportrequest.TransportRejected, actor: system }
+        - { kind: event, ref: com.warehouse.wes.material-flow-control.transportorder.TransportFailed, actor: system }
+      purpose: "Analytics copy of TaskTransportExhausted for the throughput read model and the data platform."
+      criticality: best-effort
+      onFailure: "outbox-retry"
   # --- CreateTask
   - id: create-task-publish-task-available
     technology: event.publish
@@ -643,6 +729,24 @@ subscriptions:
       process: task-claiming
       useCases: [ApplyInterleavingHint]
       purpose: "Keep one active advisory hint per station that claimNext uses only as a tie-break inside a priority band (ADR-0051)."
+  - id: consume-material-flow-control-transport-facts
+    operation:
+      asset: material-flow-control/asyncapi    # pinned: internal/adapters/inbound/kafka/testdata/material-flow-control.asyncapi.yaml (3.x: one send operation per fact; the five types below are the ones this service consumes, ADR-0067 D6)
+      id: publishTransportAccepted
+      consumerOperation: receiveMaterialFlowControlFacts   # this repo's apis/asyncapi.yaml
+      event:
+        channel: warehouse.material-flow-control.events
+        types:
+          - com.warehouse.wes.material-flow-control.transportrequest.TransportRejected
+          - com.warehouse.wes.material-flow-control.transportorder.TransportAccepted
+          - com.warehouse.wes.material-flow-control.transportorder.ContainerArrivedAtStation
+          - com.warehouse.wes.material-flow-control.transportorder.TransportCompleted
+          - com.warehouse.wes.material-flow-control.transportorder.TransportFailed
+    business:
+      capability: execution.container-transport
+      process: container-transport
+      useCases: [ApplyTransportFact]
+      purpose: "Drive the task's container transport saga with MFC's five outcome facts (ADR-0067): the CloudEvents id claim and the task mutation share one unit of work, a fact for a request id this service never issued is a logged skip, and the consumer runs only with MATERIAL_FLOW_CONTROL_MODE=http."
 
 # In the spec but raised by no code path at this release (checked: shared.NewItemPicked has no caller;
 # features/task_pool_rules.feature and ADRs 0040/0041 say "defined but never raised").

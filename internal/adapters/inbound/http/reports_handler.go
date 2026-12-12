@@ -160,12 +160,26 @@ func NewReportsRouter(h *ReportsHandlers, logger *slog.Logger, opts ...RouterOpt
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
 	serviceName := observability.ServiceName()
+	// Probe endpoints (/healthz) fire every few seconds per pod; excluding them
+	// from otelchi spans and the otelchimetric RED histogram keeps dashboards and
+	// traces free of health-check noise.
 	r.Use(otelchi.Middleware(
 		serviceName,
 		otelchi.WithChiRoutes(r),
 		otelchi.WithRequestMethodInSpanName(true),
+		otelchi.WithFilter(func(r *http.Request) bool { return r.URL.Path != healthzPath }),
 	))
-	r.Use(otelchimetric.NewServerRequestDuration(otelchimetric.NewBaseConfig(serviceName)))
+	requestDuration := otelchimetric.NewServerRequestDuration(otelchimetric.NewBaseConfig(serviceName))
+	r.Use(func(next http.Handler) http.Handler {
+		instrumented := requestDuration(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			if req.URL.Path == healthzPath {
+				next.ServeHTTP(w, req)
+				return
+			}
+			instrumented.ServeHTTP(w, req)
+		})
+	})
 	r.Use(RequestLogger(logger))
 	r.Use(middleware.Recoverer)
 

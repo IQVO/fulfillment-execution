@@ -171,7 +171,9 @@ Jaeger and Grafana alongside HTTP.
      schema-shaped arguments object, and REJECTS wrong-typed values (it
      constrains model input, not just decorates it); every parameter
      carries a non-empty description; the advertised surface matches
-     `testdata/tool_registry.golden`; and this repo's tools are present,
+     `testdata/tool_registry.golden` (TSV: name, readOnly, destructive,
+     authority level, [ADR-0068](../adr/0068-agent-authority-levels-on-every-mcp-tool-and-a2a-skill.md));
+     and this repo's tools are present,
      correctly credited, and globally unique in
      `testdata/fleet_tool_snapshot.golden` (the federated registry kept
      identical across all fleet repos — a model host mounts several of
