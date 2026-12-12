@@ -37,6 +37,9 @@ var replayClasses = map[string]replayClass{
 	"idempotency-key-invalid":    classFinal,
 	"idempotency-key-reused":     classFinal,
 	"transport-request-expired":  classFinal,
+	"area-restriction-conflict":  classFinal,
+	"area-already-restricted":    classFinal,
+	"unknown-area":               classFinal,
 
 	"unknown-container":       classOutcome,
 	"container-busy":          classOutcome,
@@ -45,6 +48,7 @@ var replayClasses = map[string]replayClass{
 
 	"transport-request-not-found": classRetryable,
 	"container-track-not-found":   classRetryable,
+	"area-restriction-not-found":  classRetryable,
 	"transport-not-cancellable":   classRetryable,
 	"transport-ended":             classRetryable,
 	"not-in-clarification":        classRetryable,
