@@ -36,7 +36,7 @@ additive: new adapter only, no change to existing aggregates/invariants.
 
 - Client library: `github.com/segmentio/kafka-go`.
 - Broker: `KAFKA_BROKERS` env var (default `localhost:9092`). A shared broker
-  already runs in the `warehouse-infra` kind cluster (host listener
+  already runs in the `warehouse-infra` k3s cluster (host listener
   `localhost:9092`) — connect to it, do not add your own Kafka service to this repo's docker-compose.yml.
 - New inbound package `internal/adapters/inbound/kafka/` — a consumer on topic
   `warehouse.work-planning.events`, dispatching on the full CloudEvents `type`

@@ -197,7 +197,7 @@ curl -X POST localhost:8090/mcp \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 ```
 
-In the `warehouse-infra` kind cluster the chart is enabled and keyed from
+In the `warehouse-infra` k3s cluster the chart is enabled and keyed from
 Terraform, and warehouse-ops-agent's `FULFILLMENT_MCP_ENDPOINT` points at
 `http://fulfillment-execution-mcp.warehouse-systems.svc.cluster.local:8090/mcp`.
 
@@ -294,7 +294,7 @@ Traces and metrics are exported over **OTLP/gRPC** to an OpenTelemetry
 Collector; the service does not expose a Prometheus scrape endpoint of its
 own — the Collector handles Prometheus exposition for the whole fleet. A
 Collector is expected at `OTEL_EXPORTER_OTLP_ENDPOINT` (default
-`localhost:4317`); in the `warehouse-infra` kind cluster the Helm chart
+`localhost:4317`); in the `warehouse-infra` k3s cluster the Helm chart
 points that at the in-cluster Collector Service
 (`otel-collector.observability.svc.cluster.local:4317`).
 
@@ -626,7 +626,7 @@ Execution -> Orchestration).
   `product_classification_copy` table SealPackage reads) when `PRODUCT_CLASSIFICATION_MODE=kafka`, consumer
   group `PRODUCT_CLASSIFICATION_CONSUMER_GROUP` ([ADR-0039](docs/docs/adr/0039-product-classification-local-copy.md))
 - **Broker**: `KAFKA_BROKERS` env var, default `localhost:9092`. This connects
-  to the fleet's shared broker in the `warehouse-infra` kind cluster (host
+  to the fleet's shared broker in the `warehouse-infra` k3s cluster (host
   listener `localhost:9092`);
   this repo's own `docker-compose.yml` does not run Kafka.
 - **Client library**: `github.com/segmentio/kafka-go`.
@@ -706,7 +706,7 @@ creating a duplicate Task. See
 ### Smoke test
 
 With the shared broker reachable at `localhost:9092` (the `warehouse-infra`
-kind cluster) and this service running (`go run ./cmd/execution`, with
+k3s cluster) and this service running (`go run ./cmd/execution`, with
 `PATH_CATALOGUE_FILE` set — see Configuration):
 
 ```sh
@@ -762,7 +762,7 @@ Downstream: `wes-work-planning` calls its `RecordCompletion` use case with
 #### Smoke test
 
 With the shared broker reachable at `localhost:9092` (the `warehouse-infra`
-kind cluster) and this service running with Kafka publishing enabled:
+k3s cluster) and this service running with Kafka publishing enabled:
 
 ```sh
 EVENT_PUBLISHER=kafka go run ./cmd/execution
@@ -833,7 +833,7 @@ this service's own REST API and is never part of `make check`.
 cd web && npm install && npm run dev     # http://localhost:5184
 ```
 
-**Deployed to the kind cluster**, it is built into a static bundle and served
+**Deployed to the k3s cluster**, it is built into a static bundle and served
 by its own `nginx-unprivileged` pod:
 
 ```bash
