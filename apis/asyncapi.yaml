@@ -217,7 +217,9 @@ components:
         order reference, so Work Planning can call RecordCompletion), and `associate_id`, `duration_seconds`,
         `task_type` for labor-performance (ADR-0014, ADR-0023), and the optional `order_ref` (the order
         key inventory-storage uses to confirm picks, ADR-0040) and `line_no` (the order line, so it can
-        confirm that line's reservation, ADR-0041). A RELOCATE task's TaskCompleted also carries the
+        confirm that line's reservation, ADR-0041), and the optional `site_id` (the site the work was
+        done at, so warehouse-planning credits the completion to it, ADR-0070). A RELOCATE task's
+        TaskCompleted also carries the
         executed slot-plan move in the additive fields `sku`, `from_bin`, `to_bin`, `quantity` and
         `relocation_ref` (ADR-0047), which inventory-storage applies to its ledger as a RelocateStock
         (its ADR 0039); they are omitted on every other task type. A REPLENISH task's TaskCompleted
@@ -304,6 +306,16 @@ components:
                     the pick of exactly that line's reservation. Optional and additive (the event stays
                     v1) and omitted when unknown (transfer work, a release without line_no, or an older
                     task). Never derived from the work_unit_id.
+                site_id:
+                  type: string
+                  pattern: ^[A-Z0-9]+$
+                  description: The site the completed task's work was done at (ADR-0070; additive, the
+                    event stays v1). The first known of the order site (WorkReleased.site_id kept on order
+                    work, ADR-0065; PACK inherits it from PICK), the placement site (the pick plan's
+                    site, or the site segment of a RELOCATE or REPLENISH bin) and the transfer site. A
+                    value that does not match the pattern is dropped. Omitted when the task knows no
+                    site (never an empty string), so the payload bytes of such a task are unchanged.
+                    Never derived from a task id, a work unit id or a bin prefix.
                 sku:
                   type: string
                   minLength: 1
@@ -381,6 +393,7 @@ components:
             task_type: PICK
             order_ref: order-8a1f
             line_no: 2
+            site_id: WH1
       - name: taskCompletedRelocate
         summary: A RELOCATE task (a Vacate move, destination scanned) - the additive relocation fields
           are present and order_ref / line_no are absent (ADR-0047).

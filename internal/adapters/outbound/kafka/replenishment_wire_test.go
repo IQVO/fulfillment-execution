@@ -50,7 +50,8 @@ func replenishmentCompleted() shared.TaskCompleted {
 // TaskCompleted v1 (ADR 0050) byte-for-byte: sku, from_bin, to_bin, quantity
 // (the operator-confirmed 20, not the planned 24) and the additive
 // request_ref, with the names and JSON types inventory-storage's consumer
-// decodes. No order_ref / line_no / relocation_ref.
+// decodes. No order_ref / line_no / relocation_ref; site_id is the site segment
+// of the planned bins (ADR 0070).
 func TestGolden_Integration_TaskCompleted_Replenish(t *testing.T) {
 	w, p := replenishmentGoldenFixture(t)
 	publishOne(t, w, p, replenishmentCompleted())
@@ -63,7 +64,7 @@ func TestGolden_Integration_TaskCompleted_Replenish(t *testing.T) {
 		"time":"2026-09-30T15:00:00Z",
 		"datacontenttype":"application/json",
 		"dataschema":"urn:warehouse:fulfillment-execution:events:TaskCompleted:v1",
-		"data":{"task_id":"task-rep-1","station_id":"station-07","work_unit_id":"req-9","duration_seconds":90,"task_type":"REPLENISH",
+		"data":{"task_id":"task-rep-1","station_id":"station-07","work_unit_id":"req-9","duration_seconds":90,"task_type":"REPLENISH","site_id":"WH1",
 			"sku":"SKU-1","from_bin":"`+replSourceBin+`","to_bin":"`+replPickFace+`","quantity":20,"request_ref":"req-9"}
 	}`)
 }

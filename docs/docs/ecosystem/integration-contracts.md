@@ -370,13 +370,18 @@ got** — the default stays `log` so tests and local runs need no broker.
     "duration_seconds": 245,
     "task_type": "PICK",
     "order_ref": "order-4471",
-    "line_no": 2
+    "line_no": 2,
+    "site_id": "WH1"
   }
 }
 ```
 
-`associate_id`, `duration_seconds`, `task_type`, `order_ref` and `line_no`
-are omitted when empty (`omitempty` on `TaskCompletedData`); `order_ref` and
+`site_id` is the optional site the work was done at
+([ADR-0070](../adr/0070-task-completed-carries-site-id.md)): the order site,
+else the placement site, else the transfer site; omitted when unknown.
+
+`associate_id`, `duration_seconds`, `task_type`, `order_ref`, `line_no` and
+`site_id` are omitted when empty (`omitempty` on `TaskCompletedData`); `order_ref` and
 `line_no` were added by [ADR-0040](../adr/0040-task-completed-carries-order-ref.md)
 and [ADR-0041](../adr/0041-task-completed-carries-line-no.md) so
 inventory-storage can confirm the reservation of one order line.

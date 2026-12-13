@@ -76,7 +76,8 @@ mutating the old one.
     "duration_seconds": 245,
     "task_type": "PICK",
     "order_ref": "order-8a1f",
-    "line_no": 2
+    "line_no": 2,
+    "site_id": "WH1"
   }
 }
 ```
@@ -98,6 +99,16 @@ reservation of exactly that line. The analytics-topic `TaskCompleted` carries
 it too. The valid range is 1..2147483647 (32-bit); on the consumed
 `WorkReleased` a larger value is ignored (the task's line stays unknown), not
 rejected.
+
+`site_id` is optional too (omitted when unknown, never `""`) and additive
+([ADR-0070](../adr/0070-task-completed-carries-site-id.md)): the site the
+completed work was done at, so warehouse-planning credits the completion to
+it. The first known of the order site (below), the placement site (the pick
+plan's site, or the site segment of a RELOCATE / REPLENISH bin) and the
+transfer site, and only when it matches `^[A-Z0-9]+$`. It is never derived
+from a task id, work unit id or bin prefix; a task that knows no site
+publishes the same bytes as before. The analytics-topic `TaskCompleted` is
+unchanged.
 
 On the consumed `WorkReleased`, `site_id` of order work (no `transfer_ref`) is
 the fulfillment site the order named: it is kept on the task as its order site
@@ -128,7 +139,7 @@ per service via `KAFKA_BROKERS`.
 | --- | --- | --- |
 | `com.warehouse.wes.fulfillment-execution.task.TaskAvailable` | `task_id`, `task_type`, `site_id`, `from_location`, `to_location`, `required_capabilities`, `cpt`?, `priority_band`, `available_at` ([ADR-0049](../adr/0049-task-pool-events-task-available-and-task-claimed.md); a PICK with a sited plan is announced too, a pick missing site or pick face is not — [ADR-0062](../adr/0062-pick-tasks-are-announced-to-the-open-task-pool.md)) | task-interleaving |
 | `com.warehouse.wes.fulfillment-execution.task.TaskClaimed` | `task_id`, `task_type`, `station_id`, `claimed_at` ([ADR-0049](../adr/0049-task-pool-events-task-available-and-task-claimed.md)) | task-interleaving |
-| `com.warehouse.wes.fulfillment-execution.task.TaskCompleted` | `task_id`, `station_id`, `work_unit_id`, `associate_id`, `duration_seconds`, `task_type`, `order_ref`? ([ADR-0040](../adr/0040-task-completed-carries-order-ref.md)), `line_no`? ([ADR-0041](../adr/0041-task-completed-carries-line-no.md)), `batch_id`?, `batch_size`? ([ADR-0063](../adr/0063-work-batches-formed-at-assignment-behind-a-mode-gate.md), omitted on every non-batched completion) | wes-work-planning, labor-performance, inventory-storage (pick confirmation) |
+| `com.warehouse.wes.fulfillment-execution.task.TaskCompleted` | `task_id`, `station_id`, `work_unit_id`, `associate_id`, `duration_seconds`, `task_type`, `order_ref`? ([ADR-0040](../adr/0040-task-completed-carries-order-ref.md)), `line_no`? ([ADR-0041](../adr/0041-task-completed-carries-line-no.md)), `site_id`? ([ADR-0070](../adr/0070-task-completed-carries-site-id.md)), `batch_id`?, `batch_size`? ([ADR-0063](../adr/0063-work-batches-formed-at-assignment-behind-a-mode-gate.md), omitted on every non-batched completion) | wes-work-planning, labor-performance, inventory-storage (pick confirmation) |
 | `com.warehouse.wes.fulfillment-execution.task.TaskCPTMissed` | `task_id`, `order_ref`, `task_type`, `cpt` | order-management |
 | `com.warehouse.wes.fulfillment-execution.package.PackageManifested` | `package_id`, `order_ref`, `source_order_id`?, `cpt`? (the SLAM task's CPT, else the PACK task's), `weight_g`?, `site_id`? (the order's fulfillment site, omitted when the order named none) ([ADR-0061](../adr/0061-package-manifested-carries-ship-correlation.md), [ADR-0065](../adr/0065-the-orders-site-travels-from-work-released-to-package-manifested.md)) | order-management, outbound-shipping |
 | `com.warehouse.wes.fulfillment-execution.package.PackageDiverted` | `package_id` | exception-management (planned) ([ADR-0053](../adr/0053-promote-package-exception-facts-to-integration-topic.md)) |

@@ -84,6 +84,12 @@ type TaskCompletedData struct {
 	// when unknown. inventory-storage uses order_ref + line_no to confirm
 	// the reservation of that line (decision 18, ADR 0041).
 	LineNo int `json:"line_no,omitempty"`
+	// SiteId is the optional site the completed task's work was done at
+	// (ADR 0070): the order site, else the placement site, else the transfer
+	// site, only when it matches ^[A-Z0-9]+$ and omitted when unknown, so a
+	// task without a site publishes the pre-site bytes. warehouse-planning
+	// credits a completion to this site instead of one configured site.
+	SiteId string `json:"site_id,omitempty"`
 	// SKU, FromBin, ToBin, Quantity and RelocationRef are the additive
 	// RELOCATE fields (ADR 0047): the executed slot-plan move, present only
 	// on a RELOCATE task's TaskCompleted and omitted on every other one.
