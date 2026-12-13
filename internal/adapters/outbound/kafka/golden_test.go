@@ -266,6 +266,9 @@ func TestGolden_Analytics_EveryType(t *testing.T) {
 		{shared.NewLeaseExpired("t1", goldenAt), "LeaseExpired", "task", "t1", `{"task_id":"t1","task_type":"PICK"}`},
 		{shared.NewTaskCompleted("t1", "s1", goldenAt), "TaskCompleted", "task", "t1", `{"task_id":"t1","task_type":"PICK","station_id":"s1","order_ref":"order-1"}`},
 		{shared.NewItemPicked("t1", goldenAt), "ItemPicked", "task", "t1", `{"task_id":"t1","task_type":"PICK"}`},
+		// per-scan ItemPicked (ADR 0069): additive optional fields, only on the scan variant.
+		{shared.NewItemPickedScan("t1", goldenAt, shared.ItemPickedScan{SKU: "SKU-1", GTIN: "12345600002104", Level: "CASE", AddedEaches: 24, PickedEaches: 24, PlannedEaches: 36}), "ItemPicked", "task", "t1",
+			`{"added_eaches":24,"gtin":"12345600002104","level":"CASE","order_ref":"order-1","picked_eaches":24,"planned_eaches":36,"sku":"SKU-1","task_id":"t1","task_type":"PICK"}`},
 		{shared.NewPackageSealed("p1", goldenAt), "PackageSealed", "package", "p1", `{"package_id":"p1"}`},
 		// ship-in-own-container (ADR 0056): additive optional fields, only on the own-container variant.
 		{shared.NewPackageSealedInOwnContainer("p1", shared.OwnContainerFact{Source: "CASE", GTIN: "24006381333935", LengthMM: 400, WidthMM: 300, HeightMM: 200, WeightG: 6500}, goldenAt), "PackageSealed", "package", "p1",

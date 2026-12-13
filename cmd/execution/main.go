@@ -282,7 +282,7 @@ func newHTTPServer(storage storageAdapters, publisher ports.EventPublisher, cloc
 	handlers := buildHandlers(storage, publisher, clock, metrics, lookups.classification, lookups.locationRole, hintLookup, createTask, readiness, logger, planning, transport)
 	handlers.SealPackage.CaseLevels = lookups.cases
 	if lookups.packs != nil {
-		handlers.ConfirmPickScan = &usecases.ConfirmPickScan{Tasks: storage.taskRepo, Packs: lookups.packs, Clock: clock, UnitOfWork: storage.uow}
+		handlers.ConfirmPickScan = &usecases.ConfirmPickScan{Tasks: storage.taskRepo, Packs: lookups.packs, Publisher: publisher, Clock: clock, UnitOfWork: storage.uow}
 	}
 	if lookups.caseBreaker != nil {
 		handlers.CompleteCaseBreak = &usecases.CompleteCaseBreak{Tasks: storage.taskRepo, Breaker: lookups.caseBreaker, Publisher: publisher, Clock: clock, Metrics: metricsPort(metrics), UnitOfWork: storage.uow}

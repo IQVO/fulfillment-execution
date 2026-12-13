@@ -195,7 +195,7 @@ Same `type` strings, `dataschema` `urn:warehouse:fulfillment-execution:analytics
 | `...task.TaskClaimed` | `task_id`, `task_type`, `station_id` |
 | `...task.LeaseExpired` | `task_id`, `task_type` |
 | `...task.TaskCompleted` | `task_id`, `task_type`, `station_id`, `order_ref`?, `line_no`? |
-| `...task.ItemPicked` | `task_id`, `task_type` |
+| `...task.ItemPicked` | `task_id`, `task_type`, `sku`?, `gtin`?, `level`?, `added_eaches`?, `picked_eaches`?, `planned_eaches`?, `order_ref`?, `line_no`? — one per accepted pick scan ([ADR-0069](../adr/0069-item-picked-is-raised-once-per-accepted-pick-scan.md)) |
 | `...package.PackageSealed` | `package_id` |
 | `...package.WeightDiscrepancyDetected` | `package_id`, `expected_g`, `actual_g` — also published on the integration topic ([ADR-0053](../adr/0053-promote-package-exception-facts-to-integration-topic.md)) |
 | `...package.LabelApplied` | `package_id` |

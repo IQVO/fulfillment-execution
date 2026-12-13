@@ -274,8 +274,9 @@ Top terms:
 
 - Should a station have to be **checked in** before it can claim? Today
   `ClaimNext` ignores occupancy.
-- Should `ItemPicked` be raised (item-level Pick), or removed from the
-  catalogue?
+- ~~Should `ItemPicked` be raised (item-level Pick), or removed from the
+  catalogue?~~ Decided 2026-12-13: raised, once per accepted pick scan
+  ([ADR-0069](../adr/0069-item-picked-is-raised-once-per-accepted-pick-scan.md)).
 - Should `ItemArrivedAtRebin` and `OrderConsolidated` be published, and to
   whom?
 - ~~Who owns the **schedule** for the lease and CPT sweeps in production?~~
