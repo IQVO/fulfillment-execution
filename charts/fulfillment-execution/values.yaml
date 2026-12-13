@@ -212,6 +212,12 @@ config:
   # TRANSPORT_RETRY_BACKOFF (CSV waits before attempt 2, 3...; at least
   # attempts-1 steps) mirror the binary's defaults; a zero, negative or
   # garbage value refuses start in every mode.
+  # CLAIM_REQUIRES_CHECKIN (ADR 0071): "true" refuses a claim
+  # (task-claims, work-batches) at a station nobody is checked in at, 409
+  # station-not-checked-in. Rendered at the binary's default "false" until
+  # every in-fleet claimer checks in first; anything but true|false refuses
+  # start. extraEnv wins when it names the variable.
+  claimRequiresCheckin: "false"
   materialFlowControlMode: "off"
   materialFlowControlBaseUrl: "http://material-flow-control.warehouse-systems.svc.cluster.local"
   materialFlowControlConsumerGroup: "fulfillment-execution.material-flow-control-events"
