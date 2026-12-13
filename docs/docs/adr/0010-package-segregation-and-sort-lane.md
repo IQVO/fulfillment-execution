@@ -353,3 +353,10 @@ event.
   catalogue. A real WCS system would consume `SortLane` as its own inbound
   fact (an integration event or a polling read), which this change does
   not build and does not attempt to build.
+
+## Addendum (2026-12-13): `ItemPicked` is now raised
+
+[ADR-0069](./0069-item-picked-is-raised-once-per-accepted-pick-scan.md) raises
+`ItemPicked` once per accepted pick scan. The statement above that it is never
+raised described the state when this ADR was written and no longer holds; the
+text above is left as written.

@@ -65,7 +65,7 @@ errored — that is how the two Rebin events stay in-process.
 | `LeaseExpired` | `com.warehouse.wes.fulfillment-execution.task.LeaseExpired` | `ExpireLeases` | `TaskId` | — | `task_id`, `task_type` |
 | `TaskCompleted` | `com.warehouse.wes.fulfillment-execution.task.TaskCompleted` | `CompleteTask` (REST and MCP `complete_task`) | `TaskId`, `StationId` | `task_id`, `station_id`, `work_unit_id`, `associate_id`?, `duration_seconds`?, `task_type`?, `order_ref`? ([ADR-0040](../adr/0040-task-completed-carries-order-ref.md)), `line_no`? ([ADR-0041](../adr/0041-task-completed-carries-line-no.md)), `site_id`? ([ADR-0070](../adr/0070-task-completed-carries-site-id.md)); RELOCATE tasks only: `sku`, `from_bin`, `to_bin`, `quantity`, `relocation_ref` ([ADR-0047](../adr/0047-relocate-tasks-execute-slot-plan-moves.md)); REPLENISH tasks only: `sku`, `from_bin`, `to_bin`, `quantity`, `request_ref` ([ADR-0050](../adr/0050-replenish-tasks-execute-pick-face-replenishment.md)) | `task_id`, `task_type`, `station_id`, `order_ref`?, `line_no`? |
 | `TaskCPTMissed` | `com.warehouse.wes.fulfillment-execution.task.TaskCPTMissed` | `SweepCPTMisses` | `TaskId`, `OrderRef`, `TaskType`, `CPT` | `task_id`, `order_ref`, `task_type`?, `cpt` | — |
-| `ItemPicked` | `com.warehouse.wes.fulfillment-execution.task.ItemPicked` | *(no use case raises it today)* | `TaskId` | — | `task_id`, `task_type` (encoder exists, never fed) |
+| `ItemPicked` | `com.warehouse.wes.fulfillment-execution.task.ItemPicked` | `ConfirmPickScan` (once per ACCEPTED scan, `POST /tasks/{id}/scans`; never `CompleteTask`; [ADR-0069](../adr/0069-item-picked-is-raised-once-per-accepted-pick-scan.md)) | `TaskId`, scan detail (`SKU`, `GTIN`, `Level`, `AddedEaches`, `PickedEaches`, `PlannedEaches`) | — | `task_id`, `task_type`, `sku`?, `gtin`?, `level`?, `added_eaches`?, `picked_eaches`?, `planned_eaches`?, `order_ref`?, `line_no`? |
 | `PackageSealed` | `com.warehouse.wes.fulfillment-execution.package.PackageSealed` | `SealPackage` | `PackageId` | — | `package_id` |
 | `WeightDiscrepancyDetected` | `com.warehouse.wes.fulfillment-execution.package.WeightDiscrepancyDetected` | `RunSlam` (outside tolerance) | `PackageId`, `ExpectedWeight`, `ActualWeight` | `package_id`, `expected_g`, `actual_g` ([ADR-0053](../adr/0053-promote-package-exception-facts-to-integration-topic.md)) | `package_id`, `expected_g`, `actual_g` |
 | `PackageDiverted` | `com.warehouse.wes.fulfillment-execution.package.PackageDiverted` | `RunSlam` (outside tolerance) | `PackageId` | `package_id` ([ADR-0053](../adr/0053-promote-package-exception-facts-to-integration-topic.md)) | `package_id` |
@@ -111,10 +111,13 @@ transfer facts and the two Rebin events never go there. `ItemArrivedAtRebin` and
 `apis/asyncapi.yaml`; if they are ever published their entity would be
 `orderconsolidation`.
 
-`ItemPicked` is defined, tested and has an analytics encoder, but no use
-case raises it. The Pick path is modelled at task granularity (claim →
-complete) rather than item granularity; the event stays in the catalogue
-because it is part of the intended model.
+`ItemPicked` is raised by `ConfirmPickScan` once per accepted pick scan
+([ADR-0069](../adr/0069-item-picked-is-raised-once-per-accepted-pick-scan.md)):
+per scan, not per each (a CASE scan of 2 x 12 is one occurrence with
+`added_eaches` 24), published in the scan's unit of work, so each accepted
+scan adds one outbox row on the analytics topic. Rejected scans and
+`CompleteTask` raise none. It is analytics-only; this service's projector
+acknowledges and ignores it.
 :::
 
 ## Who consumes what
@@ -189,7 +192,7 @@ flowchart LR
 ```
 
 Source: `internal/application/usecases/*.go` and the two encoders'
-allowlists. Omits `ItemPicked` (never raised) and the log publisher. The
+allowlists. Omits the log publisher; `ItemPicked` (raised by `ConfirmPickScan`, [ADR-0069](../adr/0069-item-picked-is-raised-once-per-accepted-pick-scan.md)) is not drawn. The
 three `WorkBatch*` nodes are raised only with `PICK_BATCH_MODE=on`; the
 integration encoder drops a `TaskAvailable` for a task with no determinable
 location.

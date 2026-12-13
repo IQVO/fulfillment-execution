@@ -90,7 +90,7 @@ expiry inside `Claim` / `RenewLease` / `Complete` (they run the same
 | `LeaseExpired` | `com.warehouse.wes.fulfillment-execution.task.LeaseExpired` |
 | `TaskCompleted` | `com.warehouse.wes.fulfillment-execution.task.TaskCompleted` |
 | `TaskCPTMissed` | `com.warehouse.wes.fulfillment-execution.task.TaskCPTMissed` |
-| `ItemPicked` (defined, never raised) | `com.warehouse.wes.fulfillment-execution.task.ItemPicked` |
+| `ItemPicked` (once per accepted pick scan, ADR 0069) | `com.warehouse.wes.fulfillment-execution.task.ItemPicked` |
 
 ### 8. Throughput (estimate)
 

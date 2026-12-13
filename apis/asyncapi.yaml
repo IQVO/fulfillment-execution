@@ -1343,8 +1343,10 @@ components:
       name: AnalyticsItemPicked
       title: ItemPicked
       summary: Analytics occurrence of ItemPicked for the throughput data product.
-      description: A Pick task recorded an item retrieval. Published on the internal `warehouse.fulfillment.analytics`
-        topic (ADR-0012) and consumed only by this service's own analytics projector (`cmd/fulfillment-projector`).
+      description: A Pick task recorded an item retrieval, once per ACCEPTED pick scan (ADR 0069), never per
+        each and never from the confirm-pick completion. Published on the internal `warehouse.fulfillment.analytics`
+        topic (ADR-0012) and consumed only by this service's own analytics projector (`cmd/fulfillment-projector`),
+        which acknowledges and ignores it.
       contentType: application/cloudevents+json
       tags:
       - name: task
@@ -1389,6 +1391,37 @@ components:
                   - REBIN
                   description: The task's process path, enriched via a TaskRepo lookup; empty when the
                     task cannot be found.
+                sku:
+                  type: string
+                  description: Optional (ADR 0069). The scanned pack's SKU; omitted when empty.
+                gtin:
+                  type: string
+                  description: Optional (ADR 0069). The scanned GTIN; omitted when empty.
+                level:
+                  type: string
+                  enum:
+                  - EACH
+                  - CASE
+                  description: Optional (ADR 0069). The scanned pack level; omitted when unknown.
+                added_eaches:
+                  type: integer
+                  minimum: 1
+                  description: Optional (ADR 0069). Eaches this scan added (count, or count x unitsPerPack for a CASE pick).
+                picked_eaches:
+                  type: integer
+                  minimum: 1
+                  description: Optional (ADR 0069). Eaches confirmed so far, including this scan.
+                planned_eaches:
+                  type: integer
+                  minimum: 1
+                  description: Optional (ADR 0069). The pick plan's quantity in eaches.
+                order_ref:
+                  type: string
+                  description: Optional (ADR 0069). The upstream order id; omitted when the task has none.
+                line_no:
+                  type: integer
+                  minimum: 1
+                  description: Optional (ADR 0069). The order line; omitted when unknown.
       examples:
       - name: analyticsItemPicked
         headers:
@@ -1406,6 +1439,14 @@ components:
           data:
             task_id: t1
             task_type: PICK
+            sku: SKU-1
+            gtin: '00012345678905'
+            level: EACH
+            added_eaches: 2
+            picked_eaches: 5
+            planned_eaches: 6
+            order_ref: order-1
+            line_no: 2
     AnalyticsPackageSealed:
       name: AnalyticsPackageSealed
       title: PackageSealed

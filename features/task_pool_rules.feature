@@ -4,7 +4,7 @@
 # open pool; ADR-0063 work batches behind PICK_BATCH_MODE; ADR-0058 the
 # work-request delegation). The pool-announcement wire contract, the
 # omit-when-unknown placement rule, the mode gates of the batch and delegation
-# surfaces, and the "ItemPicked is defined but never raised" hotspot are the
+# surfaces, and the "completed pick publishes no item-level fact" rule (ItemPicked is raised per scan, ADR-0069) are the
 # documented rules no earlier scenario pinned.
 Feature: What the open-task pool is told, and the surfaces that are off by default
 

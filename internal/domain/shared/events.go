@@ -122,14 +122,43 @@ func NewReplenishmentTaskCompleted(id TaskId, station StationId, at time.Time, r
 	return e
 }
 
-// ItemPicked is raised when a Pick task records an item retrieved into a tote.
+// ItemPicked is raised when a Pick task records an item retrieved into a tote:
+// once per ACCEPTED pick scan (ADR 0069), never from CompleteTask. One scan is
+// one occurrence, however many eaches it added.
 type ItemPicked struct {
 	base
 	TaskId TaskId
+	// Scan is what the accepted scan recorded; nil on the legacy thin form
+	// built by NewItemPicked.
+	Scan *ItemPickedScan
 }
 
+// ItemPickedScan is the detail of one accepted pick scan carried by
+// ItemPicked (ADR 0069). Quantities are in eaches (ADR 0054).
+type ItemPickedScan struct {
+	SKU  string
+	GTIN string
+	// Level is the scanned pack level: "EACH" or "CASE".
+	Level string
+	// AddedEaches is what this scan added: count, or count x unitsPerPack.
+	AddedEaches int
+	// PickedEaches is the eaches confirmed so far, including this scan.
+	PickedEaches int
+	// PlannedEaches is the pick plan's quantity.
+	PlannedEaches int
+}
+
+// NewItemPicked builds the thin ItemPicked: the task only, no scan detail.
 func NewItemPicked(id TaskId, at time.Time) ItemPicked {
 	return ItemPicked{base: base{Name: "ItemPicked", At: at}, TaskId: id}
+}
+
+// NewItemPickedScan builds the ItemPicked of one accepted pick scan,
+// carrying a copy of its detail.
+func NewItemPickedScan(id TaskId, at time.Time, detail ItemPickedScan) ItemPicked {
+	e := NewItemPicked(id, at)
+	e.Scan = &detail
+	return e
 }
 
 // WorkBatchMemberFact is one member of a WorkBatch snapshot as carried by

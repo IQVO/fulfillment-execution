@@ -26,15 +26,14 @@ virtual map of its contents. When the tote is full — by weight or by
 dimension — it goes onto a conveyor toward packing.
 
 In this service: a `PICK` task, typically requiring the `pick` capability.
-The domain event `ItemPicked` exists in the catalogue for the retrieval fact
-itself.
+The domain event `ItemPicked` is the retrieval fact itself.
 
-:::note[Honest status]
-`ItemPicked` is defined in `internal/domain/shared/events.go` and covered by
-the event tests, but no use case raises it today — the current Pick path is
-modelled at task granularity (claim → complete), not at item granularity. It
-is documented here and in the [event catalogue](../ddd/domain-events.md)
-because it is part of the intended model, not because it is currently emitted.
+:::note[Status]
+`ConfirmPickScan` raises `ItemPicked` once per accepted pick scan
+(`POST /tasks/{id}/scans`, [ADR-0069](../adr/0069-item-picked-is-raised-once-per-accepted-pick-scan.md)):
+per scan, not per each, on the analytics topic only. A rejected scan and the
+confirm-pick completion raise none. See the
+[event catalogue](../ddd/domain-events.md).
 :::
 
 ### Pack

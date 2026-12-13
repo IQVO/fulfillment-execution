@@ -62,6 +62,24 @@ Feature: Pick scans confirm eaches; a case break completes through inventory-sto
     Then the response status is 409
     And the response is a Problem Details document of type "task-already-completed"
 
+  # --- an accepted scan records ItemPicked (ADR-0069) ---------------------------
+
+  @bdd
+  Scenario: An accepted scan records ItemPicked and a rejected scan records none
+    Given product-master has declared the EACH GTIN "2345600001117" of SKU "SKU-1"
+    And a Station "pick-01" is registered with capabilities "pick"
+    And work planning publishes a WorkReleased event "evt-s9" for work unit "wu-s9" on path "pick-zone-a" with the "pick" object {"sku":"SKU-1","quantity":2,"unit":"EACH"}
+    Then the consumer accepts the message
+    Given Station "pick-01" has claimed the next "PICK" Task
+    When Station "pick-01" scans "2345600001117" x 3 against the claimed Task
+    Then the response status is 409
+    And no "ItemPicked" domain event is recorded
+    When Station "pick-01" scans "2345600001117" against the claimed Task
+    Then the response status is 200
+    And exactly 1 "ItemPicked" domain event is recorded
+    When Station "pick-01" scans "2345600001117" against the claimed Task
+    Then exactly 2 "ItemPicked" domain events are recorded
+
   # --- a rejected scan changes nothing (ADR-0054) -------------------------------
 
   @bdd
