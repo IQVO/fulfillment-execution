@@ -13,6 +13,12 @@ var ErrStationNotFound = errors.New("usecases: station not found")
 // ErrPackageNotFound is returned when a referenced package does not exist.
 var ErrPackageNotFound = errors.New("usecases: package not found")
 
+// ErrStationNotCheckedIn is returned by ClaimNext and FormWorkBatch when
+// the claim rule is on (CLAIM_REQUIRES_CHECKIN, ADR 0071) and nobody is
+// checked in at the claiming station: work is claimed only at a station
+// someone occupies. The pool is not read and nothing is claimed.
+var ErrStationNotCheckedIn = errors.New("usecases: station has no checked-in occupant")
+
 // ErrNoClaimableTask is returned by ClaimNext when the pool has no pending
 // task the station is certified/equipped for.
 var ErrNoClaimableTask = errors.New("usecases: no claimable task for station capabilities")

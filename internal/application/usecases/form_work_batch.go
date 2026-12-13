@@ -87,6 +87,9 @@ type FormWorkBatch struct {
 	UnitOfWork    ports.UnitOfWork
 	LeaseDuration time.Duration
 	Logger        *slog.Logger
+	// RequireCheckIn mirrors ClaimNext's: a walk forms only at a station
+	// someone is checked in at (ADR 0071).
+	RequireCheckIn bool
 }
 
 // FormWorkBatchOutcome is the result of forming: the batch, and the anchor
@@ -101,14 +104,15 @@ type FormWorkBatchOutcome struct {
 
 func (uc *FormWorkBatch) core() *claimer {
 	return &claimer{
-		Tasks:         uc.Tasks,
-		Stations:      uc.Stations,
-		Publisher:     uc.Publisher,
-		Metrics:       uc.Metrics,
-		UnitOfWork:    uc.UnitOfWork,
-		Hints:         uc.Hints,
-		Logger:        uc.Logger,
-		LeaseDuration: uc.LeaseDuration,
+		Tasks:          uc.Tasks,
+		Stations:       uc.Stations,
+		Publisher:      uc.Publisher,
+		Metrics:        uc.Metrics,
+		UnitOfWork:     uc.UnitOfWork,
+		Hints:          uc.Hints,
+		Logger:         uc.Logger,
+		LeaseDuration:  uc.LeaseDuration,
+		RequireCheckIn: uc.RequireCheckIn,
 	}
 }
 
