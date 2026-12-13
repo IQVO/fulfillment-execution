@@ -111,3 +111,10 @@ finest correlation a completion can offer.
   end.
 - `ItemPicked` is still defined but never raised (see the event-storming
   hotspot); this ADR does not change that.
+
+## Addendum (2026-12-13): `ItemPicked` is now raised
+
+[ADR-0069](./0069-item-picked-is-raised-once-per-accepted-pick-scan.md) raises
+`ItemPicked` once per accepted pick scan. The statement above that it is never
+raised described the state when this ADR was written and no longer holds; the
+text above is left as written.

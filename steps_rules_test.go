@@ -604,7 +604,7 @@ func (w *world) registerRulesSteps(sc *godog.ScenarioContext) {
 		w.rules.packView = packview.NewMemoryStore()
 		w.rules.breaker = &fakeCaseBreaker{}
 		w.handlers.ConfirmPickScan = &usecases.ConfirmPickScan{
-			Tasks: w.handlers.CompleteTask.Tasks, Packs: w.rules.packView, Clock: w.clock,
+			Tasks: w.handlers.CompleteTask.Tasks, Packs: w.rules.packView, Publisher: w.publisher, Clock: w.clock,
 		}
 		w.handlers.CompleteCaseBreak = &usecases.CompleteCaseBreak{
 			Tasks: w.handlers.CompleteTask.Tasks, Breaker: w.rules.breaker,

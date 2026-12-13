@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	inboundhttp "github.com/claudioed/fulfillment-execution/internal/adapters/inbound/http"
+	outboundkafka "github.com/claudioed/fulfillment-execution/internal/adapters/outbound/kafka"
 	"github.com/claudioed/fulfillment-execution/internal/adapters/outbound/packview"
 	"github.com/claudioed/fulfillment-execution/internal/adapters/outbound/postgres"
 	"github.com/claudioed/fulfillment-execution/internal/application/ports"
@@ -71,8 +72,15 @@ func newScanFixture(t *testing.T, planned int) *scanFixture {
 		t.Fatalf("save task: %v", err)
 	}
 
+	// The real wiring: ItemPicked lands in the outbox (analytics encoder),
+	// inside the scan's transaction (ADR 0069).
+	ceID := 0
+	outbox := postgres.NewOutboxPublisher(pool, outboundkafka.NewAnalyticsPublisherWithWriter(nil, tasks, func() string {
+		ceID++
+		return "ce-scan-" + itoa(ceID)
+	}))
 	handlers := &inboundhttp.Handlers{
-		ConfirmPickScan: &usecases.ConfirmPickScan{Tasks: tasks, Packs: packs, Clock: fixedClockAt(now), UnitOfWork: uow},
+		ConfirmPickScan: &usecases.ConfirmPickScan{Tasks: tasks, Packs: packs, Publisher: outbox, Clock: fixedClockAt(now), UnitOfWork: uow},
 	}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	return &scanFixture{
@@ -228,5 +236,55 @@ func TestScanIdempotency_RejectedScanIsReleasedAndTheRetryExecutes(t *testing.T)
 	}
 	if got := f.picked(t); got != 2 {
 		t.Fatalf("pickedEaches = %d, want 2", got)
+	}
+}
+
+// outboxItemPicked counts the ItemPicked rows on the analytics topic.
+func outboxItemPicked(t *testing.T, pool *pgxpool.Pool) int {
+	t.Helper()
+	var n int
+	if err := pool.QueryRow(context.Background(),
+		`SELECT count(*) FROM outbox_events WHERE topic = 'warehouse.fulfillment.analytics' AND event_type = 'com.warehouse.wes.fulfillment-execution.task.ItemPicked'`).Scan(&n); err != nil {
+		t.Fatalf("count outbox rows: %v", err)
+	}
+	return n
+}
+
+// ADR 0069: one accepted scan is one ItemPicked outbox row; an idempotent
+// replay (same key) is absorbed by the middleware and adds none, two keys
+// are two physical scans and add two; a refused scan adds none.
+func TestScanIdempotency_ItemPickedOutbox_OneRowPerAcceptedScan(t *testing.T) {
+	f := newScanFixture(t, 2)
+
+	if rec := f.scan("pick-1", "ip-key-1", scanBody(1)); rec.Code != http.StatusOK {
+		t.Fatalf("scan = %d (%s)", rec.Code, rec.Body.String())
+	}
+	if rec := f.scan("pick-1", "ip-key-1", scanBody(1)); rec.Code != http.StatusOK {
+		t.Fatalf("replay = %d (%s)", rec.Code, rec.Body.String())
+	}
+	if n := outboxItemPicked(t, f.pool); n != 1 {
+		t.Fatalf("ItemPicked rows after scan + replay = %d, want 1", n)
+	}
+	if rec := f.scan("pick-1", "ip-key-2", scanBody(1)); rec.Code != http.StatusOK {
+		t.Fatalf("second scan = %d (%s)", rec.Code, rec.Body.String())
+	}
+	if n := outboxItemPicked(t, f.pool); n != 2 {
+		t.Fatalf("ItemPicked rows after two keys = %d, want 2", n)
+	}
+	if rec := f.scan("pick-1", "ip-key-3", scanBody(1)); rec.Code != http.StatusConflict {
+		t.Fatalf("over-quantity scan = %d (%s), want 409", rec.Code, rec.Body.String())
+	}
+	if n := outboxItemPicked(t, f.pool); n != 2 {
+		t.Fatalf("ItemPicked rows after a refused scan = %d, want still 2", n)
+	}
+	var value []byte
+	if err := f.pool.QueryRow(context.Background(),
+		`SELECT value FROM outbox_events WHERE event_type = 'com.warehouse.wes.fulfillment-execution.task.ItemPicked' ORDER BY id LIMIT 1`).Scan(&value); err != nil {
+		t.Fatalf("read row: %v", err)
+	}
+	for _, want := range []string{`"sku":"SKU-1"`, `"added_eaches":1`, `"planned_eaches":2`} {
+		if !strings.Contains(string(value), want) {
+			t.Fatalf("outbox value %s lacks %s", value, want)
+		}
 	}
 }

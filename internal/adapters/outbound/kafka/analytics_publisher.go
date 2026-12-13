@@ -330,10 +330,7 @@ func (p *AnalyticsPublisher) marshalData(ctx context.Context, e shared.DomainEve
 		}
 		return entityTask, "TaskCompleted", string(ev.TaskId), mustMarshal(data), true
 	case shared.ItemPicked:
-		return entityTask, "ItemPicked", string(ev.TaskId), mustMarshal(map[string]any{
-			attrTaskID:   string(ev.TaskId),
-			attrTaskType: p.taskType(ctx, ev.TaskId),
-		}), true
+		return p.marshalItemPicked(ctx, ev)
 	case shared.TaskTransportExhausted:
 		return entityTask, "TaskTransportExhausted", string(ev.TaskId), transportExhaustedPayload(ev), true
 	case shared.PackageSealed, shared.WeightDiscrepancyDetected, shared.LabelApplied,
