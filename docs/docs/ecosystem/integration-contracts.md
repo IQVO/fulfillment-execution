@@ -198,7 +198,7 @@ silent Pick task, which is what the retired prefix-guessing code used to do.
 The catalogue comes from `PATH_CATALOGUE_SOURCE`: `file` (default) loads
 `PATH_CATALOGUE_FILE` once at boot; `kafka` replays
 `warehouse.process-path-management.events` into memory and follows live
-changes. The `warehouse-infra` kind cluster runs the `kafka` source; its
+changes. The `warehouse-infra` k3s cluster runs the `kafka` source; its
 `config/process-paths/sortable-fc.yaml` is kept only as the rollback target
 and as a handy file for local `go run`.
 :::

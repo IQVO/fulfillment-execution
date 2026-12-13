@@ -41,7 +41,7 @@ lefthook install    # one-time: activates pre-commit/pre-push hooks
 
 ```bash
 docker-compose up -d          # local Postgres 16 (this repo)
-# Shared Kafka: warehouse-infra kind cluster, host listener localhost:9092
+# Shared Kafka: warehouse-infra k3s cluster, host listener localhost:9092
 export PATH_CATALOGUE_FILE=~/warehouse-systems/warehouse-infra/config/process-paths/sortable-fc.yaml
 go run ./cmd/execution         # OLTP API (fatal at boot without a catalogue file)
 go run ./cmd/fulfillment-projector  # analytics writer

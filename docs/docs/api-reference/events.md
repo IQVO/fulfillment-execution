@@ -295,7 +295,7 @@ Consumer group: `WORK_RELEASED_CONSUMER_GROUP`, default `fulfillment-execution`.
 
 ## Smoke-testing the real thing
 
-With the shared broker from the `warehouse-infra` kind cluster reachable at
+With the shared broker from the `warehouse-infra` k3s cluster reachable at
 `localhost:9092`:
 
 ```bash
