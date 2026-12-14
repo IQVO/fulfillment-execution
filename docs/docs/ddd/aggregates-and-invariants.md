@@ -156,6 +156,7 @@ set that filters what its holder can pull.
 | S1 | **One occupant at a time.** A second check-in is rejected. | `Station.CheckIn` | `station.ErrOccupied` | `409` |
 | S2 | **Check-out requires an occupant.** | `Station.CheckOut` | `station.ErrNotOccupied` | `409` |
 | S3 | **A station cannot accept a task it lacks capabilities for.** | `Station.ValidateAccept` → `CanAccept` | `station.ErrCapabilityMismatch` | `422` |
+| S4 | **Work is claimed only at a checked-in station** (with `CLAIM_REQUIRES_CHECKIN=true`, default `false`). Checked before the pool is read, on `task-claims` and `work-batches`. | claimer in `claim_core.go` (`ClaimNext`, `FormWorkBatch`) | `usecases.ErrStationNotCheckedIn` | `409` `station-not-checked-in` |
 
 `OccupantId` is an opaque string. There is no roster, no certification record,
 no shift window — those belong to `workforce-management`, which stops at the
@@ -166,9 +167,13 @@ from leaking.
 Occupancy (`CheckIn` / `CheckOut`) is exposed over HTTP as
 `POST /stations/{stationId}/check-ins` and `POST /stations/{stationId}/check-outs`
 ([ADR-0014](../adr/0014-labor-performance-integration-hooks.md)); it raises no
-domain event. `ClaimNext` still does **not** require a station to be occupied
-before it can claim — the registered capability set is the only station
-state the dispatch path reads. The occupant is read once more at publish
+domain event. With `CLAIM_REQUIRES_CHECKIN=true` the claimer (`ClaimNext` and
+`FormWorkBatch`) refuses a station nobody is checked in at (S4,
+[ADR-0071](../adr/0071-work-is-claimed-only-at-a-checked-in-station.md)). The
+variable defaults to `false` because some e2e-tests scenarios still claim
+without a check-in; with it off, the registered capability set is the only
+station state the dispatch path reads. The claim requests name no claimant, so
+the rule is "someone is checked in", not "the caller is the occupant". The occupant is read once more at publish
 time, to stamp `associate_id` onto `TaskCompleted`. `POST /stations`
 returns `occupied`, always `false` for a freshly registered station.
 :::

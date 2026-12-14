@@ -29,6 +29,10 @@ type claimer struct {
 	Hints         ports.InterleavingHintLookup
 	Logger        *slog.Logger
 	LeaseDuration time.Duration
+	// RequireCheckIn refuses a claim at a station nobody is checked in at
+	// (ErrStationNotCheckedIn, ADR 0071). The rule reads the Station
+	// aggregate in this use case; the Task aggregate never sees Station.
+	RequireCheckIn bool
 }
 
 func (c *claimer) leaseDuration() time.Duration {
@@ -46,7 +50,8 @@ func (c *claimer) logger() *slog.Logger {
 }
 
 // station returns the registered station for stationId, or
-// ErrStationNotFound.
+// ErrStationNotFound, or ErrStationNotCheckedIn when RequireCheckIn is on
+// and the station has no occupant.
 func (c *claimer) station(ctx context.Context, stationId shared.StationId) (*stationTaskView, error) {
 	st, err := c.Stations.FindById(ctx, stationId)
 	if err != nil {
@@ -54,6 +59,9 @@ func (c *claimer) station(ctx context.Context, stationId shared.StationId) (*sta
 	}
 	if st == nil {
 		return nil, ErrStationNotFound
+	}
+	if c.RequireCheckIn && !st.IsOccupied() {
+		return nil, ErrStationNotCheckedIn
 	}
 	return &stationTaskView{id: stationId, capabilities: st.Capabilities()}, nil
 }
@@ -78,6 +86,15 @@ func (c *claimer) claimFirstClaimable(ctx context.Context, stationId shared.Stat
 	if err != nil {
 		return nil, err
 	}
+	return c.claimFirstClaimableAt(ctx, st, taskType, now)
+}
+
+// claimFirstClaimableAt is claimFirstClaimable for a station view the
+// caller already resolved through station(), so the check-in rule is
+// applied exactly once per claim (FormWorkBatch reuses the view for the
+// walk instead of re-reading the station after the anchor is committed).
+func (c *claimer) claimFirstClaimableAt(ctx context.Context, st *stationTaskView, taskType task.Type, now time.Time) (*task.Task, error) {
+	stationId := st.id
 	candidates, err := c.Tasks.FindClaimableByType(ctx, taskType, now)
 	if err != nil {
 		return nil, err

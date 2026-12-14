@@ -749,6 +749,7 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	w.registerRulesSteps(sc)
 	w.registerCloseoutSteps(sc)
 	w.registerTransportSteps(sc)
+	w.registerClaimCheckInSteps(sc)
 }
 
 // TestFeatures runs every Gherkin scenario under features/ as a Go test.
