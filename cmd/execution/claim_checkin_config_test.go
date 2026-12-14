@@ -1,7 +1,7 @@
 package main
 
 import (
-	"strings"
+	"fmt"
 	"testing"
 
 	"github.com/claudioed/fulfillment-execution/internal/adapters/outbound/system"
@@ -17,8 +17,9 @@ func TestLoadBootConfig_ClaimRequiresCheckIn(t *testing.T) {
 	}
 	for _, v := range []string{"yes", "TRUE", "1", "on"} {
 		_, err := loadBootConfig(validEnv(map[string]string{"CLAIM_REQUIRES_CHECKIN": v}))
-		if err == nil || !strings.Contains(err.Error(), "CLAIM_REQUIRES_CHECKIN") {
-			t.Fatalf("value %q: err = %v, want a boot error naming CLAIM_REQUIRES_CHECKIN", v, err)
+		want := fmt.Sprintf("invalid configuration: CLAIM_REQUIRES_CHECKIN: %q is not true or false", v)
+		if err == nil || err.Error() != want {
+			t.Fatalf("value %q: err = %v, want %s", v, err, want)
 		}
 	}
 }

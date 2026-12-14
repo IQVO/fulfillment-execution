@@ -2,6 +2,7 @@ package http_test
 
 import (
 	"context"
+	"encoding/json"
 	stdhttp "net/http"
 	"testing"
 	"time"
@@ -27,6 +28,13 @@ func TestPostClaimNext_StationNotCheckedInIs409(t *testing.T) {
 	assertProblemDetails(t, rec, stdhttp.StatusConflict,
 		"https://errors.fulfillment-execution.warehouse-systems.dev/station-not-checked-in",
 		"/stations/s1/task-claims")
+	var problem struct{ Title, Detail string }
+	if err := json.Unmarshal(rec.Body.Bytes(), &problem); err != nil {
+		t.Fatalf("problem body: %v", err)
+	}
+	if problem.Title != "Nobody is checked in at this station" || problem.Detail != "usecases: station has no checked-in occupant" {
+		t.Fatalf("title/detail = %q / %q", problem.Title, problem.Detail)
+	}
 
 	if rec := doJSON(t, srv, stdhttp.MethodPost, "/stations/s1/check-ins", map[string]any{"occupantId": "worker-1"}); rec.Code != stdhttp.StatusOK {
 		t.Fatalf("check-in = %d: %s", rec.Code, rec.Body.String())
