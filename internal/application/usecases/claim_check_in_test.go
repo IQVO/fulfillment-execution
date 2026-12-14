@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/claudioed/fulfillment-execution/internal/application/ports"
 	"github.com/claudioed/fulfillment-execution/internal/application/usecases"
 	"github.com/claudioed/fulfillment-execution/internal/domain/shared"
 	"github.com/claudioed/fulfillment-execution/internal/domain/station"
@@ -155,5 +156,28 @@ func TestFormWorkBatch_RequiresACheckedInStation(t *testing.T) {
 	}
 	if out.AnchorTaskId != "a" {
 		t.Fatalf("anchor = %s, want a", out.AnchorTaskId)
+	}
+}
+
+// poolMustNotBeRead fails the test if the claim reads the pool.
+type poolMustNotBeRead struct {
+	ports.TaskRepo
+	t *testing.T
+}
+
+func (r poolMustNotBeRead) FindClaimableByType(context.Context, task.Type, time.Time) ([]*task.Task, error) {
+	r.t.Fatal("the pool was read before the check-in refusal")
+	return nil, nil
+}
+
+// The check-in refusal comes before the pool is read (ADR 0071): an empty
+// station never costs a claimable-task query.
+func TestClaimNext_CheckInRefusalDoesNotReadThePool(t *testing.T) {
+	h := newHarness()
+	ctx := context.Background()
+	_ = h.stations.Save(ctx, station.New("s1", shared.NewCapabilitySet("pick")))
+	claim := &usecases.ClaimNext{Tasks: poolMustNotBeRead{TaskRepo: h.tasks, t: t}, Stations: h.stations, Publisher: h.publisher, Clock: h.clock, RequireCheckIn: true}
+	if _, err := claim.Execute(ctx, "s1", task.Pick); !errors.Is(err, usecases.ErrStationNotCheckedIn) {
+		t.Fatalf("err = %v, want ErrStationNotCheckedIn", err)
 	}
 }
