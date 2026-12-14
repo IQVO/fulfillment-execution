@@ -20,6 +20,10 @@
 //	                                       rollout gate (ADR 0063); anything else is a boot
 //	                                       error. PICK_BATCH_MAXIMUM (default 4) is the D4
 //	                                       batch-size setting, a tuning knob.
+//	CLAIM_REQUIRES_CHECKIN                 false (default) | true — true refuses a claim
+//	                                       (task-claims, work-batches) at a station nobody is
+//	                                       checked in at, 409 station-not-checked-in (ADR 0071);
+//	                                       anything else is a boot error.
 //	EVENT_PUBLISHER                        kafka (default); log is a boot error
 //	OUTBOX_RELAY_INTERVAL, OUTBOX_MAX_ATTEMPTS, PATH_CATALOGUE_SOURCE, PATH_CATALOGUE_FILE,
 //	LOCATION_ROLE_MODE, FACILITY_LAYOUT_BASE_URL, HTTP_ADDR, LOG_LEVEL, OTEL_*

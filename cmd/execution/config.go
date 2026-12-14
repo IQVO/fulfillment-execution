@@ -115,6 +115,11 @@ func loadBootConfig(env func(string) string) (bootConfig, error) {
 			errs = append(errs, fmt.Errorf("PICK_BATCH_MODE: %w", err))
 		}
 	}
+	// CLAIM_REQUIRES_CHECKIN (ADR 0071): a rule switch, so a typo fails the
+	// boot instead of silently running the permissive default.
+	if _, err := parseClaimRequiresCheckIn(env("CLAIM_REQUIRES_CHECKIN")); err != nil {
+		errs = append(errs, err)
+	}
 	if cfg.inventoryStorageURL = strings.TrimSpace(env("INVENTORY_STORAGE_BASE_URL")); cfg.inventoryStorageURL == "" {
 		errs = append(errs, errNoInventoryStorage)
 	}
@@ -125,4 +130,18 @@ func loadBootConfig(env func(string) string) (bootConfig, error) {
 		return bootConfig{}, fmt.Errorf("invalid configuration: %w", err)
 	}
 	return cfg, nil
+}
+
+// parseClaimRequiresCheckIn reads CLAIM_REQUIRES_CHECKIN (ADR 0071): "true"
+// refuses a claim at a station nobody is checked in at, "false" or empty
+// (the code default) claims as before. Anything else is an error naming
+// the variable.
+func parseClaimRequiresCheckIn(v string) (bool, error) {
+	switch v {
+	case "", "false":
+		return false, nil
+	case "true":
+		return true, nil
+	}
+	return false, fmt.Errorf("CLAIM_REQUIRES_CHECKIN: %q is not true or false", v)
 }
