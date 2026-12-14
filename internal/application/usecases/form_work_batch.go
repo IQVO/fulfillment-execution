@@ -136,8 +136,15 @@ func (uc *FormWorkBatch) Execute(ctx context.Context, stationId shared.StationId
 		return nil, workbatch.ErrStationHasOpenBatch
 	}
 
+	// The station (and the check-in rule, ADR 0071) is resolved once,
+	// before the anchor claim; the walk reuses this view, so a check-out
+	// after the anchor is committed cannot turn the answer into a refusal.
+	st, err := uc.core().station(ctx, stationId)
+	if err != nil {
+		return nil, err
+	}
 	now := uc.Clock.Now()
-	anchor, err := uc.core().claimFirstClaimable(ctx, stationId, task.Pick, now)
+	anchor, err := uc.core().claimFirstClaimableAt(ctx, st, task.Pick, now)
 	if err != nil {
 		return nil, err
 	}
@@ -149,10 +156,7 @@ func (uc *FormWorkBatch) Execute(ctx context.Context, stationId shared.StationId
 		return &FormWorkBatchOutcome{AnchorTaskId: anchor.Id()}, nil
 	}
 
-	members, err := uc.walkMembers(ctx, stationId, anchor, now)
-	if err != nil {
-		return nil, err
-	}
+	members := uc.walkMembers(ctx, st, anchor, now)
 	b, err := workbatch.Form(uc.NewBatchId(), stationId, uc.maximum(), anchor.CPT().Time(), members, now)
 	if err != nil {
 		return nil, err
@@ -173,14 +177,13 @@ func (uc *FormWorkBatch) Execute(ctx context.Context, stationId shared.StationId
 // the per-task compare-and-set, until the configured maximum. Losing a
 // companion — another station won it, the station cannot do it, or the cart
 // segregation matrix forbids sharing — skips it, never fails the batch.
-func (uc *FormWorkBatch) walkMembers(ctx context.Context, stationId shared.StationId, anchor *task.Task, now time.Time) ([]workbatch.Member, error) {
+// st is the station view the anchor was claimed with; the station is not
+// read again.
+func (uc *FormWorkBatch) walkMembers(ctx context.Context, st *stationTaskView, anchor *task.Task, now time.Time) []workbatch.Member {
+	stationId := st.id
 	members := []workbatch.Member{uc.memberOf(ctx, anchor, 0)}
 	if len(members) >= uc.maximum() {
-		return members, nil
-	}
-	st, err := uc.core().station(ctx, stationId)
-	if err != nil {
-		return nil, err
+		return members
 	}
 	classes := []int{members[0].HazardClass}
 	for _, companion := range uc.companions(ctx, stationId, anchor, now) {
@@ -194,7 +197,7 @@ func (uc *FormWorkBatch) walkMembers(ctx context.Context, stationId shared.Stati
 		members = append(members, m)
 		classes = append(classes, m.HazardClass)
 	}
-	return members, nil
+	return members
 }
 
 // tryCompanion claims one companion candidate for the walk. The station's

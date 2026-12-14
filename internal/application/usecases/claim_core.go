@@ -86,6 +86,15 @@ func (c *claimer) claimFirstClaimable(ctx context.Context, stationId shared.Stat
 	if err != nil {
 		return nil, err
 	}
+	return c.claimFirstClaimableAt(ctx, st, taskType, now)
+}
+
+// claimFirstClaimableAt is claimFirstClaimable for a station view the
+// caller already resolved through station(), so the check-in rule is
+// applied exactly once per claim (FormWorkBatch reuses the view for the
+// walk instead of re-reading the station after the anchor is committed).
+func (c *claimer) claimFirstClaimableAt(ctx context.Context, st *stationTaskView, taskType task.Type, now time.Time) (*task.Task, error) {
+	stationId := st.id
 	candidates, err := c.Tasks.FindClaimableByType(ctx, taskType, now)
 	if err != nil {
 		return nil, err
