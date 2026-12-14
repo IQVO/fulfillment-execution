@@ -19,7 +19,7 @@ description: Prerequisites, make targets, running the service in memory or again
 | Schemathesis (`st`) | `4.28.0` | `make contract` only |
 | gremlins | `v0.6.0` | `make mutation-fast` / `make mutation` only |
 | Node | 20 | this docs site (`docs/`) |
-| warehouse-infra checkout | – | the process-path catalogue file, and the shared Kafka broker in its kind cluster |
+| warehouse-infra checkout | – | the process-path catalogue file, and the shared Kafka broker in its k3s cluster |
 
 ## Make targets
 
@@ -87,7 +87,7 @@ path, query or body is a client error (404 / 400), never a 500.
 ## With Kafka
 
 There is **one Kafka broker for the whole platform**: the in-cluster broker of
-the warehouse-infra kind cluster, reachable from your machine at
+the warehouse-infra k3s cluster, reachable from your machine at
 `localhost:9092` through its external access listener. This repo
 deliberately has no Kafka in `docker-compose.yml` (the old compose broker is
 retired), and `KAFKA_BROKERS` has no default: export it.
