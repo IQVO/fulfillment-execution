@@ -116,7 +116,7 @@ func loadBootConfig(env func(string) string) (bootConfig, error) {
 		}
 	}
 	// CLAIM_REQUIRES_CHECKIN (ADR 0071): a rule switch, so a typo fails the
-	// boot instead of silently running the permissive default.
+	// boot instead of silently running a rule the operator did not choose.
 	if _, err := parseClaimRequiresCheckIn(env("CLAIM_REQUIRES_CHECKIN")); err != nil {
 		errs = append(errs, err)
 	}
@@ -133,15 +133,15 @@ func loadBootConfig(env func(string) string) (bootConfig, error) {
 }
 
 // parseClaimRequiresCheckIn reads CLAIM_REQUIRES_CHECKIN (ADR 0071): "true"
-// refuses a claim at a station nobody is checked in at, "false" or empty
-// (the code default) claims as before. Anything else is an error naming
-// the variable.
+// or empty (the code default) refuses a claim at a station nobody is
+// checked in at, "false" is the operator's switch back to claiming at any
+// registered station. Anything else is an error naming the variable.
 func parseClaimRequiresCheckIn(v string) (bool, error) {
 	switch v {
-	case "", "false":
-		return false, nil
-	case "true":
+	case "", "true":
 		return true, nil
+	case "false":
+		return false, nil
 	}
-	return false, fmt.Errorf("CLAIM_REQUIRES_CHECKIN: %q is not true or false", v)
+	return true, fmt.Errorf("CLAIM_REQUIRES_CHECKIN: %q is not true or false", v)
 }

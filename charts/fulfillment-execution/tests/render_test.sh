@@ -110,19 +110,21 @@ tuned_mfc="$(render --set config.materialFlowControlMode=http --set config.mater
 [[ "$(env_value "$tuned_mfc" MATERIAL_FLOW_CONTROL_BASE_URL)" == "http://mfc.values" ]] || fail "config.materialFlowControlBaseUrl is not rendered"
 [[ "$(env_value "$tuned_mfc" MATERIAL_FLOW_CONTROL_CONSUMER_GROUP)" == "g-values" ]] || fail "config.materialFlowControlConsumerGroup is not rendered"
 
-# ADR 0071: CLAIM_REQUIRES_CHECKIN renders at the binary's default false, in
-# the api env and the ConfigMap, is tunable, and extraEnv wins without a
-# duplicate entry.
-[[ "$(env_value "$api_deployment" CLAIM_REQUIRES_CHECKIN)" == "false" ]] \
-  || fail "CLAIM_REQUIRES_CHECKIN must render false by default (ADR 0071)"
-grep -q '^  CLAIM_REQUIRES_CHECKIN: "false"$' <<<"$configmap" \
-  || fail "ConfigMap must carry CLAIM_REQUIRES_CHECKIN=false by default"
-[[ "$(env_value "$(render --set config.claimRequiresCheckin=true --show-only templates/deployment.yaml)" CLAIM_REQUIRES_CHECKIN)" == "true" ]] \
-  || fail "config.claimRequiresCheckin is not rendered"
-checkin_over="$(render --set-json 'extraEnv=[{"name":"CLAIM_REQUIRES_CHECKIN","value":"true"}]' --show-only templates/deployment.yaml)"
+# ADR 0071: CLAIM_REQUIRES_CHECKIN renders at the binary's default true, in
+# the api env and the ConfigMap, an operator can turn it off through values,
+# and extraEnv wins without a duplicate entry.
+[[ "$(env_value "$api_deployment" CLAIM_REQUIRES_CHECKIN)" == "true" ]] \
+  || fail "CLAIM_REQUIRES_CHECKIN must render true by default (ADR 0071)"
+grep -q '^  CLAIM_REQUIRES_CHECKIN: "true"$' <<<"$configmap" \
+  || fail "ConfigMap must carry CLAIM_REQUIRES_CHECKIN=true by default"
+[[ "$(env_value "$(render --set-string config.claimRequiresCheckin=false --show-only templates/deployment.yaml)" CLAIM_REQUIRES_CHECKIN)" == "false" ]] \
+  || fail "config.claimRequiresCheckin=false is not rendered"
+grep -q '^  CLAIM_REQUIRES_CHECKIN: "false"$' <<<"$(render --set-string config.claimRequiresCheckin=false --show-only templates/configmap.yaml)" \
+  || fail "ConfigMap must carry config.claimRequiresCheckin=false"
+checkin_over="$(render --set-json 'extraEnv=[{"name":"CLAIM_REQUIRES_CHECKIN","value":"false"}]' --show-only templates/deployment.yaml)"
 [[ "$(grep -c -- '- name: CLAIM_REQUIRES_CHECKIN$' <<<"$checkin_over")" == "1" ]] \
   || fail "extraEnv CLAIM_REQUIRES_CHECKIN must not be duplicated by the chart default"
-[[ "$(env_value "$checkin_over" CLAIM_REQUIRES_CHECKIN)" == "true" ]] || fail "extraEnv CLAIM_REQUIRES_CHECKIN must win"
+[[ "$(env_value "$checkin_over" CLAIM_REQUIRES_CHECKIN)" == "false" ]] || fail "extraEnv CLAIM_REQUIRES_CHECKIN must win"
 
 # plan 05b: every other variable the branch reads renders too: the pick
 # station only when set, the three retry knobs always at the binary's defaults,
