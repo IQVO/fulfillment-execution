@@ -444,6 +444,10 @@ paths:
             No pending task of `taskType` exists that this station's
             capabilities satisfy right now — the pool has nothing to
             offer, not a transient error. Safe to retry later.
+            With `CLAIM_REQUIRES_CHECKIN=true` (ADR 0071; default `false`) a
+            station nobody is checked in at is refused before the pool is
+            read, problem type `station-not-checked-in`: check in through
+            `POST /stations/{stationId}/check-ins`, then claim again.
             The same `Idempotency-Key` reused with a different method, path or body is also a 409, problem type `idempotency-key-reused`.
           content:
             application/problem+json:
@@ -544,7 +548,9 @@ paths:
           description: >
             The station holds no claimable PICK right now (`no-claimable-task`),
             or it already holds an OPEN batch (`station-has-open-batch`) —
-            a station walks one batch at a time.
+            a station walks one batch at a time — or, with
+            `CLAIM_REQUIRES_CHECKIN=true` (ADR 0071), nobody is checked in at
+            it (`station-not-checked-in`).
           content:
             application/problem+json:
               schema:

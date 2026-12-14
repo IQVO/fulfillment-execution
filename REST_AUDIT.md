@@ -168,6 +168,7 @@ mirroring `statusFor`'s cases exactly (`internal/adapters/inbound/http/errors.go
 | `pack.ErrAlreadyProcessed` | `package-already-processed` | Package SLAM already processed |
 | `pack.ErrNotSealed` | `package-not-sealed` | Package must be sealed before SLAM |
 | `usecases.ErrNoClaimableTask` | `no-claimable-task` | No claimable task for station capabilities |
+| `usecases.ErrStationNotCheckedIn` | `station-not-checked-in` | Nobody is checked in at this station (`CLAIM_REQUIRES_CHECKIN=true`, ADR 0071) |
 | `task.ErrCapabilityMismatch` | `task-capability-mismatch` | Station capabilities do not match task requirements |
 | `station.ErrCapabilityMismatch` | `station-capability-mismatch` | Capabilities do not match |
 | `pack.ErrNoScannedContents` | `package-no-scanned-contents` | Cannot seal a package without scanned contents |
