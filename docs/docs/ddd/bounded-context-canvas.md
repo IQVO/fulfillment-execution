@@ -272,8 +272,12 @@ Top terms:
 
 ## Open Questions
 
-- Should a station have to be **checked in** before it can claim? Today
-  `ClaimNext` ignores occupancy.
+- ~~Should a station have to be **checked in** before it can claim? Today
+  `ClaimNext` ignores occupancy.~~ Decided 2026-12-13: with
+  `CLAIM_REQUIRES_CHECKIN=true` both `task-claims` and `work-batches` refuse a
+  station nobody is checked in at with `409 station-not-checked-in`; the default
+  stays `false` until every in-fleet claimer checks in
+  ([ADR-0071](../adr/0071-work-is-claimed-only-at-a-checked-in-station.md)).
 - ~~Should `ItemPicked` be raised (item-level Pick), or removed from the
   catalogue?~~ Decided 2026-12-13: raised, once per accepted pick scan
   ([ADR-0069](../adr/0069-item-picked-is-raised-once-per-accepted-pick-scan.md)).

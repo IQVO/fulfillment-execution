@@ -13,6 +13,10 @@ description: "ADR 0071 — with CLAIM_REQUIRES_CHECKIN=true, POST /stations/{sta
 Accepted. Decided 2026-12-13. Builds on the occupancy of
 [ADR-0014](./0014-labor-performance-integration-hooks.md) and the replay classes of
 [ADR-0066](./0066-idempotency-replay-classes.md); none of those bodies is edited.
+It qualifies a consequence of
+[ADR-0002](./0002-pull-based-claimnext-dispatch.md) ("`ClaimNext` does not
+consult `Station.occupant`"): that holds only while `CLAIM_REQUIRES_CHECKIN` is
+`false`; ADR-0002's body is not edited.
 
 ## Context
 
