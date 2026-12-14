@@ -48,6 +48,7 @@ func statusFor(err error) int {
 		errors.Is(err, pack.ErrNotSealed),
 		errors.Is(err, pack.ErrPackageSegregationViolation),
 		errors.Is(err, usecases.ErrNoClaimableTask),
+		errors.Is(err, usecases.ErrStationNotCheckedIn),
 		// The scan or break does not fit the task's current plan: a conflict
 		// with the task's state, not a malformed request.
 		// A scanned code that is not a valid GTIN, or that no pack level
@@ -171,6 +172,7 @@ var problemCatalog = []struct {
 	{pack.ErrNotSealed, problemInfo{"package-not-sealed", "Package must be sealed before SLAM", classRetryable}},
 	{pack.ErrPackageSegregationViolation, problemInfo{"package-segregation-violation", "Scanned item's DOT hazard class is incompatible with an already-scanned item", classRetryable}},
 	{usecases.ErrNoClaimableTask, problemInfo{"no-claimable-task", "No claimable task for station capabilities", classRetryable}},
+	{usecases.ErrStationNotCheckedIn, problemInfo{"station-not-checked-in", "Nobody is checked in at this station", classRetryable}},
 
 	// Pick batching (ADR 0063): the mode gate (503, a configured state),
 	// the open-batch formation guard, the lifecycle conflict and the
