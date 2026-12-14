@@ -49,3 +49,13 @@ Feature: Work is claimed only at a checked-in station
     Then the response status is 200
     And the claimed Task is the one for order "order-1"
     And a "TaskClaimed" domain event is recorded
+
+  @bdd
+  Scenario: With the rule on, a station nobody is checked in at cannot form a pick walk
+    Given pick batching is on
+    And claims require a checked-in station
+    When a POST is sent to "/stations/pick-01/work-batches" without a body
+    Then the response status is 409
+    And the response is a Problem Details document of type "station-not-checked-in"
+    And no "TaskClaimed" domain event is recorded
+    And the queue depth for "PICK" is 1
