@@ -34,8 +34,8 @@ Who claims today, on develop of the fleet:
 - the e2e-tests sims (`cmd/warehouse-day`, `internal/sim/floor`) check in before
   they claim.
 - several e2e-tests scenarios (`bootstrap`, `flow_balance_exception`,
-  `inter_warehouse_transfer`) claim with no check-in step; only
-  `labor_performance` checks in.
+  `inter_warehouse_transfer`, `phase5_b` and the `soak_backlog_ramp` worker
+  loop) claim with no check-in step; only `labor_performance` checks in.
 - no MCP tool and no A2A skill of this service claims, and no consumer does.
 
 ## Decision
@@ -64,7 +64,9 @@ Who claims today, on develop of the fleet:
 ## Consequences
 
 - With the default the behaviour is unchanged. The rollout order is: add
-  check-in steps to the e2e-tests scenarios that claim without one, set
+  check-in steps to the e2e-tests scenarios that claim without one
+  (`bootstrap`, `flow_balance_exception`, `inter_warehouse_transfer`,
+  `phase5_b`, `soak_backlog_ramp`), set
   `CLAIM_REQUIRES_CHECKIN=true` per environment, then flip the default.
 - A floor client that loses its check-in (check-out, station re-registered) sees
   `409 station-not-checked-in` and checks in again; it is told before it waits on
