@@ -230,12 +230,12 @@ func pickBatchMode(logger *slog.Logger) usecases.BatchMode {
 // claimRequiresCheckIn resolves CLAIM_REQUIRES_CHECKIN (ADR 0071) for both
 // claim paths. loadBootConfig has already rejected an invalid value, so the
 // error branch only guards tests that build handlers without booting; it
-// falls back to the code default false.
+// falls back to the code default true.
 func claimRequiresCheckIn(logger *slog.Logger) bool {
 	on, err := parseClaimRequiresCheckIn(os.Getenv("CLAIM_REQUIRES_CHECKIN"))
 	if err != nil {
-		logger.Warn("ignoring invalid CLAIM_REQUIRES_CHECKIN", "value", os.Getenv("CLAIM_REQUIRES_CHECKIN"), "require_check_in", false)
-		return false
+		logger.Warn("ignoring invalid CLAIM_REQUIRES_CHECKIN", "value", os.Getenv("CLAIM_REQUIRES_CHECKIN"), "require_check_in", true)
+		return true
 	}
 	return on
 }
