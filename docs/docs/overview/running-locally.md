@@ -151,6 +151,13 @@ curl -sS -X POST -H "Idempotency-Key: $(uuidgen)" localhost:8080/stations \
   -d '{"stationId":"station-03","capabilities":["pick"]}'
 # 201 {"id":"station-03","capabilities":["pick"],"occupied":false}
 
+# 1b. Check someone in: work is claimed only at a checked-in station
+#     (ADR-0071, CLAIM_REQUIRES_CHECKIN, default true; this response is the
+#     documented one from apis/openapi.yaml, not a capture)
+curl -sS -X POST -H "Idempotency-Key: $(uuidgen)" localhost:8080/stations/station-03/check-ins \
+  -H 'Content-Type: application/json' -d '{"occupantId":"worker-42"}'
+# 200 {"id":"station-03","capabilities":["pick"],"occupied":true}
+
 # 2. Put a Pick task in the pool
 #    (with DATABASE_URL set, also pass -H 'Idempotency-Key: <unique>')
 curl -sS -X POST -H "Idempotency-Key: $(uuidgen)" localhost:8080/tasks \

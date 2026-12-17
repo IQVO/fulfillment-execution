@@ -449,6 +449,10 @@ func claimAndComplete(t *testing.T, e2e e2eEnv, pool *pgxpool.Pool) {
 	if code, resp, _ := e2e.do(t, http.MethodPost, "/stations", "key-e2e-station", `{"stationId":"s-e2e","capabilities":["pick"]}`); code != http.StatusCreated {
 		t.Fatalf("POST /stations = %d %s, want 201", code, resp)
 	}
+	// Work is claimed only at a checked-in station (ADR 0071, on by default).
+	if code, resp, _ := e2e.do(t, http.MethodPost, "/stations/s-e2e/check-ins", "key-e2e-check-in", `{"occupantId":"assoc-e2e"}`); code != http.StatusOK {
+		t.Fatalf("check-ins = %d %s, want 200", code, resp)
+	}
 	code, claimed, _ := e2e.do(t, http.MethodPost, "/stations/s-e2e/task-claims", "key-e2e-claim", `{"taskType":"PICK"}`)
 	if code != http.StatusOK {
 		t.Fatalf("task-claims = %d %s, want 200", code, claimed)
