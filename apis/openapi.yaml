@@ -444,7 +444,7 @@ paths:
             No pending task of `taskType` exists that this station's
             capabilities satisfy right now — the pool has nothing to
             offer, not a transient error. Safe to retry later.
-            With `CLAIM_REQUIRES_CHECKIN=true` (ADR 0071; default `false`) a
+            With `CLAIM_REQUIRES_CHECKIN` on (ADR 0071; the default `true`) a
             station nobody is checked in at is refused before the pool is
             read, problem type `station-not-checked-in`: check in through
             `POST /stations/{stationId}/check-ins`, then claim again.
@@ -549,7 +549,7 @@ paths:
             The station holds no claimable PICK right now (`no-claimable-task`),
             or it already holds an OPEN batch (`station-has-open-batch`) —
             a station walks one batch at a time — or, with
-            `CLAIM_REQUIRES_CHECKIN=true` (ADR 0071), nobody is checked in at
+            `CLAIM_REQUIRES_CHECKIN` on (ADR 0071, the default), nobody is checked in at
             it (`station-not-checked-in`).
           content:
             application/problem+json:

@@ -262,6 +262,18 @@ from the resulting `StockRelocated`; a move the ledger rejects is dead-lettered
 there. If the stock was not actually moved, leave the task Claimed: the lease
 lapses and the task goes back to the REPLENISH queue.
 
+**Turn the check-in claim rule off.** Work is claimed only at a checked-in
+station by default ([ADR-0071](../adr/0071-work-is-claimed-only-at-a-checked-in-station.md)):
+a claim (`task-claims`, `work-batches`) at a station nobody is checked in at
+answers `409 station-not-checked-in`. For a single claimer that does not check
+in (an older floor client, a script), check its station in
+(`POST /stations/{stationId}/check-ins` with the operator's badge) rather than
+switching the rule off. To switch
+the rule off for a whole deployment, set `config.claimRequiresCheckin: "false"`
+in the chart values (or `CLAIM_REQUIRES_CHECKIN=false` through `extraEnv`,
+which wins) and roll the api pods; any value other than `true` or `false`
+refuses start. Turn it back on the same way once every claimer checks in.
+
 **Find and re-send outbox rows.** Stuck rows:
 `SELECT id, topic, event_type, attempts, last_error FROM outbox_events WHERE published_at IS NULL ORDER BY id LIMIT 20;`
 The relay retries them every interval by itself, up to `OUTBOX_MAX_ATTEMPTS`.
