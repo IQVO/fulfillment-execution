@@ -399,6 +399,10 @@ func TestSweepEntryPointFreesAnExpiredLeaseAndReportsACPTMiss(t *testing.T) {
 	if code, resp := api.post(t, "/stations", "sweep-it-station", `{"stationId":"ST-SWEEP","capabilities":["pick","pack"]}`); code != http.StatusCreated {
 		t.Fatalf("POST /stations = %d %s, want 201", code, resp)
 	}
+	// Work is claimed only at a checked-in station (ADR 0071, on by default).
+	if code, resp := api.post(t, "/stations/ST-SWEEP/check-ins", "sweep-it-check-in", `{"occupantId":"assoc-sweep"}`); code != http.StatusOK {
+		t.Fatalf("check-ins = %d %s, want 200", code, resp)
+	}
 	now := time.Now().UTC()
 	released := kafkago.Message{
 		Key: []byte("order-sweep-lease"),

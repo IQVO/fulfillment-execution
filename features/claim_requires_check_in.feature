@@ -1,8 +1,10 @@
 # Derived from docs/docs/adr/0071-work-is-claimed-only-at-a-checked-in-station.md
 # and apis/openapi.yaml claimNext (POST /stations/{stationId}/task-claims):
-# with CLAIM_REQUIRES_CHECKIN=true a station nobody is checked in at is refused
-# with 409 station-not-checked-in before the pool is read; with it off (the
-# default) an empty station claims exactly as before.
+# with CLAIM_REQUIRES_CHECKIN on (the production default) a station nobody is
+# checked in at is refused with 409 station-not-checked-in before the pool is
+# read; with it switched off an empty station claims exactly as before. The
+# scenario world wires the claim use cases with the rule off, so features about
+# other rules need no check-in step; the scenarios here switch it explicitly.
 Feature: Work is claimed only at a checked-in station
   A Station pulls work for the person checked in at it. With the check-in rule
   on, an empty Station gets no Task: the work stays in the pool and nothing is
@@ -43,7 +45,7 @@ Feature: Work is claimed only at a checked-in station
     And the queue depth for "PICK" is 1
 
   @bdd
-  Scenario: With the rule off (the default), a station nobody is checked in at still claims
+  Scenario: With the rule switched off, a station nobody is checked in at still claims
     Given claims do not require a checked-in station
     When Station "pick-01" calls claimNext for task type "PICK"
     Then the response status is 200

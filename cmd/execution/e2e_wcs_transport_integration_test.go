@@ -196,6 +196,11 @@ func (r *wcsRun) registerStation(id string, caps ...string) {
 	if code, resp, _ := r.e2e.do(r.t, http.MethodPost, "/stations", "station-"+id, string(b)); code != http.StatusCreated {
 		r.t.Fatalf("register station %s = %d %s", id, code, resp)
 	}
+	// Work is claimed only at a checked-in station (ADR 0071, on by default).
+	in, _ := json.Marshal(map[string]any{"occupantId": "assoc-" + id})
+	if code, resp, _ := r.e2e.do(r.t, http.MethodPost, "/stations/"+id+"/check-ins", "check-in-"+id, string(in)); code != http.StatusOK {
+		r.t.Fatalf("check in at station %s = %d %s", id, code, resp)
+	}
 }
 
 // claim asks for the next task of a type and requires it to be the given task (every other transport task is
