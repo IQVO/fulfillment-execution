@@ -60,7 +60,7 @@ job with no condition runs on every one of those events.
 | `evals-tests` (MCP evals: E1 schemas, E2 wire conformance, E3 behavioural, `internal/adapters/inbound/mcp`) | behaviour | computational | PR + push (`develop`, `main`) | yes | seconds |
 | `integration` (`go test -tags=integration ./... -race`; testcontainers, every suite boots its own Postgres/Kafka) | behaviour | computational | PR + push (`develop`, `main`) | yes | minutes |
 | `arch-test` (`go test ./internal/architecture/...`: arch-go + 12 fitness test files, see below) | architecture fitness | computational | PR + push (`develop`, `main`) | yes | seconds |
-| `mutation-fast` (gremlins on `./internal/domain/task`, `./internal/domain/workbatch`; efficacy > 90.0%, mutant coverage > 90.0%) | maintainability | computational | PR + push (`develop`, `main`) | yes | ~1-3 min |
+| `mutation-fast` (`make mutation-fast`: gremlins per class-A package in `MUTATION_FAST_PKGS` — task, workbatch, package, station, consolidation; efficacy > 90.0%, mutant coverage > 90.0%) | maintainability | computational | PR + push (`develop`, `main`) | yes | ~7-15 min |
 | `vuln` (govulncheck, deps + stdlib) | maintainability | computational | PR + push (`develop`, `main`) | yes | seconds |
 | `api-lint` (Spectral, `--fail-severity=warn`, on `apis/asyncapi.yaml`, `apis/openapi-reports.yaml`, `apis/openapi.yaml`) | maintainability | computational | PR + push (`develop`, `main`) | yes | seconds |
 | `docs-api-drift` (in `docs/`: `npm run gen-api-docs:all`, fails if the committed API reference differs) | maintainability | computational | PR + push (`develop`, `main`) | yes | seconds |
@@ -135,7 +135,7 @@ failure mode the `drift` job's coverage-quality check is built to catch.
 
 In this repo: thresholds live in `.gremlins.yaml` (efficacy
 90.0, mutant coverage 90.0); the blocking
-`mutation-fast` job runs `gremlins unleash ./internal/domain/task`, `gremlins unleash ./internal/domain/workbatch`; the weekly `mutation`
+`mutation-fast` job runs `make mutation-fast` (one `gremlins unleash` per package in the Makefile's `MUTATION_FAST_PKGS`); the weekly `mutation`
 job runs the whole `./internal/domain`. Locally: `make mutation-fast`, `make mutation`.
 
 **gremlins fails when the measured value is `<=` the configured threshold**
