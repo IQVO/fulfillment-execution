@@ -143,11 +143,22 @@ goes stale.
 
 | Target | Scope | When | Gate |
 | --- | --- | --- | --- |
-| `make mutation-fast` / CI `mutation-fast` | `./internal/domain/task` (claim, lease, at-most-once, CPT-missed) | every push and PR | efficacy ≥ 90%, mutant coverage ≥ 90% |
+| `make mutation-fast` / CI `mutation-fast` | one `gremlins unleash` per package of the Makefile's `MUTATION_FAST_PKGS`: `task`, `workbatch`, `package`, `station`, `consolidation` (every class-A aggregate) | every push and PR | efficacy > 90%, mutant coverage > 90% |
 | `make mutation` / CI `mutation` | `./internal/domain` (`--workers 1 --timeout-coefficient 30`) | weekly schedule and manual dispatch | same thresholds |
 
 The thresholds live in `.gremlins.yaml` (`threshold.efficacy: 90.0`,
-`threshold.mutant-coverage: 90.0`).
+`threshold.mutant-coverage: 90.0`; gremlins fails when the measured value is at or below them). `MUTATION.md` has
+the per-package numbers.
+
+### Model-based tests
+
+`PBT.md` (section "Model-based coverage") classifies every domain package and lists its property tests, following
+the fleet rule `.claude/rules/fleet/property-and-fuzz-testing.md`. The model-based rapid tests
+(`TestTaskWorkModelProp`, `TestTaskTransportModelProp`, `TestWorkBatchModelProp`, `TestPackageModelProp`,
+`TestStationModelProp`, `TestOrderConsolidationModelProp`, `TestTaskPoolServiceModelProp`) each run random command
+sequences against an independent model and check every return, error, event and invariant, with a `...Coverage`
+twin that fails when an action never ran; they are what `mutation-fast` measures. `make prop` runs every property
+test at 1000 checks per property (only the packages that import rapid).
 
 ### Architecture fitness tests
 
@@ -212,7 +223,7 @@ Triggers: push and pull request to `main` and `develop`, a weekly schedule
 | `contract` | `scripts/contract-test.sh` with Schemathesis 4.28.0 | every push/PR |
 | `evals-tests` | MCP evals (`^TestEval` and `^TestMCPEvalSuite`) | every push/PR |
 | `integration` | `go test -tags=integration ./... -race -count=1` | every push/PR |
-| `mutation-fast` | `gremlins unleash ./internal/domain/task` | every push/PR |
+| `mutation-fast` | `make mutation-fast`: `gremlins unleash` per `MUTATION_FAST_PKGS` package (`task`, `workbatch`, `package`, `station`, `consolidation`) | every push/PR |
 | `vuln` | govulncheck v1.8.0 | every push/PR |
 | `api-lint` | Spectral on `apis/openapi.yaml`, `apis/openapi-reports.yaml` and `apis/asyncapi.yaml` | every push/PR |
 | `docs-api-drift` | `npm run clean-api-docs:all && npm run gen-api-docs:all` in `docs/`, fail on a diff or an untracked page under `docs/api-reference/rest` or `docs/api-reference/rest-reports` | every push/PR |
