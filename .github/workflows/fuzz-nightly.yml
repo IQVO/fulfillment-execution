@@ -9,6 +9,9 @@ on:
       fuzztime:
         description: "per-target fuzz time (go duration, e.g. 5m)"
         default: "5m"
+      budget:
+        description: "total wall-clock budget for all targets (go duration); the per-target time shrinks to fit it"
+        default: "100m"
 
 permissions:
   contents: read
@@ -36,6 +39,8 @@ jobs:
       - name: Fuzz every target
         env:
           FUZZTIME: ${{ github.event.inputs.fuzztime || '5m' }}
+          # Keep below timeout-minutes (120): fuzz-smoke.sh shrinks the per-target time so all targets fit.
+          FUZZ_BUDGET: ${{ github.event.inputs.budget || '100m' }}
         run: make fuzz-smoke FUZZTIME="$FUZZTIME"
       - name: Upload crashing fuzz inputs
         if: failure()
