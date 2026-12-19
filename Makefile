@@ -8,7 +8,9 @@
 GOLANGCI_LINT_VERSION := v2.13.1
 COVERAGE_THRESHOLD    := 90
 COVERPKG              := ./internal/domain/...,./internal/application/...
-MUTATION_FAST_PKG     := ./internal/domain/task ./internal/domain/workbatch
+# Every class-A (stateful aggregate) domain package, mutated one per gremlins invocation on every PR
+# (gremlins unleash takes exactly one path). The single list behind `make mutation-fast` and CI.
+MUTATION_FAST_PKGS    := ./internal/domain/task ./internal/domain/workbatch ./internal/domain/package ./internal/domain/station ./internal/domain/consolidation
 
 .PHONY: help build vet fmt fmt-check lint test coverage integration bdd contract arch-test mutation mutation-fast vuln check check-all
 
@@ -29,7 +31,7 @@ help: ## Show the available targets
 	@echo "                (boots the service in-memory; needs st: pip install"
 	@echo "                 'schemathesis==4.28.0')"
 	@echo "  arch-test     Hexagonal architecture fitness tests (arch-go)"
-	@echo "  mutation-fast Fast blocking mutation subset ($(MUTATION_FAST_PKG)), honors .gremlins.yaml"
+	@echo "  mutation-fast Fast blocking mutation subset (every class-A domain package: $(MUTATION_FAST_PKGS)), honors .gremlins.yaml"
 	@echo "  mutation      Exhaustive mutation run over ./internal/domain (slow, ~scheduled CI job)"
 	@echo "  vuln          govulncheck ./... (known CVEs in deps + stdlib)"
 	@echo "  prop           property tests (rapid) at 1000 checks per property"
@@ -110,7 +112,7 @@ mutation-fast: ## Fast blocking mutation subset (thresholds come from .gremlins.
 		echo "  go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.6.0"; \
 		exit 1; \
 	fi
-	gremlins unleash $(MUTATION_FAST_PKG)
+	for p in $(MUTATION_FAST_PKGS); do gremlins unleash "$$p" || exit 1; done
 
 mutation: ## Exhaustive mutation run over the whole domain layer (slow)
 	@if ! command -v gremlins >/dev/null 2>&1; then \
