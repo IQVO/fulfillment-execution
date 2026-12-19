@@ -9,10 +9,10 @@
 # Precedence is: command flags > env vars > this file.
 #
 # Used by:
-#   - the `mutation-fast` CI job  -> gremlins unleash ./internal/domain/task
-#     then ./internal/domain/workbatch (one package per invocation; every
-#     push/PR; blocking; the task aggregate plus the workbatch aggregate of
-#     ADR 0063)
+#   - the `mutation-fast` CI job  -> `make mutation-fast`: gremlins unleash
+#     once per package in the Makefile's MUTATION_FAST_PKGS (every class-A
+#     aggregate: task, workbatch, package, station, consolidation; every
+#     push/PR; blocking). Per-package numbers: MUTATION.md (wave 2).
 #   - the `mutation` CI job       -> gremlins unleash ./internal/domain
 #     (workflow_dispatch/schedule only; exhaustive)
 #   - `make mutation-fast` / `make mutation` locally.

@@ -345,7 +345,7 @@ make help          # list every target
 make check         # FAST pre-commit loop: fmt-check, vet, build, lint, test
 make check-all     # pre-push gate: check + coverage (90% gate), arch-test, bdd
 make vuln          # govulncheck ./... — known CVEs in deps and the Go stdlib
-make mutation-fast # blocking mutation subset (./internal/domain/task)
+make mutation-fast # blocking mutation subset (every class-A domain package, MUTATION_FAST_PKGS)
 make integration   # needs Docker: Postgres/Kafka tests boot their own containers (testcontainers)
 ```
 
