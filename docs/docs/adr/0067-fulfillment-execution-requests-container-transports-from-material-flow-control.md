@@ -10,7 +10,7 @@ description: "ADR 0067 — the EquipmentCommandPort gets its first two methods a
 
 ## Status
 
-Proposed (2026-12-05). Plan WCS-05b (decisions D1-D12), built on branch
+Accepted (2026-12-05). Plan WCS-05b (decisions D1-D12), built on branch
 `feature/wcs-transport-consumer`, draft PR #357, **dark**: the mode defaults
 to `off` everywhere and the cluster flip is a separate, user-gated change.
 Amends [ADR-0015](./0015-wcs-equipment-anti-corruption-seam.md) by reference:
@@ -18,7 +18,7 @@ its "deliberately unimplemented port, a decision for the day a WCS
 integration is scoped" is this decision; the seam, its rule (no equipment
 vocabulary in Task, Package or Station) and the ACL stand. It also retires the
 sentence "does not drive physical WCS/equipment directly over this API" of
-`apis/openapi.yaml` (see D13).
+`apis/openapi.yaml` (see D13). Implemented on `develop` (status updated 2026-12-18 from Proposed; see commit e61fc30).
 
 ## Context
 

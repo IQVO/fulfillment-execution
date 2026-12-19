@@ -10,8 +10,8 @@ description: "ADR 0055 — amends ADR 0054. POST /tasks/{id}/scans requires an I
 
 ## Status
 
-Proposed (2026-10-24). Amends [ADR-0054](./0054-case-and-each-pick-scans-and-break-case-task.md).
-Reuses the middleware of [ADR-0028](./0028-idempotency-key-middleware.md).
+Accepted (2026-10-24). Amends [ADR-0054](./0054-case-and-each-pick-scans-and-break-case-task.md).
+Reuses the middleware of [ADR-0028](./0028-idempotency-key-middleware.md). Implemented on `develop` (status updated 2026-12-18 from Proposed; see commit 944126e).
 
 ## Context
 

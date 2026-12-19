@@ -10,11 +10,11 @@ description: "ADR 0069 — ConfirmPickScan raises ItemPicked once per ACCEPTED s
 
 ## Status
 
-Proposed (2026-12-13). Amends [ADR-0012](./0012-analytical-data-product.md)
+Accepted (2026-12-13). Amends [ADR-0012](./0012-analytical-data-product.md)
 (the analytics event set: `ItemPicked` now has a producer) and
 [ADR-0054](./0054-case-and-each-pick-scans-and-break-case-task.md) (an
 accepted scan now also records a fact). ADR-0054's Decision text is
-unchanged.
+unchanged. Implemented on `develop` (status updated 2026-12-18 from Proposed; see commit 3eb974b).
 
 ## Context
 
