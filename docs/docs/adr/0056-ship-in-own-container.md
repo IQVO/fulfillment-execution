@@ -10,9 +10,9 @@ description: "ADR 0056 — an order line that is exactly one full active CASE ma
 
 ## Status
 
-Proposed (2026-10-24). Builds on [ADR-0054](./0054-case-and-each-pick-scans-and-break-case-task.md)
+Accepted (2026-10-24). Builds on [ADR-0054](./0054-case-and-each-pick-scans-and-break-case-task.md)
 (case picks, the local PackView) and [ADR-0055](./0055-scan-idempotency-and-claimable-break-case.md).
-Contract P11-3 of the mastercase programme.
+Contract P11-3 of the mastercase programme. Implemented on `develop` (status updated 2026-12-18 from Proposed; see commit 84999ed).
 
 ## Context
 

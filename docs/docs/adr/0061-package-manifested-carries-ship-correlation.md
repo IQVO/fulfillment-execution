@@ -10,9 +10,9 @@ description: "ADR 0061 — PackageManifested gains additive omitempty site_id, s
 
 ## Status
 
-Proposed (2026-11-05). Verified by the wave-1 correlation spike
+Accepted (2026-11-05). Verified by the wave-1 correlation spike
 (`outbound-shipping-2026-11-05/spike-correlation.md`, verdict GO); this
-record lands the producer half.
+record lands the producer half. Implemented on `develop` (status updated 2026-12-18 from Proposed; see commit ccccdfd).
 
 ## Context
 

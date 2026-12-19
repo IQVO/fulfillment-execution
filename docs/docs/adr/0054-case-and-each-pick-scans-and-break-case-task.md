@@ -10,10 +10,10 @@ description: "ADR 0054 — a PICK task confirms by scanning an EACH or CASE GTIN
 
 ## Status
 
-Proposed (2026-10-24). Additive. Part of the mastercase / GTIN adoption
+Accepted (2026-10-24). Additive. Part of the mastercase / GTIN adoption
 (`.hermes/plans/mastercase-briefs/contracts.md` sections 0, 1, 3, 6, 8 of the warehouse-systems
 workspace). Reverses the note in [ADR-0052](./0052-postgres-and-kafka-are-the-only-runtime.md)
-that `INVENTORY_STORAGE_BASE_URL` is no longer read: it is read again, for the case break only.
+that `INVENTORY_STORAGE_BASE_URL` is no longer read: it is read again, for the case break only. Implemented on `develop` (status updated 2026-12-18 from Proposed; see commit 25e8c6f).
 
 ## Decision
 
