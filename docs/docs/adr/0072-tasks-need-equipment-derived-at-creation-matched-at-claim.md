@@ -133,11 +133,11 @@ Corrections to assumptions made before the code was read, recorded so nobody bui
    does, and abandons the batch when none remains. It runs when a unit goes out of service and when
    a session ends. It publishes `TaskLeaseReleased` and `TaskAvailable` (and `WorkBatchAbandoned`
    where it applies) through the outbox.
-9. **Stalls and undone states are published.** `TaskLeaseReleased` {task id, task type, station id,
-   reason `EQUIPMENT_UNAVAILABLE` | `EQUIPMENT_SIGNED_OFF`, released at} is raised on both topics.
+9. **Stalls and undone states are published.** `TaskLeaseReleased` (task id, task type, station id,
+   reason `EQUIPMENT_UNAVAILABLE` | `EQUIPMENT_SIGNED_OFF`, released at) is raised on both topics.
    A Pending task whose equipment needs no usable active session at its site can meet publishes
-   `TaskWaitingForEquipment` {task id, task type, site id, missing capabilities, optional CPT,
-   reported at}, once per wait episode, from a sweep (a CronJob, like the other sweeps). The claim
+   `TaskWaitingForEquipment` (task id, task type, site id, missing capabilities, optional CPT,
+   reported at), once per wait episode, from a sweep (a CronJob, like the other sweeps). The claim
    refusal itself publishes nothing (RETRYABLE: the transaction rolls back by design); it is counted.
    No consumer acts on either event yet; both events say so in the AsyncAPI document.
 10. **The anti-corruption rule of ADR-0015 holds.** `EquipmentCommandPort` gains no method and
