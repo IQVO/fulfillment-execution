@@ -35,8 +35,12 @@ func aisleDeclaredCE(id string, at time.Time, fields map[string]any) []byte {
 }
 
 func slotUnitCE(id, unit string, at time.Time) []byte {
-	return layoutEvent(id, kafka.TypeLocationSlotHandlingUnitDeclared, "WH1-STOR-AMB-A07-03-06-B", "LocationSlotHandlingUnitDeclared",
-		map[string]any{"locationCode": "WH1-STOR-AMB-A07-03-06-B", "handlingUnit": unit, "declaredAt": at.Format(time.RFC3339)})
+	return slotUnitAtCE(id, "WH1-STOR-AMB-A07-03-06-B", unit, at)
+}
+
+func slotUnitAtCE(id, code, unit string, at time.Time) []byte {
+	return layoutEvent(id, kafka.TypeLocationSlotHandlingUnitDeclared, code, "LocationSlotHandlingUnitDeclared",
+		map[string]any{"locationCode": code, "handlingUnit": unit, "declaredAt": at.Format(time.RFC3339)})
 }
 
 // flakyLayoutCopy fails the first failN writes of any kind, then delegates.
