@@ -84,7 +84,7 @@ Corrections to assumptions made before the code was read, recorded so nobody bui
    (`shared.AisleOfLocationCode`: segments 1-4 joined, the identity facility-layout gives its aisle;
    `shared.LevelOfLocationCode`: segment 6), the same style as `shared.SiteOfLocationCode`. A level
    resolves to `levelAccess[level]` when present, else the aisle's `accessClass`. `access:<class>`
-   is derived for each location whose resolved class is neither absent nor `FLOOR`. `hu:pallet` is
+   is derived for each location whose resolved class is neither absent nor `FLOOR`; a class this service does not know yet derives its own need (an unmet need shows at claim, a silent gap does not) and only a malformed class token is ignored. `hu:pallet` is
    derived for a REPLENISH or RELOCATE location whose slot handling unit is `PALLET`; a PICK never
    derives `hu:*` (its unit is `EACH` or `CASE`). `equip:<type>` is not derived: nothing in a task
    says "reach truck" except its access class; it exists as a grant (a unit type may add it). The
