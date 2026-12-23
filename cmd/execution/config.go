@@ -38,7 +38,8 @@ type bootConfig struct {
 	// transport is the material-flow-control edge (plan 05b): off by default.
 	transport transportBootConfig
 	// equipment is the equipment-requirements policy (ADR 0072): off by
-	// default, parsed and validated here, read by nothing yet.
+	// default, parsed and validated here. Off starts nothing; shadow and on
+	// start the facility-layout consumer (ADR 0073).
 	equipment equipmentBootConfig
 }
 
@@ -123,9 +124,10 @@ func loadBootConfig(env func(string) string) (bootConfig, error) {
 	if cfg.transport, err = parseTransportBootConfig(env); err != nil {
 		errs = append(errs, err)
 	}
-	// EQUIPMENT_REQUIREMENTS and EQUIPMENT_REQUIREMENTS_SITES (ADR 0072): a
-	// rule switch, so a typo fails the boot; unset is off.
-	if cfg.equipment, err = parseEquipmentBootConfig(env("EQUIPMENT_REQUIREMENTS"), env("EQUIPMENT_REQUIREMENTS_SITES")); err != nil {
+	// EQUIPMENT_REQUIREMENTS, EQUIPMENT_REQUIREMENTS_SITES (ADR 0072) and
+	// FACILITY_LAYOUT_CONSUMER_GROUP (ADR 0073): a rule switch, so a typo fails
+	// the boot; unset is off.
+	if cfg.equipment, err = loadEquipmentBootConfig(env); err != nil {
 		errs = append(errs, err)
 	}
 	if err := errors.Join(errs...); err != nil {

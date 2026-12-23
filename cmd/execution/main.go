@@ -27,7 +27,11 @@
 //	                                       is a boot error.
 //	EQUIPMENT_REQUIREMENTS                 off (default) | shadow | on — the equipment-requirements
 //	                                       rollout gate (ADR 0072); anything else is a boot error.
-//	                                       Parsed and validated only: it changes no behaviour yet.
+//	                                       off starts nothing new; shadow and on start the
+//	                                       facility-layout consumer that fills the layout copy
+//	                                       (ADR 0073).
+//	FACILITY_LAYOUT_CONSUMER_GROUP         stable group of that consumer (REQUIRED when
+//	                                       EQUIPMENT_REQUIREMENTS is shadow or on, unused in off)
 //	EQUIPMENT_REQUIREMENTS_SITES           comma-separated site ids the gate is limited to (empty:
 //	                                       every site in shadow or on); an empty entry is a boot error
 //	EVENT_PUBLISHER                        kafka (default); log is a boot error
@@ -188,7 +192,7 @@ func run(ctx context.Context) error {
 		return err
 	}
 	workReleasedDone := startWorkReleasedConsumer(consumer, consumerCtx, logger, cfg.kafkaBrokers)
-	lc := startLookupConsumers(consumerCtx, logger, wired.classification, wired.interleaving, wired.packView)
+	lc := startLookupConsumers(consumerCtx, logger, wired.classification, wired.interleaving, wired.packView, wired.layout)
 	// The MFC consumer and the transport dispatcher start only in http mode,
 	// after the migrations (storage is open) and the catalogue replay.
 	tr := transport.start(consumerCtx, logger)
@@ -205,9 +209,10 @@ func run(ctx context.Context) error {
 	})
 }
 
-// lookupSources wires the three optional Kafka-sourced lookup adapters —
-// classification, pack view, interleaving — and the outbound lookups they
-// feed. close is LIFO (interleaving, pack view, classification), matching
+// lookupSources wires the Kafka-sourced lookup adapters — classification,
+// pack view, interleaving and, only while the equipment policy is shadow or
+// on, the facility-layout copy — and the outbound lookups they
+// feed. close is LIFO (layout, interleaving, pack view, classification), matching
 // the per-adapter defers this extraction replaces; on error every source
 // built so far is closed before returning (extracted from run for the
 // 80-line function budget).
@@ -227,13 +232,21 @@ func lookupSources(cfg bootConfig, storage storageAdapters, logger *slog.Logger)
 		classification.close()
 		return lookupWirings{}, nil, err
 	}
+	layout, err := buildLayoutCopy(cfg.equipment, storage, cfg.kafkaBrokers, logger)
+	if err != nil {
+		interleaving.close()
+		packView.close()
+		classification.close()
+		return lookupWirings{}, nil, err
+	}
 	lookups := buildOutboundLookups(classification.lookup, packView.lookup, cfg.inventoryStorageURL, logger)
 	close := func() {
+		layout.close()
 		interleaving.close()
 		packView.close()       // after its loop stopped (LIFO), before the pool
 		classification.close() // after its loop stopped (LIFO), before the pool
 	}
-	return lookupWirings{classification: classification, packView: packView, interleaving: interleaving, lookups: lookups}, close, nil
+	return lookupWirings{classification: classification, packView: packView, interleaving: interleaving, layout: layout, lookups: lookups}, close, nil
 }
 
 // lookupWirings bundles what lookupSources builds, so run can hand the
@@ -242,6 +255,7 @@ type lookupWirings struct {
 	classification classificationWiring
 	packView       packViewWiring
 	interleaving   interleavingWiring
+	layout         layoutCopyWiring
 	lookups        outboundLookups
 }
 

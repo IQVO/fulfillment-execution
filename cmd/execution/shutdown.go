@@ -104,6 +104,10 @@ func (bg backgroundLoops) plan() ([]shutdownStage, []namedDone) {
 		{"pack level consumer", bg.lookups.packView},
 		{"process-path catalogue consumer", bg.catalogue},
 	}
+	if bg.lookups.layout != nil {
+		consumers = append(consumers, bg.lookups.layout)
+		loops = append(loops, namedDone{"facility-layout consumer", bg.lookups.layout})
+	}
 	if bg.transportOn {
 		consumers = append(consumers, bg.transport.consumerDone)
 		loops = append(loops, namedDone{"material-flow-control consumer", bg.transport.consumerDone}, namedDone{"transport dispatcher", bg.transport.dispatcherDone})
