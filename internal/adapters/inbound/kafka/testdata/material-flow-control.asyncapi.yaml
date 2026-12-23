@@ -201,7 +201,6 @@ components:
         and the units mean different things per kind, so never sum `units_available` or `open_work` across kinds
         (`AMR_FLEET` available = idle and assignable robots and above the charge threshold; `ASRS` available = units not HELD, which may be busy).
       contentType: application/cloudevents+json
-      x-no-consumer-reason: 'pending: wes-work-planning capacity consumer (plan 05b)'
       payload: {$ref: '#/components/schemas/SubsystemCapacityChangedEvent'}
       examples:
         - payload: {specversion: '1.0', id: 6a3f2c1e-0000-4000-8000-000000000007, source: /warehouse/material-flow-control,
