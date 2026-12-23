@@ -1,7 +1,5 @@
 package shared
 
-import "strings"
-
 // locationCodeSegments is the number of hyphen-joined segments of a
 // facility-layout LocationCode (site-area-zone-aisle-bay-level-position).
 const locationCodeSegments = 7
@@ -13,14 +11,9 @@ const locationCodeSegments = 7
 // applies to a bin id (its ADR 0039); it is a pure string rule, never a
 // lookup into another context.
 func SiteOfLocationCode(code string) (string, bool) {
-	parts := strings.Split(code, "-")
-	if len(parts) != locationCodeSegments {
+	parts, ok := splitLocationCode(code)
+	if !ok {
 		return "", false
-	}
-	for _, p := range parts {
-		if p == "" {
-			return "", false
-		}
 	}
 	return parts[0], true
 }
