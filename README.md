@@ -382,6 +382,7 @@ implementation for Go. The feature files live under `features/`:
 | --- | --- |
 | `features/claim_next.feature` | `claimNext` pull dispatch: earliest-CPT selection, capability mismatch, at-most-once claiming |
 | `features/claim_requires_check_in.feature` | `CLAIM_REQUIRES_CHECKIN` on (the default): an empty or checked-out station gets `409 station-not-checked-in`, a checked-in one claims; switched off: an empty station claims as before (ADR 0071) |
+| `features/claim_requires_equipment.feature` | `EQUIPMENT_REQUIREMENTS` on: a task whose equipment needs the occupant does not hold gets `409 equipment-required` (RETRYABLE, clears on sign-on, grants follow the occupant, work-batches too); off and shadow keep `no-claimable-task` (ADR 0072) |
 | `features/lease.feature` | Lease renewal before expiry, and lease expiry returning a Task to the pool |
 | `features/complete_task.feature` | Completing a claimed Task, and rejecting a non-owner |
 | `features/pack_slam.feature` | Sealing a Package, and the SLAM weigh-check applying a label vs diverting |
