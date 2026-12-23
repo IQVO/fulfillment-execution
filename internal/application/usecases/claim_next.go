@@ -45,6 +45,9 @@ type ClaimNext struct {
 	// station nobody is checked in at gets ErrStationNotCheckedIn; off
 	// (the default) claims exactly as before the rule existed.
 	RequireCheckIn bool
+	// Equipment is the equipment rule (ADR 0072): policy, grants copy and
+	// observer. The zero value is off: no grants read, no new refusal.
+	Equipment EquipmentClaims
 }
 
 // core returns the claimer with this use case's wiring.
@@ -59,6 +62,7 @@ func (uc *ClaimNext) core() *claimer {
 		Logger:         uc.Logger,
 		LeaseDuration:  uc.LeaseDuration,
 		RequireCheckIn: uc.RequireCheckIn,
+		Equipment:      uc.Equipment,
 	}
 }
 

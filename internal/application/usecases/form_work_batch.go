@@ -90,6 +90,9 @@ type FormWorkBatch struct {
 	// RequireCheckIn mirrors ClaimNext's: a walk forms only at a station
 	// someone is checked in at (ADR 0071).
 	RequireCheckIn bool
+	// Equipment mirrors ClaimNext's: the anchor and every companion are
+	// matched against the same effective capabilities (ADR 0072).
+	Equipment EquipmentClaims
 }
 
 // FormWorkBatchOutcome is the result of forming: the batch, and the anchor
@@ -113,6 +116,7 @@ func (uc *FormWorkBatch) core() *claimer {
 		Logger:         uc.Logger,
 		LeaseDuration:  uc.LeaseDuration,
 		RequireCheckIn: uc.RequireCheckIn,
+		Equipment:      uc.Equipment,
 	}
 }
 
@@ -139,11 +143,11 @@ func (uc *FormWorkBatch) Execute(ctx context.Context, stationId shared.StationId
 	// The station (and the check-in rule, ADR 0071) is resolved once,
 	// before the anchor claim; the walk reuses this view, so a check-out
 	// after the anchor is committed cannot turn the answer into a refusal.
-	st, err := uc.core().station(ctx, stationId)
+	now := uc.Clock.Now()
+	st, err := uc.core().station(ctx, stationId, now)
 	if err != nil {
 		return nil, err
 	}
-	now := uc.Clock.Now()
 	anchor, err := uc.core().claimFirstClaimableAt(ctx, st, task.Pick, now)
 	if err != nil {
 		return nil, err
@@ -207,7 +211,7 @@ func (uc *FormWorkBatch) walkMembers(ctx context.Context, st *stationTaskView, a
 // candidate is skipped, never an error. won is true only when the claim
 // compare-and-set succeeded.
 func (uc *FormWorkBatch) tryCompanion(ctx context.Context, stationId shared.StationId, st *stationTaskView, companion *task.Task, classes []int, now time.Time) (m workbatch.Member, won bool) {
-	if !st.capabilities.HasAll(companion.RequiredCapabilities()) {
+	if !st.capabilitiesFor(companion).HasAll(companion.RequiredCapabilities()) {
 		return workbatch.Member{}, false
 	}
 	m = uc.memberOf(ctx, companion, uc.rankOf(ctx, stationId, companion, now))
@@ -216,7 +220,7 @@ func (uc *FormWorkBatch) tryCompanion(ctx context.Context, stationId shared.Stat
 			return workbatch.Member{}, false
 		}
 	}
-	if err := companion.Claim(stationId, st.capabilities, now, uc.core().leaseDuration()); err != nil {
+	if err := companion.Claim(stationId, st.capabilitiesFor(companion), now, uc.core().leaseDuration()); err != nil {
 		return workbatch.Member{}, false
 	}
 	won, err := uc.core().persistClaim(ctx, companion, stationId, now)

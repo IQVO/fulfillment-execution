@@ -33,6 +33,8 @@ type claimer struct {
 	// (ErrStationNotCheckedIn, ADR 0071). The rule reads the Station
 	// aggregate in this use case; the Task aggregate never sees Station.
 	RequireCheckIn bool
+	// Equipment is the equipment rule (ADR 0072); the zero value is off.
+	Equipment EquipmentClaims
 }
 
 func (c *claimer) leaseDuration() time.Duration {
@@ -52,7 +54,7 @@ func (c *claimer) logger() *slog.Logger {
 // station returns the registered station for stationId, or
 // ErrStationNotFound, or ErrStationNotCheckedIn when RequireCheckIn is on
 // and the station has no occupant.
-func (c *claimer) station(ctx context.Context, stationId shared.StationId) (*stationTaskView, error) {
+func (c *claimer) station(ctx context.Context, stationId shared.StationId, now time.Time) (*stationTaskView, error) {
 	st, err := c.Stations.FindById(ctx, stationId)
 	if err != nil {
 		return nil, err
@@ -63,16 +65,18 @@ func (c *claimer) station(ctx context.Context, stationId shared.StationId) (*sta
 	if c.RequireCheckIn && !st.IsOccupied() {
 		return nil, ErrStationNotCheckedIn
 	}
-	return &stationTaskView{id: stationId, capabilities: st.Capabilities()}, nil
+	return &stationTaskView{id: stationId, capabilities: st.Capabilities(), equip: c.equipmentFor(ctx, st, now)}, nil
 }
 
 // stationTaskView is the slice of the Station aggregate claiming needs: its
 // id and its capability set. It exists so claimer need not import the
 // station package for one accessor (and so the capability gate has exactly
-// one input).
+// one input). capabilities are the REGISTERED ones; the equipment rule's
+// union with the occupant's grants is capabilitiesFor (claim_equipment.go).
 type stationTaskView struct {
 	id           shared.StationId
 	capabilities shared.CapabilitySet
+	equip        *equipmentView // nil: equipment policy off
 }
 
 // claimFirstClaimable finds the best-fit pending task of taskType for the
@@ -82,7 +86,7 @@ type stationTaskView struct {
 // station's capabilities satisfy is claimed through the per-task
 // compare-and-set. ErrNoClaimableTask when nothing fits.
 func (c *claimer) claimFirstClaimable(ctx context.Context, stationId shared.StationId, taskType task.Type, now time.Time) (*task.Task, error) {
-	st, err := c.station(ctx, stationId)
+	st, err := c.station(ctx, stationId, now)
 	if err != nil {
 		return nil, err
 	}
@@ -101,8 +105,10 @@ func (c *claimer) claimFirstClaimableAt(ctx context.Context, st *stationTaskView
 	}
 	candidates = c.orderWithHint(ctx, stationId, now, candidates)
 
+	var miss equipmentMiss
 	for _, t := range candidates {
-		if t.Claim(stationId, st.capabilities, now, c.leaseDuration()) != nil {
+		if err := t.Claim(stationId, st.capabilitiesFor(t), now, c.leaseDuration()); err != nil {
+			miss.note(st, t, err)
 			continue
 		}
 		won, err := c.persistClaim(ctx, t, stationId, now)
@@ -118,7 +124,7 @@ func (c *claimer) claimFirstClaimableAt(ctx context.Context, st *stationTaskView
 		return t, nil
 	}
 
-	return nil, ErrNoClaimableTask
+	return nil, c.noClaim(ctx, st, &miss)
 }
 
 // orderWithHint applies the station's active interleaving hint (ADR 0051)
