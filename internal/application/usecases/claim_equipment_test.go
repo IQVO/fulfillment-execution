@@ -534,3 +534,53 @@ func TestFormWorkBatch_EquipmentOn(t *testing.T) {
 		}
 	})
 }
+
+// A task with no pick plan site takes its site from the first location of
+// its work: a REPLENISH from a reserve bin at WH1 is subject, and its type
+// is what the refusal counter is labelled with.
+func TestClaimNext_EquipmentSiteComesFromTheLocationsOfTheWork(t *testing.T) {
+	f := newEquipFixture(usecases.EquipmentOn, "WH1")
+	f.station(t, "a", "pick")
+	move, err := task.NewReplenishmentMove("req-1", "SKU-1", "WH1-RSV-A-01-01-06-01", "WH1-FWD-A-01-01-01-01", 24, "NORMAL")
+	if err != nil {
+		t.Fatalf("move: %v", err)
+	}
+	tk := task.NewReplenishmentTask("rep-1", shared.NewCPT(epoch.Add(time.Minute)), "o-rep", shared.NewCapabilitySet("pick", lift), move)
+	if err := f.h.tasks.Save(f.ctx, tk); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	if _, err := f.claim.Execute(f.ctx, "s1", task.Replenish); !errors.Is(err, usecases.ErrEquipmentRequired) {
+		t.Fatalf("err = %v, want equipment-required", err)
+	}
+	if len(f.obs.refusedTypes) != 1 || f.obs.refusedTypes[0] != task.Replenish {
+		t.Fatalf("refusal types = %v, want [REPLENISH]", f.obs.refusedTypes)
+	}
+}
+
+// A pick plan with no site falls back to its pick face's site; a bin that is
+// not a location code has none, so the task is legacy.
+func TestClaimNext_EquipmentPickFaceFallbackAndMalformedBin(t *testing.T) {
+	cases := []struct {
+		name string
+		bin  string
+		want error
+	}{
+		{"well-formed pick face", "WH1-A-01-01-01-06-01", usecases.ErrEquipmentRequired},
+		{"not a location code", "A-01", usecases.ErrNoClaimableTask},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newEquipFixture(usecases.EquipmentOn, "WH1")
+			f.station(t, "a", "pick")
+			plan, err := task.NewPickPlan("SKU-1", 1, "EACH", "", tc.bin)
+			if err != nil {
+				t.Fatalf("plan: %v", err)
+			}
+			tk := task.New("p", task.Pick, shared.NewCPT(epoch.Add(time.Minute)), "o", shared.NewCapabilitySet("pick", lift), false, false).WithPickPlan(&plan, 0)
+			_ = f.h.tasks.Save(f.ctx, tk)
+			if _, err := f.claim.Execute(f.ctx, "s1", task.Pick); !errors.Is(err, tc.want) {
+				t.Fatalf("err = %v, want %v", err, tc.want)
+			}
+		})
+	}
+}

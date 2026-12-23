@@ -35,13 +35,11 @@ type EquipmentPolicy struct {
 
 func (p EquipmentPolicy) active() bool { return p.Mode == EquipmentShadow || p.Mode == EquipmentOn }
 
-// subject reports whether the task falls under the policy: its site is
-// listed (or the list is empty) and determinable. A task with no
+// subject reports whether the task falls under an active policy: its site
+// is listed (or the list is empty) and determinable. A task with no
 // determinable site is never subject: it is matched as it always was.
+// Callers hold an active policy (the claim view carries none otherwise).
 func (p EquipmentPolicy) subject(t *task.Task) bool {
-	if !p.active() {
-		return false
-	}
 	site, ok := siteOfTask(t)
 	if !ok {
 		return false
