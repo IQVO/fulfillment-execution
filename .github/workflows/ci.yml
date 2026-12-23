@@ -318,7 +318,7 @@ jobs:
         run: go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.6.0
       - name: Mutation testing (fast subset — every class-A aggregate package)
         # gremlins unleash accepts exactly one package per invocation: the Makefile loops over
-        # MUTATION_FAST_PKGS (task, workbatch, package, station, consolidation), the one list.
+        # MUTATION_FAST_PKGS (task, workbatch, package, station, consolidation, equipmentneed), the one list.
         run: make mutation-fast
 
   # ============================================================

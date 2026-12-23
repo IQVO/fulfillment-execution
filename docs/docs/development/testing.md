@@ -143,7 +143,7 @@ goes stale.
 
 | Target | Scope | When | Gate |
 | --- | --- | --- | --- |
-| `make mutation-fast` / CI `mutation-fast` | one `gremlins unleash` per package of the Makefile's `MUTATION_FAST_PKGS`: `task`, `workbatch`, `package`, `station`, `consolidation` (every class-A aggregate) | every push and PR | efficacy > 90%, mutant coverage > 90% |
+| `make mutation-fast` / CI `mutation-fast` | one `gremlins unleash` per package of the Makefile's `MUTATION_FAST_PKGS`: `task`, `workbatch`, `package`, `station`, `consolidation` (every class-A aggregate) and `equipmentneed` (the equipment-need derivation, ADR 0072) | every push and PR | efficacy > 90%, mutant coverage > 90% |
 | `make mutation` / CI `mutation` | `./internal/domain` (`--workers 1 --timeout-coefficient 30`) | weekly schedule and manual dispatch | same thresholds |
 
 The thresholds live in `.gremlins.yaml` (`threshold.efficacy: 90.0`,
@@ -223,7 +223,7 @@ Triggers: push and pull request to `main` and `develop`, a weekly schedule
 | `contract` | `scripts/contract-test.sh` with Schemathesis 4.28.0 | every push/PR |
 | `evals-tests` | MCP evals (`^TestEval` and `^TestMCPEvalSuite`) | every push/PR |
 | `integration` | `go test -tags=integration ./... -race -count=1` | every push/PR |
-| `mutation-fast` | `make mutation-fast`: `gremlins unleash` per `MUTATION_FAST_PKGS` package (`task`, `workbatch`, `package`, `station`, `consolidation`) | every push/PR |
+| `mutation-fast` | `make mutation-fast`: `gremlins unleash` per `MUTATION_FAST_PKGS` package (`task`, `workbatch`, `package`, `station`, `consolidation`, `equipmentneed`) | every push/PR |
 | `vuln` | govulncheck v1.8.0 | every push/PR |
 | `api-lint` | Spectral on `apis/openapi.yaml`, `apis/openapi-reports.yaml` and `apis/asyncapi.yaml` | every push/PR |
 | `docs-api-drift` | `npm run clean-api-docs:all && npm run gen-api-docs:all` in `docs/`, fail on a diff or an untracked page under `docs/api-reference/rest` or `docs/api-reference/rest-reports` | every push/PR |
