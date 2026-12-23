@@ -448,17 +448,36 @@ paths:
             station nobody is checked in at is refused before the pool is
             read, problem type `station-not-checked-in`: check in through
             `POST /stations/{stationId}/check-ins`, then claim again.
+            With `EQUIPMENT_REQUIREMENTS=on` (ADR 0072) a task the station
+            could take but for equipment its occupant does not hold is
+            answered `equipment-required`, not `no-claimable-task`: nothing
+            was claimed, `detail` names the missing needs of the earliest
+            such task (`access:`, `hu:`, `equip:` values), and a retry
+            under the SAME `Idempotency-Key` runs again, so it succeeds as
+            soon as the sign-on is applied. A task that also lacks a path
+            capability stays `no-claimable-task`.
             The same `Idempotency-Key` reused with a different method, path or body is also a 409, problem type `idempotency-key-reused`.
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
-              example:
-                type: https://errors.fulfillment-execution.warehouse-systems.dev/no-claimable-task
-                title: No claimable task for station capabilities
-                status: 409
-                detail: "usecases: no claimable task for station capabilities"
-                instance: /stations/station-1/task-claims
+              examples:
+                noClaimableTask:
+                  summary: Nothing the station's capabilities satisfy
+                  value:
+                    type: https://errors.fulfillment-execution.warehouse-systems.dev/no-claimable-task
+                    title: No claimable task for station capabilities
+                    status: 409
+                    detail: "usecases: no claimable task for station capabilities"
+                    instance: /stations/station-1/task-claims
+                equipmentRequired:
+                  summary: The next task needs equipment its occupant does not hold
+                  value:
+                    type: https://errors.fulfillment-execution.warehouse-systems.dev/equipment-required
+                    title: The next task needs equipment this station does not hold
+                    status: 409
+                    detail: "usecases: the next task needs equipment this station does not hold: access:LIFT_HIGH, hu:pallet"
+                    instance: /stations/station-1/task-claims
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -550,17 +569,32 @@ paths:
             or it already holds an OPEN batch (`station-has-open-batch`) —
             a station walks one batch at a time — or, with
             `CLAIM_REQUIRES_CHECKIN` on (ADR 0071, the default), nobody is checked in at
-            it (`station-not-checked-in`).
+            it (`station-not-checked-in`) — or, with `EQUIPMENT_REQUIREMENTS=on`
+            (ADR 0072), the anchor task needs equipment the station's occupant
+            does not hold (`equipment-required`, the same answer as
+            `task-claims`, RETRYABLE: the same `Idempotency-Key` runs again
+            once the sign-on is applied).
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
-              example:
-                type: https://errors.fulfillment-execution.warehouse-systems.dev/station-has-open-batch
-                title: Station already holds an open batch
-                status: 409
-                detail: "workbatch: station already holds an open batch"
-                instance: /stations/station-1/work-batches
+              examples:
+                stationHasOpenBatch:
+                  summary: The station already walks a batch
+                  value:
+                    type: https://errors.fulfillment-execution.warehouse-systems.dev/station-has-open-batch
+                    title: Station already holds an open batch
+                    status: 409
+                    detail: "workbatch: station already holds an open batch"
+                    instance: /stations/station-1/work-batches
+                equipmentRequired:
+                  summary: The anchor needs equipment its occupant does not hold
+                  value:
+                    type: https://errors.fulfillment-execution.warehouse-systems.dev/equipment-required
+                    title: The next task needs equipment this station does not hold
+                    status: 409
+                    detail: "usecases: the next task needs equipment this station does not hold: access:LIFT_HIGH"
+                    instance: /stations/station-1/work-batches
         "500":
           $ref: "#/components/responses/InternalError"
         "503":

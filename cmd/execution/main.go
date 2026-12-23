@@ -25,6 +25,11 @@
 //	                                       checked in at, 409 station-not-checked-in (ADR 0071);
 //	                                       false is the operator's switch off; anything else
 //	                                       is a boot error.
+//	EQUIPMENT_REQUIREMENTS                 off (default) | shadow | on — the equipment-requirements
+//	                                       rollout gate (ADR 0072); anything else is a boot error.
+//	                                       Parsed and validated only: it changes no behaviour yet.
+//	EQUIPMENT_REQUIREMENTS_SITES           comma-separated site ids the gate is limited to (empty:
+//	                                       every site in shadow or on); an empty entry is a boot error
 //	EVENT_PUBLISHER                        kafka (default); log is a boot error
 //	OUTBOX_RELAY_INTERVAL, OUTBOX_MAX_ATTEMPTS, PATH_CATALOGUE_SOURCE, PATH_CATALOGUE_FILE,
 //	LOCATION_ROLE_MODE, FACILITY_LAYOUT_BASE_URL, HTTP_ADDR, LOG_LEVEL, OTEL_*

@@ -103,6 +103,17 @@ spec:
             - name: CLAIM_REQUIRES_CHECKIN
               value: {{ required "config.claimRequiresCheckin is required" .Values.config.claimRequiresCheckin | quote }}
             {{- end }}
+            # Equipment requirements policy (ADR 0072): off|shadow|on, default
+            # off. The site allow-list renders only when set (empty = every
+            # site in shadow or on).
+            {{- if not (hasKey $extra "EQUIPMENT_REQUIREMENTS") }}
+            - name: EQUIPMENT_REQUIREMENTS
+              value: {{ required "config.equipmentRequirements is required" .Values.config.equipmentRequirements | quote }}
+            {{- end }}
+            {{- if and .Values.config.equipmentRequirementsSites (not (hasKey $extra "EQUIPMENT_REQUIREMENTS_SITES")) }}
+            - name: EQUIPMENT_REQUIREMENTS_SITES
+              value: {{ .Values.config.equipmentRequirementsSites | quote }}
+            {{- end }}
             # WCS relationship 1 (plan 05b, ADR 0067): the edge to
             # material-flow-control. MATERIAL_FLOW_CONTROL_MODE is off|http and
             # defaults to off (no call, no consumer, no dispatcher: tasks

@@ -126,6 +126,28 @@ checkin_over="$(render --set-json 'extraEnv=[{"name":"CLAIM_REQUIRES_CHECKIN","v
   || fail "extraEnv CLAIM_REQUIRES_CHECKIN must not be duplicated by the chart default"
 [[ "$(env_value "$checkin_over" CLAIM_REQUIRES_CHECKIN)" == "false" ]] || fail "extraEnv CLAIM_REQUIRES_CHECKIN must win"
 
+# ADR 0072: EQUIPMENT_REQUIREMENTS renders at the binary's default off in the
+# api env; the site allow-list is not rendered while empty (empty = every
+# site in shadow or on, the same as unset); both render from values and
+# extraEnv wins without a duplicate entry.
+[[ "$(env_value "$api_deployment" EQUIPMENT_REQUIREMENTS)" == "off" ]] \
+  || fail "EQUIPMENT_REQUIREMENTS must render off by default (ADR 0072)"
+[[ "$(grep -c -- '- name: EQUIPMENT_REQUIREMENTS_SITES$' <<<"$api_deployment")" == "0" ]] \
+  || fail "EQUIPMENT_REQUIREMENTS_SITES must not render while empty"
+tuned_equipment="$(render --set config.equipmentRequirements=shadow --set-string config.equipmentRequirementsSites='WH1\,WH2' --show-only templates/deployment.yaml)"
+[[ "$(env_value "$tuned_equipment" EQUIPMENT_REQUIREMENTS)" == "shadow" ]] || fail "config.equipmentRequirements is not rendered"
+[[ "$(env_value "$tuned_equipment" EQUIPMENT_REQUIREMENTS_SITES)" == "WH1,WH2" ]] || fail "config.equipmentRequirementsSites is not rendered"
+equipment_over="$(render --set config.equipmentRequirements=shadow --set-string config.equipmentRequirementsSites='WH1' \
+  --set-json 'extraEnv=[{"name":"EQUIPMENT_REQUIREMENTS","value":"on"},{"name":"EQUIPMENT_REQUIREMENTS_SITES","value":"WH9"}]' --show-only templates/deployment.yaml)"
+for pair in "EQUIPMENT_REQUIREMENTS:on" "EQUIPMENT_REQUIREMENTS_SITES:WH9"; do
+  [[ "$(env_value "$equipment_over" "${pair%%:*}")" == "${pair#*:}" ]] || fail "extraEnv must win for ${pair%%:*}"
+  [[ "$(grep -cE "^ {12}- name: ${pair%%:*}\$" <<<"$equipment_over")" == "1" ]] || fail "extraEnv override of ${pair%%:*} must not duplicate the env entry"
+done
+# The warehouse-infra values name neither variable: the chart default renders
+# once and the process boots as before.
+[[ "$(env_value "$(helm template "$release" "$chart_dir" --values "$chart_dir/tests/warehouse-infra-values.yaml" --show-only templates/deployment.yaml)" EQUIPMENT_REQUIREMENTS)" == "off" ]] \
+  || fail "infra values: EQUIPMENT_REQUIREMENTS must render off by default"
+
 # plan 05b: every other variable the branch reads renders too: the pick
 # station only when set, the three retry knobs always at the binary's defaults,
 # and extraEnv wins without duplicating.
@@ -145,8 +167,9 @@ for pair in "MATERIAL_FLOW_CONTROL_PICK_STATION:PS-extra" "TRANSPORT_MAX_ATTEMPT
 done
 
 # No permissive / off / log value and no in-memory mention anywhere (the
-# MATERIAL_FLOW_CONTROL_MODE value line, asserted above, is the one exception).
-all_docs_no_mfc="$(awk '/- name: MATERIAL_FLOW_CONTROL_MODE$/ {skip=1; next} skip {skip=0; next} {print}' <<<"$all_docs")"
+# MATERIAL_FLOW_CONTROL_MODE and EQUIPMENT_REQUIREMENTS value lines, asserted
+# above, are the exceptions: their defaults ARE off).
+all_docs_no_mfc="$(awk '/- name: (MATERIAL_FLOW_CONTROL_MODE|EQUIPMENT_REQUIREMENTS)$/ {skip=1; next} skip {skip=0; next} {print}' <<<"$all_docs")"
 if grep -qiE 'value: "?(permissive|off|log)"?$' <<<"$all_docs_no_mfc"; then fail "the render carries permissive/off/log, which the binaries reject at boot"; fi
 if grep -q 'DATABASE_URL: ""' <<<"$all_docs"; then fail "an empty DATABASE_URL must never be rendered"; fi
 if grep -qi 'in-memory' <<<"$all_docs"$'\n'"$notes"; then fail "the render mentions an in-memory mode"; fi

@@ -103,3 +103,20 @@ Remaining survivors (all equivalent, listed per the fleet rule):
 
 Survivors are judged at the CI depth: gremlins runs the tests at rapid's default 100 checks, and the model tests'
 coverage twins are stable there (200 consecutive runs each).
+
+## Equipment needs (ADR 0072, 2026-12-22)
+
+`./internal/domain/equipmentneed` joins `MUTATION_FAST_PKGS` (the equipment-need derivation is pure domain logic
+with a safety job: a missed need hands a high-level pallet move to a station without the truck). The same change
+adds `Task.NeedLocations`, `Task.AddRequiredCapabilities` and `Task.ReleaseLease` to `internal/domain/task`.
+Measured with gremlins v0.6.0 and the repo's `.gremlins.yaml`, a private `GOCACHE`:
+
+| Package | Killed / lived / not covered | Efficacy / mutant coverage | Local run |
+|---|---|---|---|
+| `internal/domain/equipmentneed` | 7 / 0 / 0 | 100.00% / 100.00% | 15 s |
+| `internal/domain/task` | 172 / 0 / 6 | 100.00% / 96.63% | 2 min 12 s |
+
+The six `task` NOT COVERED mutants are the `break.go:55-61` ones listed above (unchanged). The thresholds in
+`.gremlins.yaml` stay at 90.0: they are shared by every package in the loop, and the lowest measured package
+(`package`, 93.48%) sets how far they can rise.
+

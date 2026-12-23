@@ -51,6 +51,7 @@ type world struct {
 	header http.Header
 
 	tasksByOrder  map[string]string
+	equipGrants   *memory.EquipmentGrants // wired by steps_claim_equipment_test.go
 	claimedTaskId string
 	claimBody     []byte
 	packageId     string
@@ -750,6 +751,7 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	w.registerCloseoutSteps(sc)
 	w.registerTransportSteps(sc)
 	w.registerClaimCheckInSteps(sc)
+	w.registerClaimEquipmentSteps(sc)
 }
 
 // TestFeatures runs every Gherkin scenario under features/ as a Go test.

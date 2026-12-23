@@ -10,7 +10,7 @@ COVERAGE_THRESHOLD    := 90
 COVERPKG              := ./internal/domain/...,./internal/application/...
 # Every class-A (stateful aggregate) domain package, mutated one per gremlins invocation on every PR
 # (gremlins unleash takes exactly one path). The single list behind `make mutation-fast` and CI.
-MUTATION_FAST_PKGS    := ./internal/domain/task ./internal/domain/workbatch ./internal/domain/package ./internal/domain/station ./internal/domain/consolidation
+MUTATION_FAST_PKGS    := ./internal/domain/task ./internal/domain/workbatch ./internal/domain/package ./internal/domain/station ./internal/domain/consolidation ./internal/domain/equipmentneed
 
 .PHONY: help build vet fmt fmt-check lint test coverage integration bdd contract arch-test mutation mutation-fast vuln check check-all
 
