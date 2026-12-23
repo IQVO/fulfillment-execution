@@ -117,6 +117,24 @@ def check_budget_guard() -> list[str]:
     return failures
 
 
+def check_equipment_waits_sweep_absent() -> list[str]:
+    """No equipment-wait sweep CronJob exists yet (ADR 0072).
+
+    Skeleton for the sweep that reports tasks waiting for equipment: until its
+    template lands the chart must render no CronJob for it, under the
+    defaults and with every sweep switch on. When the sweep is added this
+    function is replaced by the real assertions (default schedule every five
+    minutes, the same fail-fast entrypoint and budget as the other sweeps,
+    switchable on its own) and the expected set in main() grows.
+    """
+    failures: list[str] = []
+    for args in ([], ["--set", "sweeps.expireLeases.enabled=true", "--set", "sweeps.cptMisses.enabled=true"]):
+        for name in cronjobs(render(args)):
+            if "equipment" in name:
+                failures.append(f"{name}: an equipment-wait sweep must not render before its template exists")
+    return failures
+
+
 def main() -> int:
     failures: list[str] = []
 
@@ -178,6 +196,7 @@ def main() -> int:
         failures.append("sweeps.cptMisses.schedule must be overridable")
 
     failures.extend(check_budget_guard())
+    failures.extend(check_equipment_waits_sweep_absent())
 
     if failures:
         for f in failures:

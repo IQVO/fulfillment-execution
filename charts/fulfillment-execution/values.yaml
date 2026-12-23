@@ -218,6 +218,17 @@ config:
   # switch off; anything but true|false refuses start. extraEnv wins when it
   # names the variable.
   claimRequiresCheckin: "true"
+  # EQUIPMENT_REQUIREMENTS (ADR 0072): "off" (default: nothing consumes,
+  # derives or enforces; tasks behave exactly as before), "shadow" (fills the
+  # copies and counts what "on" would do, stamps and refuses nothing) or "on"
+  # (stamps needs on new tasks and enforces them at claim). Anything else
+  # refuses start. Rendered always; extraEnv wins when it names the variable.
+  equipmentRequirements: "off"
+  # EQUIPMENT_REQUIREMENTS_SITES (ADR 0072): comma-separated site ids the
+  # policy is limited to, case-sensitive. Empty (the default) means every
+  # site while the mode is shadow or on, and the variable is then not
+  # rendered. An empty entry ("WH1,,WH2") refuses start. extraEnv wins.
+  equipmentRequirementsSites: ""
   materialFlowControlMode: "off"
   materialFlowControlBaseUrl: "http://material-flow-control.warehouse-systems.svc.cluster.local"
   materialFlowControlConsumerGroup: "fulfillment-execution.material-flow-control-events"
