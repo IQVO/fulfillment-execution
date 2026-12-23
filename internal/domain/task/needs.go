@@ -73,7 +73,7 @@ func (t *Task) AddRequiredCapabilities(needs shared.CapabilitySet) error {
 			return ErrNotEquipmentNeed
 		}
 	}
-	merged := make(shared.CapabilitySet, len(t.requiredCapabilities)+len(needs))
+	merged := make(shared.CapabilitySet)
 	for c := range t.requiredCapabilities {
 		merged[c] = struct{}{}
 	}

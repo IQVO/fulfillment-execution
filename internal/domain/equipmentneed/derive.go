@@ -1,6 +1,8 @@
 package equipmentneed
 
 import (
+	"regexp"
+
 	"github.com/claudioed/fulfillment-execution/internal/domain/shared"
 	"github.com/claudioed/fulfillment-execution/internal/domain/task"
 )
@@ -49,7 +51,7 @@ func Derive(taskType task.Type, locations []string, layout LayoutView) shared.Ca
 		if !aok || !lok {
 			continue
 		}
-		if class, ok := layout.AccessClassOf(aisle, level); ok && class != ClassFloor && validToken(class) {
+		if class, ok := layout.AccessClassOf(aisle, level); ok && class != ClassFloor && classToken.MatchString(class) {
 			needs[shared.AccessNeed(class)] = struct{}{}
 		}
 		if !wantsHandling {
@@ -62,17 +64,6 @@ func Derive(taskType task.Type, locations []string, layout LayoutView) shared.Ca
 	return needs
 }
 
-// validToken reports whether s is an access class token: an uppercase letter
-// followed by uppercase letters, digits or underscores.
-func validToken(s string) bool {
-	if s == "" || s[0] < 'A' || s[0] > 'Z' {
-		return false
-	}
-	for i := 1; i < len(s); i++ {
-		c := s[i]
-		if (c < 'A' || c > 'Z') && (c < '0' || c > '9') && c != '_' {
-			return false
-		}
-	}
-	return true
-}
+// classToken is an access class token: an uppercase letter followed by
+// uppercase letters, digits or underscores.
+var classToken = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)

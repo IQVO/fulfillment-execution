@@ -128,7 +128,7 @@ func TestDerive_FloorDerivesNothingAndEmptyClassIsAbsent(t *testing.T) {
 // A class this service does not know yet still derives its own need: an unmet need is visible at
 // claim, a silent gap is not. Only a malformed token is ignored.
 func TestDerive_UnknownButWellFormedClassDerives_MalformedIsIgnored(t *testing.T) {
-	for class, want := range map[string]bool{"LIFT_ULTRA": true, "VNA": true, "X1": true, "lift_high": false, "LIFT HIGH": false, "1ABC": false, "A:B": false, "_X": false, "access:VNA": false} {
+	for class, want := range map[string]bool{"LIFT_ULTRA": true, "VNA": true, "X1": true, "lift_high": false, "LIFT HIGH": false, "1ABC": false, "A:B": false, "_X": false, "access:VNA": false, "A": true, "Z": true, "AZ": true, "A0": true, "Z9": true, "A_": true, "@": false, "[": false, "A@": false, "A[": false, "A/": false, "A:": false, "A-": false, "A`": false, "A{": false} {
 		layout := &fakeLayout{profiles: map[string]equipmentneed.AisleProfile{aisleHigh: {AccessClass: class}}}
 		got := equipmentneed.Derive(task.Pick, []string{locL06}, layout)
 		if (len(got) == 1) != want {
