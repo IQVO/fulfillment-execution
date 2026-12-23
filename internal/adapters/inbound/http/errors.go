@@ -49,6 +49,7 @@ func statusFor(err error) int {
 		errors.Is(err, pack.ErrPackageSegregationViolation),
 		errors.Is(err, usecases.ErrNoClaimableTask),
 		errors.Is(err, usecases.ErrStationNotCheckedIn),
+		errors.Is(err, usecases.ErrEquipmentRequired),
 		// The scan or break does not fit the task's current plan: a conflict
 		// with the task's state, not a malformed request.
 		// A scanned code that is not a valid GTIN, or that no pack level
@@ -173,6 +174,9 @@ var problemCatalog = []struct {
 	{pack.ErrPackageSegregationViolation, problemInfo{"package-segregation-violation", "Scanned item's DOT hazard class is incompatible with an already-scanned item", classRetryable}},
 	{usecases.ErrNoClaimableTask, problemInfo{"no-claimable-task", "No claimable task for station capabilities", classRetryable}},
 	{usecases.ErrStationNotCheckedIn, problemInfo{"station-not-checked-in", "Nobody is checked in at this station", classRetryable}},
+	// Equipment grants change on a sign-on event; nothing is committed, so
+	// the SAME key must execute again (ADR 0072).
+	{usecases.ErrEquipmentRequired, problemInfo{"equipment-required", "The next task needs equipment this station does not hold", classRetryable}},
 
 	// Pick batching (ADR 0063): the mode gate (503, a configured state),
 	// the open-batch formation guard, the lifecycle conflict and the

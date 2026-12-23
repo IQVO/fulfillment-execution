@@ -102,6 +102,7 @@ exactly one **replay class**, declared ON THE CATALOGUE ENTRY:
 | `package-segregation-violation` | 409 | RETRYABLE | depends on the package's already-scanned contents (state) |
 | `no-claimable-task` | 409 | RETRYABLE | the pool changes; the claim-race loser of this service's concurrent-update case |
 | `station-not-checked-in` | 409 | RETRYABLE | occupancy changes on check-in (ADR 0071) |
+| `equipment-required` | 409 | RETRYABLE | the occupant's equipment grants change on a sign-on event; nothing is committed (ADR 0072) |
 | `batch-mode-off` | 503 | RETRYABLE | a 5xx is never stored; a configured state, not a fault |
 | `batch-not-found` | 404 | FINAL | |
 | `station-has-open-batch` | 409 | RETRYABLE | the open batch completes or is abandoned |
