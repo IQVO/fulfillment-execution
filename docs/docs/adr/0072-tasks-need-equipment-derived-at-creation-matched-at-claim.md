@@ -147,6 +147,20 @@ Corrections to assumptions made before the code was read, recorded so nobody bui
     never signs on, so it gets no grants). An architecture fitness test pins this: capability
     literals in the domain use only the three namespaces, the new packages carry no WCS token, and
     the new adapters do not import the material-flow adapter.
+11. **How the policy variables are read.** `EQUIPMENT_REQUIREMENTS` is spelled exactly `off`,
+    `shadow` or `on` (no case folding, no trimming), unset and empty are `off`, and anything else
+    fails the boot with an error that names the variable, the pattern of
+    [ADR-0071](./0071-work-is-claimed-only-at-a-checked-in-station.md). `EQUIPMENT_REQUIREMENTS_SITES`
+    is split on commas, each entry trimmed and compared case-sensitively (as every site id is);
+    a blank value is the empty list, an empty entry inside a non-blank value (`WH1,,WH2`, `WH1,`)
+    fails the boot rather than being skipped, and a repeated id is kept once. The list is
+    validated in every mode, so a typo fails before the flip and not at it; in `off` it is inert.
+    An empty list with `shadow` or `on` means every site, so an operator who flips the mode
+    without naming sites enforces everywhere; the list is how a rollout starts narrower. A task
+    whose site cannot be determined is never subject, whatever the list says. Both variables are
+    parsed at boot and nothing reads them until the later steps land: with neither set the process
+    boots and behaves exactly as before, and no new variable is required. The chart renders the
+    mode always (default `off`) and the list only when it is not empty.
 
 ## Consequences
 
