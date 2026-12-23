@@ -161,6 +161,24 @@ Corrections to assumptions made before the code was read, recorded so nobody bui
     parsed at boot and nothing reads them until the later steps land: with neither set the process
     boots and behaves exactly as before, and no new variable is required. The chart renders the
     mode always (default `off`) and the list only when it is not empty.
+12. **How the claim applies the rule.** One port, `ports.EquipmentGrants.GrantsFor(station,
+    occupant, at)`, answers what the person checked in at the station holds at that instant; the
+    claimer reads it once per claim, only with the policy `on`, and only for a station somebody
+    occupies. The effective set is `registered ∪ grants`, built in the one place both claim paths
+    already share, so the anchor and every companion of a work batch are matched alike. The
+    union is monotone: adding a grant never turns a claimed task into a refusal. A task is
+    matched against the effective set only when it is subject to the policy (its site is
+    listed, or the list is empty); any other task keeps the registered match, so a site outside
+    the allow-list sees the legacy answer even for an occupant who holds grants. `equipment-required`
+    names the missing needs of the first candidate in claim order that failed only on equipment;
+    a candidate that also lacks a path capability does not count. `shadow` answers exactly as
+    `off` (the match uses the registered capabilities only, so a grant never makes a claim
+    possible there); it reads the grants only after a claim found nothing, to count, with the
+    occupant's grants added, whether `on` would have refused; a failed read is counted and is not
+    a would-refuse. Counters are `fulfillment.equipment.claim_refusals`,
+    `fulfillment.equipment.claim_would_refuse` and `fulfillment.equipment.grants_read_failures`,
+    labelled by task type only. The composition root passes neither the policy nor a grants copy
+    yet, so the variables stay inert until the equipment copy lands.
 
 ## Consequences
 
