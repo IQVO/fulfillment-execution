@@ -311,3 +311,23 @@ the upsert is version-guarded, so replaying is safe. Events whose CloudEvents
 id is already in `processed_events` are skipped, so this only refills rows
 that were lost together with their `processed_events` entries (for example a
 fresh database).
+
+**Turn equipment requirements on (shadow first).** The policy is `EQUIPMENT_REQUIREMENTS`
+([ADR-0072](../adr/0072-tasks-need-equipment-derived-at-creation-matched-at-claim.md)); a task's needs are
+derived once, when it is created, and never change afterwards.
+
+1. Set `FACILITY_LAYOUT_CONSUMER_GROUP` and flip `EQUIPMENT_REQUIREMENTS=shadow`. Optionally list the
+   sites with `EQUIPMENT_REQUIREMENTS_SITES` (empty means every site). The facility-layout consumer starts
+   and a brand-new group replays the whole topic.
+2. Wait until the consumer group's lag on `warehouse.facility.events` is 0: only then is the copy warm. A
+   task created before that is derived from a partial copy.
+3. Watch `fulfillment.equipment.needs_derived` (by task type and need) for what `on` would stamp, and
+   `fulfillment.equipment.needs_read_failures` (it must stay 0). Nothing is stamped and no creation fails
+   in `shadow`; a WARN `equipment needs not derived (shadow)` names a failed read.
+4. Flip to `on` when little equipment-sensitive work is Pending: tasks that already exist are not
+   re-derived and keep the capabilities they were created with. From then on new tasks carry the needs in
+   `requiredCapabilities`.
+5. In `on` a copy that cannot be read fails the creation: the `WorkReleased` is retried in-process and, once
+   the retries run out, dead-lettered (see replaying a dead-lettered `WorkReleased`, cause `derive equipment
+   needs`); fix the database, then replay it. Flipping back to `off` stops all derivation; tasks already
+   stamped keep their needs.

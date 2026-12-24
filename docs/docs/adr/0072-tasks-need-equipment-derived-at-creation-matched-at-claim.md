@@ -178,7 +178,28 @@ Corrections to assumptions made before the code was read, recorded so nobody bui
     a would-refuse. Counters are `fulfillment.equipment.claim_refusals`,
     `fulfillment.equipment.claim_would_refuse` and `fulfillment.equipment.grants_read_failures`,
     labelled by task type only. The composition root passes neither the policy nor a grants copy
-    yet, so the variables stay inert until the equipment copy lands.
+    yet, so the claim keeps its legacy answers until the equipment copy lands; the creation reads the
+    variables first (decision 13).
+13. **How the creation applies the rule.** One use case, `NeedsDeriver`, runs as the first step of
+    `CreateTask.save`, the seam every creator funnels through, while the task is still Pending and before
+    the transport edge may move it to `AwaitingContainer` (a task that left Pending takes no needs). It is
+    built in the composition root only in `shadow` or `on`, over the very lookups the layout consumer
+    fills ([ADR-0073](./0073-facility-layout-facts-are-copied-locally-to-derive-equipment-needs.md)
+    decision 8); in `off` there is no deriver, so no copy is read and a task is created exactly as
+    before. The site gate is the one of decision 12 (the pick plan's site, else the site of the first
+    location; an empty list means every site; no determinable site means not derived). A task with no
+    locations (everything made through `POST /tasks`, and every type but PICK, RELOCATE, REPLENISH and
+    BREAK_CASE) reads nothing. The copies are read on demand, an aisle once per creation and a slot only
+    for the REPLENISH and RELOCATE locations: a PICK or BREAK_CASE never reads the slot copy. A miss is no
+    requirement. A read error is decided per mode, on purpose: in `on` it fails the creation with nothing
+    saved or published, so the `WorkReleased` consumer retries it and, when the retries run out, dead-letters
+    it like any other failed creation (an unconstrained equipment task is the unsafe outcome); in `shadow`
+    it is counted and logged at WARN and the creation goes on, because `shadow` must change nothing the
+    service does and a failing read is exactly what that phase exists to reveal. A deriver without a layout
+    port is a wiring error, not a silent skip. In `shadow` the derivation counts each need it would have
+    stamped as `fulfillment.equipment.needs_derived`, labelled by task type and need, and logs the set at
+    DEBUG; `fulfillment.equipment.needs_read_failures` counts failed reads in both modes. In `on` nothing is
+    counted: the stored `requiredCapabilities` are the record.
 
 ## Consequences
 
