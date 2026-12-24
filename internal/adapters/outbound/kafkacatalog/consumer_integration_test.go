@@ -36,7 +36,7 @@ func TestNewConsumer_TwoInstancesInARow_BothReplayFully(t *testing.T) {
 	topic := fmt.Sprintf("warehouse.process-path-management.events.itest-%d", time.Now().UnixNano())
 	createTopic(t, ctx, brokers[0], topic)
 
-	writer := &kafkago.Writer{Addr: kafkago.TCP(brokers...), Topic: topic}
+	writer := &kafkago.Writer{RequiredAcks: kafkago.RequireOne, Addr: kafkago.TCP(brokers...), Topic: topic}
 	t.Cleanup(func() { _ = writer.Close() })
 	seed := envelopeMsg(t, 0, 0, TypeProcessPathCreated, pathData{PathId: "ITEST", MatchPrefix: "itest", Direct: true, RequiredCapabilities: []string{"itest"}})
 	if err := writer.WriteMessages(ctx, kafkago.Message{

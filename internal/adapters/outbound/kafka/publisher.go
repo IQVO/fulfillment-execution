@@ -84,6 +84,12 @@ type TaskCompletedData struct {
 	// when unknown. inventory-storage uses order_ref + line_no to confirm
 	// the reservation of that line (decision 18, ADR 0041).
 	LineNo int `json:"line_no,omitempty"`
+	// SiteId is the optional site the completed task's work was done at
+	// (ADR 0070): the order site, else the placement site, else the transfer
+	// site, only when it matches ^[A-Z0-9]+$ and omitted when unknown, so a
+	// task without a site publishes the pre-site bytes. warehouse-planning
+	// credits a completion to this site instead of one configured site.
+	SiteId string `json:"site_id,omitempty"`
 	// SKU, FromBin, ToBin, Quantity and RelocationRef are the additive
 	// RELOCATE fields (ADR 0047): the executed slot-plan move, present only
 	// on a RELOCATE task's TaskCompleted and omitted on every other one.
@@ -329,6 +335,8 @@ func (p *Publisher) Encode(ctx context.Context, evts ...shared.DomainEvent) ([]E
 			encs, err = p.encodeTaskClaimed(ctx, ev)
 		case shared.TaskCPTMissed:
 			encs, err = p.encodeTaskCPTMissed(ev)
+		case shared.TaskTransportExhausted:
+			encs, err = p.encodeTaskTransportExhausted(ev)
 		case shared.PackageManifested:
 			encs, err = p.encodePackageManifested(ctx, ev)
 		case shared.PackageDiverted:
@@ -390,7 +398,7 @@ func transferFactOf(e shared.DomainEvent) (id shared.TaskId, d shared.TaskTransf
 // wire message, so Publish can skip a foreign event before opening a span.
 func inIntegrationContract(e shared.DomainEvent) bool {
 	switch e.(type) {
-	case shared.TaskCompleted, shared.TaskCPTMissed, shared.PackageManifested,
+	case shared.TaskCompleted, shared.TaskCPTMissed, shared.TaskTransportExhausted, shared.PackageManifested,
 		shared.PackageDiverted, shared.WeightDiscrepancyDetected,
 		shared.TaskAvailable, shared.TaskClaimed,
 		shared.TransferPicked, shared.TransferDispatched, shared.TransferArrived,

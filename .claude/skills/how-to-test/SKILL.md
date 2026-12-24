@@ -88,8 +88,8 @@ behavior, or document why it's equivalent/not worth chasing if not.
 ## Diagnosing a `mutation-fast` CI failure: diff against develop, don't chase every LIVED line
 
 ```bash
-gremlins unleash ./internal/domain/task          # on your branch
-git stash && git checkout origin/develop -- . && gremlins unleash ./internal/domain/task   # baseline
+gremlins unleash ./internal/domain/<pkg>    # on your branch: the MUTATION_FAST_PKGS package that failed
+git stash && git checkout origin/develop -- . && gremlins unleash ./internal/domain/<pkg>   # baseline
 ```
 
 Only entries NEW on your branch are your regression. Confirming the

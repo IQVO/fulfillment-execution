@@ -9,7 +9,7 @@ description: The ddd-crew Context Mapping view of Fulfillment Execution — ever
 # Context map
 
 `warehouse-systems` is a fleet of Go services, one bounded context each, plus
-an external WCS tier that is not built. This page is this service's slice of
+the WCS tier, reached through material-flow-control only. This page is this service's slice of
 the fleet context map, drawn with the
 [ddd-crew Context Mapping](https://github.com/ddd-crew/context-mapping)
 vocabulary. It is honest about the difference between **live** (a real
@@ -53,8 +53,8 @@ flowchart LR
         FL["facility-layout<br/>Generic"]
         PM["product-master<br/>Supporting"]
     end
-    subgraph WCSTIER["WCS tier, not built"]
-        WCS["WCS / equipment<br/>Generic"]
+    subgraph WCSTIER["WCS tier"]
+        WCS["material-flow-control (WCS)<br/>Supporting"]
     end
 
     WP ==>|"U: PL / D: ACL - C/S<br/>Kafka com.warehouse.wes.work-planning.workunit.WorkReleased"| FE
@@ -67,7 +67,8 @@ flowchart LR
     PPM -.->|"opt-in - U: PL / D: CF<br/>Kafka ...process-path-management.processpath.ProcessPath*"| FE
     PM -.->|"opt-in - U: PL / D: ACL, local copy<br/>Kafka com.warehouse.wms.product-master.product.ProductClassified"| FE
     FL -.->|"opt-in - U: OHS / D: ACL<br/>REST GET /locations/locationCode"| FE
-    FE -.-x|"deliberately absent - U / D: ACL seam<br/>ports.EquipmentCommandPort, no adapter"| WCS
+    FE -.->|"opt-in - U: this / D: OHS, ACL seam<br/>REST POST /transport-requests (ports.EquipmentCommandPort)"| WCS
+    WCS -.->|"opt-in - U: OHS+PL / D: CF<br/>Kafka ...material-flow-control.transportorder.TransportCompleted and four more facts"| FE
 
     classDef this fill:#2b6cb0,stroke:#1a365d,stroke-width:3px,color:#fff
     classDef absent stroke-dasharray: 6 4
@@ -106,9 +107,10 @@ diagram labels.
 | 8 | `process-path-management` → **this** | U: PL; D: CF | Kafka `warehouse.process-path-management.events`, `com.warehouse.wes.process-path-management.processpath.ProcessPathCreated` / `ProcessPathUpdated` / `ProcessPathDeactivated`; per-process group | **Opt-in** (`PATH_CATALOGUE_SOURCE=kafka`; default `file` reads the same shape from YAML) | `internal/adapters/outbound/kafkacatalog/consumer.go`; [ADR-0017](../adr/0017-process-path-catalogue-as-configuration.md) |
 | 9 | `product-master` → **this** | U: PL; D: **ACL** (`ports.ClassificationInfo`) over a local copy | Kafka `warehouse.product-master.events`, `com.warehouse.wms.product-master.product.ProductClassified` → table `product_classification_copy`, read per scanned SKU at seal time; group `PRODUCT_CLASSIFICATION_CONSUMER_GROUP` | **Opt-in** (`PRODUCT_CLASSIFICATION_MODE=kafka`; default permissive no-op; `http`, the former inventory-storage REST lookup, fails the boot) | `internal/adapters/inbound/kafka/product_classified_consumer.go`, `internal/adapters/outbound/productclassificationcopy/`; [ADR-0039](../adr/0039-product-classification-local-copy.md) (supersedes the live lookup of [ADR-0010](../adr/0010-package-segregation-and-sort-lane.md)) |
 | 10 | `task-interleaving` → **this** | U: PL; D: **ACL** (`ports.InterleavingHint`) over a local copy | Kafka `warehouse.task-interleaving.events`, `com.warehouse.wes.task-interleaving.stationtrip.InterleavingHintIssued` → table `interleaving_hints` (one ACTIVE hint per station), read by `ClaimNext` as an advisory tie-break inside one priority band; group `TASK_INTERLEAVING_CONSUMER_GROUP` | **Opt-in** (`TASK_INTERLEAVING_MODE=kafka`; default permissive no-op, fail-open everywhere) | `internal/adapters/inbound/kafka/interleaving_hint_consumer.go`, `internal/adapters/outbound/interleavinghintcopy/`; [ADR-0051](../adr/0051-interleaving-hints-advise-claimnext.md) |
+| 10b | `facility-layout` → **this** (events) | U: OHS; D: **ACL** (`ports.AisleAccessLookup`, `ports.SlotHandlingUnitLookup`) over a local copy | Kafka `warehouse.facility.events`, four types only (`com.warehouse.wms.facility-layout.aisle.AisleAccessProfileDeclared`; `com.warehouse.wms.facility-layout.locationslot.` + `LocationSlotRegistered`, `LocationSlotHandlingUnitDeclared`, `LocationSlotDecommissioned`) → tables `aisle_access_copy` and `slot_handling_unit_copy`, read at task creation to derive the equipment a task needs; group `FACILITY_LAYOUT_CONSUMER_GROUP` | **Opt-in** (`EQUIPMENT_REQUIREMENTS=shadow` or `on`; `off`, the default, starts no consumer) | `internal/adapters/inbound/kafka/facility_layout_consumer.go`, `internal/adapters/outbound/layoutcopy/`; [ADR-0073](../adr/0073-facility-layout-facts-are-copied-locally-to-derive-equipment-needs.md) |
 | 11 | `facility-layout` → **this** | U: OHS; D: **ACL** (`ports.LocationRoleInfo`), conforming to the `LocationRole` vocabulary | REST `GET /locations/{locationCode}`, called once per `RegisterStation` with a `locationCode`, behind retry + circuit breaker | **Opt-in** (`LOCATION_ROLE_MODE=http` + `FACILITY_LAYOUT_BASE_URL`; default permissive no-op) | `internal/adapters/outbound/facilitylayout/`; [ADR-0024](../adr/0024-station-location-code-and-workcenter-role-check.md) |
-| 12 | **this** → WCS / equipment | Strategically U: this; D: WCS; ACL seam on this side | none | **Deliberately absent** — the port declares no methods and has no adapter | `internal/application/ports/equipment.go`; [ADR-0015](../adr/0015-wcs-equipment-anti-corruption-seam.md) |
-| 13 | `inventory-storage`, `facility-layout`, `order-management` events → **this** | Separate Ways | none | **Deliberately absent** — stock, layout and order facts reach this context only through what `wes-work-planning` releases (plus the opt-in facility-layout lookup and product-master copy above) | no consumer for those topics in `internal/adapters/inbound/kafka/` |
+| 12 | **this** ⇄ material-flow-control (the one door to the WCS tier) | U: this for the request, D: MFC; ACL seam on this side (`ports.EquipmentCommandPort`, no equipment vocabulary crosses it) | REST `POST /transport-requests` (+ cancellation) with `Idempotency-Key`, from a dispatcher outside any unit of work; Kafka `warehouse.material-flow-control.events`, the five facts `TransportAccepted`, `TransportRejected`, `ContainerArrivedAtStation`, `TransportCompleted`, `TransportFailed`, group `MATERIAL_FLOW_CONTROL_CONSUMER_GROUP`; publishes `TaskTransportExhausted` | **Opt-in** (`MATERIAL_FLOW_CONTROL_MODE=http` + `MATERIAL_FLOW_CONTROL_BASE_URL`; default `off`, no call and no consumer) | `internal/adapters/outbound/materialflow/`, `internal/adapters/inbound/kafka/material_flow_consumer.go`, `internal/application/ports/equipment.go`; [ADR-0067](../adr/0067-fulfillment-execution-requests-container-transports-from-material-flow-control.md), [ADR-0015](../adr/0015-wcs-equipment-anti-corruption-seam.md) |
+| 13 | `inventory-storage`, `order-management` events → **this** | Separate Ways | none | **Deliberately absent** — stock and order facts reach this context only through what `wes-work-planning` releases (plus the opt-in product-master copy above); facility-layout's layout facts arrive through the opt-in copy of row 10b and its location-role lookup (row 11) | no consumer for those topics in `internal/adapters/inbound/kafka/` |
 
 All REST and MCP surfaces are unauthenticated
 ([ADR-0022](../adr/0022-remove-rest-mcp-auth.md)). No Shared Kernel and no

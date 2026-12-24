@@ -192,6 +192,57 @@ config:
   # INVENTORY_STORAGE_BASE_URL (ADR 0054): completing a BREAK_CASE task calls
   # inventory-storage POST /containers/{lpn}/case-breaks.
   inventoryStorageBaseUrl: "http://inventory-storage.warehouse-systems.svc.cluster.local:80"
+  # WCS relationship 1 (plan 05b, ADR 0067): fulfillment-execution requests
+  # container transports from material-flow-control and applies its facts.
+  # MATERIAL_FLOW_CONTROL_MODE: "off" (default: never calls MFC, starts no
+  # consumer and no dispatcher; tasks behave exactly as before) or "http"
+  # (live). "permissive" is not offered: a silent no-op on a request edge would
+  # strand AwaitingContainer tasks, and the binary refuses it at boot.
+  # MATERIAL_FLOW_CONTROL_BASE_URL is mandatory when the mode is http; the
+  # consumer group has a stable default. Like the groups above, these render
+  # ONLY when extraEnv does not already carry the same name (extraEnv wins,
+  # warehouse-infra flips the mode there).
+  # MATERIAL_FLOW_CONTROL_PICK_STATION is the goods-to-person station id a
+  # released PICK whose WorkReleased carries a container id is sent to; empty
+  # (the default) means such a pick does not engage the transport path, and
+  # the variable is then not rendered. It must be the id both this service and
+  # material-flow-control know the station by.
+  # TRANSPORT_MAX_ATTEMPTS (attempts per leg, each with a new request id),
+  # TRANSPORT_ATTEMPT_DEADLINE (same-key retry window of one attempt) and
+  # TRANSPORT_RETRY_BACKOFF (CSV waits before attempt 2, 3...; at least
+  # attempts-1 steps) mirror the binary's defaults; a zero, negative or
+  # garbage value refuses start in every mode.
+  # CLAIM_REQUIRES_CHECKIN (ADR 0071): "true" (the binary's default)
+  # refuses a claim (task-claims, work-batches) at a station nobody is
+  # checked in at, 409 station-not-checked-in. "false" is the operator's
+  # switch off; anything but true|false refuses start. extraEnv wins when it
+  # names the variable.
+  claimRequiresCheckin: "true"
+  # EQUIPMENT_REQUIREMENTS (ADR 0072): "off" (default: nothing consumes,
+  # derives or enforces; tasks behave exactly as before), "shadow" (fills the
+  # copies and counts what "on" would do, stamps and refuses nothing) or "on"
+  # (stamps needs on new tasks and enforces them at claim). Anything else
+  # refuses start. Rendered always; extraEnv wins when it names the variable.
+  equipmentRequirements: "off"
+  # EQUIPMENT_REQUIREMENTS_SITES (ADR 0072): comma-separated site ids the
+  # policy is limited to, case-sensitive. Empty (the default) means every
+  # site while the mode is shadow or on, and the variable is then not
+  # rendered. An empty entry ("WH1,,WH2") refuses start. extraEnv wins.
+  equipmentRequirementsSites: ""
+  # FACILITY_LAYOUT_CONSUMER_GROUP (ADR 0073): the stable group of the
+  # consumer of warehouse.facility.events that fills the layout copy (aisle
+  # access profiles, slot handling units). The binary requires it while
+  # equipmentRequirements is shadow or on and ignores it in off; the chart
+  # always renders it so flipping the mode is one value. A new group starts at
+  # the earliest offset (the copy receives the whole history). extraEnv wins.
+  facilityLayoutConsumerGroup: "fulfillment-execution-facility-layout"
+  materialFlowControlMode: "off"
+  materialFlowControlBaseUrl: "http://material-flow-control.warehouse-systems.svc.cluster.local"
+  materialFlowControlConsumerGroup: "fulfillment-execution.material-flow-control-events"
+  materialFlowControlPickStation: ""
+  transportMaxAttempts: 3
+  transportAttemptDeadline: "300s"
+  transportRetryBackoff: "30s,2m,10m"
   # Outbox relay attempt cap (gap fix D12, ADR-0042); OUTBOX_MAX_ATTEMPTS. A row
   # that has failed this many sends is excluded from the relay's claims (it
   # stays in outbox_events with attempts/last_error, logged at ERROR) so one
@@ -492,12 +543,16 @@ mcp:
     type: ClusterIP
     port: 8090
     targetPort: 8090
-  # Kong exposure of the MCP server (mcp-route.yaml): host path
+  # Agent Router exposure of the MCP server (mcp-route.yaml): host path
   # /api/mcp/<context> rewritten to /mcp. Off by default; warehouse-infra
   # turns it on with the real parentRefs and path.
   route:
     enabled: false
     path: "/api/mcp/fulfillment-execution"
+    # Route timeout (HTTPRoute rule timeouts.request). "0s" disables it: Envoy's 15s
+    # default would cut MCP Streamable HTTP responses that stream over SSE.
+    timeouts:
+      request: "0s"
     parentRefs:
       - name: ""
         namespace: ""
@@ -535,20 +590,24 @@ a2a:
   logLevel: "info"
   # Absolute URL advertised on the Agent Card. Empty defaults to this
   # release's in-cluster Service DNS (http://<release>-a2a.<ns>.svc.cluster.local:8093/);
-  # warehouse-infra can override it with the Kong path when the agent must be
+  # warehouse-infra can override it with the Agent Router path when the agent must be
   # reachable off-cluster.
   agentUrl: ""
   service:
     type: ClusterIP
     port: 8093
     targetPort: 8093
-  # Kong exposure of the A2A agent (a2a-route.yaml): host path
+  # Agent Router exposure of the A2A agent (a2a-route.yaml): host path
   # /api/a2a/<context> rewritten to / (JSON-RPC root; the well-known agent
   # card stays reachable under the same prefix). Off by default;
   # warehouse-infra turns it on with the real parentRefs and path.
   route:
     enabled: false
     path: "/api/a2a/fulfillment-execution"
+    # Route timeout (HTTPRoute rule timeouts.request). "0s" disables it: Envoy's 15s
+    # default would cut long A2A calls and streamed (SSE) responses.
+    timeouts:
+      request: "0s"
     parentRefs:
       - name: ""
         namespace: ""

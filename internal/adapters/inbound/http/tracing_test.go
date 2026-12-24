@@ -75,3 +75,21 @@ func TestRouter_RequestLogCarriesTraceCorrelation(t *testing.T) {
 		t.Errorf("log msg = %v, want %q", got, "http request")
 	}
 }
+
+// The kubelet probes /healthz every few seconds per pod: probes must stay
+// out of traces, or they drown the spans of real traffic.
+func TestRouter_HealthzProbesProduceNoSpans(t *testing.T) {
+	recorder := tracetest.NewSpanRecorder()
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+	otel.SetTracerProvider(provider)
+	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
+
+	router := http.NewRouter(&http.Handlers{
+		GetQueueDepth: &usecases.GetQueueDepth{Tasks: memory.NewTaskRepo()},
+	}, slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil)))
+
+	router.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(stdhttp.MethodGet, "/healthz", nil))
+	if spans := recorder.Ended(); len(spans) != 0 {
+		t.Fatalf("/healthz produced %d spans, want none: probes must stay out of traces", len(spans))
+	}
+}

@@ -136,7 +136,11 @@ func startService(t *testing.T, ctx context.Context, e2e e2eEnv) func() error {
 	t.Setenv("HTTP_ADDR", e2e.addr)
 	t.Setenv("PATH_CATALOGUE_FILE", filepath.Join(e2e.dir, "process-paths.yaml"))
 	t.Setenv("OUTBOX_RELAY_INTERVAL", "200ms")
-	t.Setenv("LOG_LEVEL", "error")
+	logLevel := "error"
+	if v := os.Getenv("E2E_LOG_LEVEL"); v != "" { // diagnosis only: the CI run keeps the service quiet
+		logLevel = v
+	}
+	t.Setenv("LOG_LEVEL", logLevel)
 	// No collector in this test: keep the OTel exporters from retrying a
 	// dial to localhost:4317 at shutdown.
 	t.Setenv("OTEL_SDK_DISABLED", "true")
@@ -444,6 +448,10 @@ func claimAndComplete(t *testing.T, e2e e2eEnv, pool *pgxpool.Pool) {
 	t.Helper()
 	if code, resp, _ := e2e.do(t, http.MethodPost, "/stations", "key-e2e-station", `{"stationId":"s-e2e","capabilities":["pick"]}`); code != http.StatusCreated {
 		t.Fatalf("POST /stations = %d %s, want 201", code, resp)
+	}
+	// Work is claimed only at a checked-in station (ADR 0071, on by default).
+	if code, resp, _ := e2e.do(t, http.MethodPost, "/stations/s-e2e/check-ins", "key-e2e-check-in", `{"occupantId":"assoc-e2e"}`); code != http.StatusOK {
+		t.Fatalf("check-ins = %d %s, want 200", code, resp)
 	}
 	code, claimed, _ := e2e.do(t, http.MethodPost, "/stations/s-e2e/task-claims", "key-e2e-claim", `{"taskType":"PICK"}`)
 	if code != http.StatusOK {

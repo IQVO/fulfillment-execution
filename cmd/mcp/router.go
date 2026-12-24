@@ -26,12 +26,26 @@ import (
 // serviceName is the OTEL_SERVICE_NAME resolved by the composition root.
 func newRouter(mcpHandler http.Handler, serviceName string) http.Handler {
 	r := chi.NewRouter()
+	// Probe endpoints (/healthz) fire every few seconds per pod; excluding them
+	// from otelchi spans and the otelchimetric RED histogram keeps dashboards and
+	// traces free of health-check noise.
 	r.Use(otelchi.Middleware(
 		serviceName,
 		otelchi.WithChiRoutes(r),
 		otelchi.WithRequestMethodInSpanName(true),
+		otelchi.WithFilter(func(r *http.Request) bool { return r.URL.Path != "/healthz" }),
 	))
-	r.Use(otelchimetric.NewServerRequestDuration(otelchimetric.NewBaseConfig(serviceName)))
+	requestDuration := otelchimetric.NewServerRequestDuration(otelchimetric.NewBaseConfig(serviceName))
+	r.Use(func(next http.Handler) http.Handler {
+		instrumented := requestDuration(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			if req.URL.Path == "/healthz" {
+				next.ServeHTTP(w, req)
+				return
+			}
+			instrumented.ServeHTTP(w, req)
+		})
+	})
 	r.Get("/healthz", healthz)
 	r.Handle("/", mcpHandler)
 	r.Handle("/mcp", mcpHandler)

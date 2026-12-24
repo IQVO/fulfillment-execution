@@ -18,6 +18,7 @@ func (p *Publisher) encodeTaskCompleted(ctx context.Context, tc shared.TaskCompl
 	}
 	var workUnitId, orderRef string
 	var lineNo int
+	var siteId string
 	var durationSeconds int64
 	var taskType string
 	if t != nil {
@@ -26,6 +27,9 @@ func (p *Publisher) encodeTaskCompleted(ctx context.Context, tc shared.TaskCompl
 		// (audit decision 17): empty (omitted) when the task has none.
 		orderRef = t.SourceOrderId()
 		lineNo = t.SourceLineNo()
+		// site_id: the order site, else the placement site, else the
+		// transfer site; omitted when none is known (ADR 0070).
+		siteId = completedTaskSite(t)
 		// duration_seconds measures from the task's DurationBase — the
 		// per-stop work start inside a batch, else the claim (ADR 0064) —
 		// so a non-batched task produces exactly the bytes it did before.
@@ -49,6 +53,7 @@ func (p *Publisher) encodeTaskCompleted(ctx context.Context, tc shared.TaskCompl
 		TaskType:        taskType,
 		OrderRef:        orderRef,
 		LineNo:          lineNo,
+		SiteId:          siteId,
 	}
 	// Pick-batching correlation (ADR 0063): present only when the task
 	// completed into a work batch, omitted otherwise.

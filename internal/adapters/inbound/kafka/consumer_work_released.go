@@ -129,6 +129,11 @@ type WorkReleasedPick struct {
 	Unit     string `json:"unit"`
 	SiteId   string `json:"site_id,omitempty"`
 	FromBin  string `json:"from_bin,omitempty"`
+	// ContainerId is the optional licence plate of the tote the pick is
+	// taken from (wes-work-planning ADR 0053, W0.3a): present only when the
+	// producer knows exactly one container for the line; absent from every
+	// older producer and every multi-tote line. Omit-when-unknown, additive.
+	ContainerId string `json:"container_id,omitempty"`
 }
 
 // WorkReleasedCaseBreak is WorkReleased.data.case_break (ADR 0054): break

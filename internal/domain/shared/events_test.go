@@ -96,3 +96,25 @@ func TestNewPackageManifested_CarriesOrderRef(t *testing.T) {
 		t.Fatalf("expected OrderRef order-1, got %s", e.OrderRef)
 	}
 }
+
+func TestNewItemPicked_ThinFormCarriesNoScanDetail(t *testing.T) {
+	e := shared.NewItemPicked("t1", eventNow)
+	if e.TaskId != "t1" || e.Scan != nil {
+		t.Fatalf("thin ItemPicked = %+v, want task t1 and no scan detail", e)
+	}
+}
+
+func TestNewItemPickedScan_CarriesACopyOfTheScanDetail(t *testing.T) {
+	detail := shared.ItemPickedScan{SKU: "SKU-1", GTIN: "00012345678905", Level: "CASE", AddedEaches: 24, PickedEaches: 30, PlannedEaches: 48}
+	e := shared.NewItemPickedScan("t1", eventNow, detail)
+	if e.EventName() != "ItemPicked" || !e.OccurredAt().Equal(eventNow) || e.TaskId != "t1" {
+		t.Fatalf("event = %+v", e)
+	}
+	if e.Scan == nil || *e.Scan != detail {
+		t.Fatalf("Scan = %+v, want %+v", e.Scan, detail)
+	}
+	detail.AddedEaches = 1
+	if e.Scan.AddedEaches != 24 {
+		t.Fatalf("event aliases the caller's detail: AddedEaches = %d", e.Scan.AddedEaches)
+	}
+}

@@ -335,6 +335,7 @@ func TestMCPIntegration_ReadToolsRoundTripThroughPostgres(t *testing.T) {
 func structuredInt(t *testing.T, res *sdkmcp.CallToolResult, field string) int {
 	t.Helper()
 	m, ok := res.StructuredContent.(map[string]any)
+	m = plainJSON(m) // numbers as float64 (go-sdk 1.9)
 	if !ok {
 		t.Fatalf("tool result has no structured content object: %+v", res.StructuredContent)
 	}

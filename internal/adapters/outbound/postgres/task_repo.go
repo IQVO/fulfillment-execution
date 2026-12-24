@@ -32,7 +32,8 @@ const taskInsertSQL = `
 	INSERT INTO tasks (` + taskColumns + `)
 	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19,
 	        $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37,
-	        $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48, $49)
+	        $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48, $49,
+	        $50, $51, $52, $53, $54, $55, $56)
 	ON CONFLICT (id) DO UPDATE SET
 		task_type = EXCLUDED.task_type,
 		status = EXCLUDED.status,
@@ -81,7 +82,14 @@ const taskInsertSQL = `
 		break_loose_bin = EXCLUDED.break_loose_bin,
 		break_pick_task_id = EXCLUDED.break_pick_task_id,
 		work_started_at = EXCLUDED.work_started_at,
-		order_site_id = EXCLUDED.order_site_id
+		order_site_id = EXCLUDED.order_site_id,
+		container_id = EXCLUDED.container_id,
+		transport_attempt = EXCLUDED.transport_attempt,
+		transport_request_id = EXCLUDED.transport_request_id,
+		transport_order_id = EXCLUDED.transport_order_id,
+		transport_state = EXCLUDED.transport_state,
+		transport_refusal = EXCLUDED.transport_refusal,
+		transport_leg_base = EXCLUDED.transport_leg_base
 `
 
 // taskInsertArgs builds taskInsertSQL's arguments in taskColumns' order: the
@@ -117,7 +125,8 @@ func taskInsertArgs(t *task.Task) []any {
 	args = append(args, relocationColumnsOf(t).values()...)
 	args = append(args, replenishmentColumnsOf(t).values()...)
 	args = append(args, pickColumnsOf(t).values()...)
-	return append(args, t.WorkStartedAt(), nullableString(t.OrderSiteId()))
+	args = append(args, t.WorkStartedAt(), nullableString(t.OrderSiteId()))
+	return append(args, transportColumnsOf(t).values()...)
 }
 
 func (r *TaskRepo) Save(ctx context.Context, t *task.Task) error {
@@ -131,19 +140,29 @@ func (r *TaskRepo) Save(ctx context.Context, t *task.Task) error {
 // 0020, ADR 0050) and the pick_* / break_* columns (migration 0023, ADR
 // 0054; pick_site_id added by migration 0025, ADR 0062) and work_started_at
 // (migration 0026, ADR 0064) and order_site_id (migration 0028, ADR 0065)
-// come last.
+// and the transport block (migration 0029, plan 05b) come last.
 const taskColumns = `id, task_type, status, cpt, order_ref, required_capabilities, lease_station_id, lease_expiry, fragile, gift_wrap, claimed_at, ` +
 	`transfer_ref, demand_id, work_kind, site_id, sku, quantity, source_order_id, source_line_no, ` +
 	`relocation_plan_id, relocation_move_seq, relocation_kind, relocation_sku, relocation_from_bin, relocation_to_bin, ` +
 	`relocated_quantity, relocated_from_bin, relocated_to_bin, ` +
 	`replenishment_request_id, replenishment_sku, replenishment_from_bin, replenishment_to_bin, replenishment_quantity, replenishment_priority, ` +
 	`replenished_quantity, replenished_from_bin, replenished_to_bin, ` +
-	`pick_sku, pick_quantity, pick_unit, pick_from_bin, pick_site_id, picked_eaches, break_lpn, break_sku, break_loose_bin, break_pick_task_id, work_started_at, order_site_id`
+	`pick_sku, pick_quantity, pick_unit, pick_from_bin, pick_site_id, picked_eaches, break_lpn, break_sku, break_loose_bin, break_pick_task_id, work_started_at, order_site_id, ` +
+	`container_id, transport_attempt, transport_request_id, transport_order_id, transport_state, transport_refusal, transport_leg_base`
 
+// FindById reads one task WITH a row lock (FOR UPDATE). Inside a unit of
+// work the lock is held to commit, so the read-modify-write of two
+// transactions on one task (the MFC fact consumer and the transport
+// dispatcher, plan 05b) serialises instead of losing an update: the second
+// reader waits, then reads the first one's committed state. Outside a unit of
+// work (autocommit) the lock is released at once, so a plain read is not
+// slowed. Locks are taken on single rows by primary key; no path locks two
+// tasks, so the lock order cannot deadlock.
 func (r *TaskRepo) FindById(ctx context.Context, id shared.TaskId) (*task.Task, error) {
 	row := querierFrom(ctx, r.pool).QueryRow(ctx, `
 		SELECT `+taskColumns+`
 		FROM tasks WHERE id = $1
+		FOR UPDATE
 	`, string(id))
 	t, err := scanTask(row)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -199,15 +218,16 @@ func (r *TaskRepo) FindAllClaimed(ctx context.Context) ([]*task.Task, error) {
 	return scanTasks(rows)
 }
 
-// FindOpenPastCPT returns every Pending or Claimed task whose cpt is at or
-// before now, for the CPT-missed sweep (ADR-0025). A Completed task is
-// never returned regardless of its CPT — mirrors task.Task.IsCPTMissed's
-// own status guard.
+// FindOpenPastCPT returns every Pending, Claimed or AwaitingContainer task
+// whose cpt is at or before now, for the CPT-missed sweep (ADR-0025). A
+// Completed task is never returned regardless of its CPT — mirrors
+// task.Task.IsCPTMissed's own status guard (the CPT clock runs while the
+// container is on its way, plan 05b D3).
 func (r *TaskRepo) FindOpenPastCPT(ctx context.Context, now time.Time) ([]*task.Task, error) {
 	rows, err := querierFrom(ctx, r.pool).Query(ctx, `
 		SELECT `+taskColumns+`
 		FROM tasks
-		WHERE status IN ('PENDING', 'CLAIMED') AND cpt <= $1
+		WHERE status IN ('PENDING', 'CLAIMED', 'AwaitingContainer') AND cpt <= $1
 	`, now)
 	if err != nil {
 		return nil, err

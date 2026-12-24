@@ -80,8 +80,8 @@ flowchart LR
     E7["WorkBatchCompleted"]:::event
     LP["labor-performance"]:::external
     WP2["wes-work-planning"]:::external
-    H1["Hotspot: claim does not require check-in"]:::hotspot
-    H2["Hotspot: ItemPicked defined but never raised"]:::hotspot
+    H1["Rule: claim requires a checked-in station, CLAIM_REQUIRES_CHECKIN (ADR 0071)"]:::policy
+    H2["Resolved: ItemPicked raised per accepted scan (ADR 0069)"]:::hotspot
     H3["Hotspot: WorkBatch events have no consumer yet"]:::hotspot
 
     WP --> E0 --> P0 --> C1 --> T1 --> E1
@@ -264,16 +264,16 @@ batch (`PICK_BATCH_MODE=on` only, [ADR-0063](../adr/0063-work-batches-formed-at-
 | `CreateTask`, `CheckInStation`, `ClaimNext`, `FormWorkBatch`, `RenewLease`, `CompleteTask`, `ArriveAtRebin`, `SealPackage`, `RunSlam`, `ExpireLeases`, `SweepCPTMisses` | Command | `internal/application/usecases/*.go` |
 | `Task`, `Station`, `Package`, `OrderConsolidation`, `WorkBatch` | Aggregate | `internal/domain/{task,station,package,consolidation,workbatch}` |
 | `WorkReleased` | Domain event (inbound) | `com.warehouse.wes.work-planning.workunit.WorkReleased`, `internal/adapters/inbound/kafka/consumer.go` |
-| `TaskCreated`, `TaskAvailable`, `TaskClaimed`, `LeaseExpired`, `TaskCompleted`, `TaskCPTMissed`, `TransferPicked`, `TransferDispatched`, `TransferArrived`, `WorkBatchFormed`, `WorkBatchCompleted`, `WorkBatchAbandoned`, `PackageSealed`, `LabelApplied`, `PackageManifested`, `WeightDiscrepancyDetected`, `PackageDiverted`, `ItemArrivedAtRebin`, `OrderConsolidated` (19 of the 20 events in the file; the 20th, `ItemPicked`, is the hotspot below) | Domain event | `internal/domain/shared/events.go` |
+| `TaskCreated`, `TaskAvailable`, `TaskClaimed`, `LeaseExpired`, `TaskCompleted`, `TaskCPTMissed`, `TransferPicked`, `TransferDispatched`, `TransferArrived`, `WorkBatchFormed`, `WorkBatchCompleted`, `WorkBatchAbandoned`, `PackageSealed`, `LabelApplied`, `PackageManifested`, `WeightDiscrepancyDetected`, `PackageDiverted`, `ItemArrivedAtRebin`, `OrderConsolidated` (19 of the 20 events in the file; the 20th, `ItemPicked`, is raised once per accepted pick scan by `ConfirmPickScan`, [ADR-0069](../adr/0069-item-picked-is-raised-once-per-accepted-pick-scan.md)) | Domain event | `internal/domain/shared/events.go` |
 | Create a task from the path catalogue | Policy | `consumer.go` → `PathCatalogue.Lookup` → `CreateTask` ([ADR-0017](../adr/0017-process-path-catalogue-as-configuration.md)) |
 | Create the PACK task once | Policy | `arrive_at_rebin.go` (`HasArrived`, `IsComplete`) |
 | A lapsed lease is claimable again | Policy | `Task.IsAvailable`, `TaskRepo.FindClaimableByType` |
 | Re-promise on CPT miss | Policy (downstream) | `order-management`, [ADR-0025](../adr/0025-cpt-missed-sweep-and-package-manifested.md) |
 | Queue depth, Package read model, Throughput rollup | Read model | `get_queue_depth.go`; `get_package.go` ([ADR-0033](../adr/0033-package-read-model.md)); `throughput_rollup` ([ADR-0012](../adr/0012-analytical-data-product.md)) |
 | `wes-work-planning`, `labor-performance`, `order-management`, `product-master`, `task-interleaving`, `network-inventory-planning` | External system | `apis/asyncapi.yaml`; `inbound/kafka/product_classified_consumer.go` |
-| Claim does not require check-in | Hotspot | [Aggregates & invariants](./aggregates-and-invariants.md) "Honest status"; `claim_next.go` never reads occupancy |
+| Claim requires a checked-in station | Decided 2026-12-13: `CLAIM_REQUIRES_CHECKIN=true` refuses an empty station with `409 station-not-checked-in`; default `true` (every in-fleet claimer checks in first), `false` switches it off ([ADR-0071](../adr/0071-work-is-claimed-only-at-a-checked-in-station.md)) | [Aggregates & invariants](./aggregates-and-invariants.md) S4; `claim_core.go` (`RequireCheckIn`) |
 | WorkBatch events have no consumer yet | Hotspot | `x-no-consumer-reason` on the three `WorkBatch*` messages in `apis/asyncapi.yaml`: `labor-performance` is the intended consumer but has no handler for them; `PICK_BATCH_MODE` defaults to `off` ([ADR-0063](../adr/0063-work-batches-formed-at-assignment-behind-a-mode-gate.md)) |
-| `ItemPicked` never raised | Hotspot | [Domain events](./domain-events.md); no caller of `shared.NewItemPicked` outside tests |
+| `ItemPicked` raised once per accepted pick scan | Resolved hotspot | [Domain events](./domain-events.md); `ConfirmPickScan` ([ADR-0069](../adr/0069-item-picked-is-raised-once-per-accepted-pick-scan.md)) |
 | Rebin events never leave the process | Hotspot | not in `inIntegrationContract` / `inAnalyticsContract`, not in `apis/asyncapi.yaml` ([ADR-0016](../adr/0016-rebin-and-order-consolidation.md)) |
 | SortLane with no WCS | Hotspot | `Package.SortLane`; `ports.EquipmentCommandPort` has no methods ([ADR-0010](../adr/0010-package-segregation-and-sort-lane.md), [ADR-0015](../adr/0015-wcs-equipment-anti-corruption-seam.md)) |
 | Sweeps are not scheduled in-process | Decided 2026-10-06: no in-process scheduler; chart CronJobs on by default — `expire-leases` every minute, `sweep-cpt-misses` every 5 minutes (ADR 0037) | [Task lifecycle](../overview/task-lifecycle.md); no ticker in `cmd/execution/main.go` (by design, ADR-0003/0025); `charts/fulfillment-execution/templates/sweeps-cronjob.yaml` (`sweeps.enabled`, default on, per-environment schedules) |

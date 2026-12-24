@@ -18,7 +18,9 @@ code on `develop` and from the consumers' own code, not from intent.
 | --- | --- | --- | --- | --- |
 | Consume | `warehouse.work-planning.events` | `WorkReleased` | `internal/adapters/inbound/kafka/consumer.go` | `WORK_RELEASED_CONSUMER_GROUP` (default `fulfillment-execution`); a new group starts at the **latest** offset |
 | Consume (opt-in) | `warehouse.product-master.events` | `ProductClassified` | `internal/adapters/inbound/kafka/product_classified_consumer.go`, only when `PRODUCT_CLASSIFICATION_MODE=kafka` | `PRODUCT_CLASSIFICATION_CONSUMER_GROUP` (no default; required) |
+| Consume (opt-in) | `warehouse.material-flow-control.events` | `TransportAccepted`, `TransportRejected`, `ContainerArrivedAtStation`, `TransportCompleted`, `TransportFailed` (only these five) | `internal/adapters/inbound/kafka/material_flow_consumer.go` | `MATERIAL_FLOW_CONTROL_CONSUMER_GROUP` (default `fulfillment-execution.material-flow-control-events`), only with `MATERIAL_FLOW_CONTROL_MODE=http`; DLQ `warehouse.material-flow-control.events.dlq` |
 | Consume (opt-in) | `warehouse.task-interleaving.events` | `InterleavingHintIssued` | `internal/adapters/inbound/kafka/interleaving_hint_consumer.go`, only when `TASK_INTERLEAVING_MODE=kafka` | `TASK_INTERLEAVING_CONSUMER_GROUP` (no default; required) |
+| Consume (opt-in) | `warehouse.facility.events` | `AisleAccessProfileDeclared`, `LocationSlotRegistered`, `LocationSlotHandlingUnitDeclared`, `LocationSlotDecommissioned` (only these four) | `internal/adapters/inbound/kafka/facility_layout_consumer.go`, only while `EQUIPMENT_REQUIREMENTS` is `shadow` or `on` | `FACILITY_LAYOUT_CONSUMER_GROUP` (no default in the binary; required then); a new group starts at the **earliest** offset |
 | Consume (opt-in) | `warehouse.process-path-management.events` | process-path catalogue events | `internal/adapters/outbound/kafkacatalog`, only when `PATH_CATALOGUE_SOURCE=kafka` | a fresh group per process: full replay on every boot |
 | Publish | `warehouse.fulfillment.events` | `TaskAvailable`, `TaskClaimed`, `TaskCompleted`, `TaskCPTMissed`, `PackageManifested`, `PackageDiverted`, `WeightDiscrepancyDetected` ([ADR-0053](../adr/0053-promote-package-exception-facts-to-integration-topic.md)), `TransferPicked`, `TransferDispatched`, `TransferArrived` | `internal/adapters/outbound/kafka/publisher.go` | – |
 | Publish | `warehouse.work-planning.events.dlq` | failed / poison `WorkReleased` | `consumer.go` (`DeadLetterTopic`), only when `EVENT_PUBLISHER=kafka` | – |
@@ -76,6 +78,7 @@ in the table above.
 | Dependency | Call | When | Failure behaviour |
 | --- | --- | --- | --- |
 | facility-layout | `GET {FACILITY_LAYOUT_BASE_URL}/locations/{locationCode}` | `RegisterStation`, only with `LOCATION_ROLE_MODE=http` | Behind a circuit breaker (`internal/adapters/outbound/facilitylayout`); an error or open breaker yields "role unknown", which is accepted ([ADR-0024](../adr/0024-station-location-code-and-workcenter-role-check.md)). |
+| material-flow-control | `POST {MATERIAL_FLOW_CONTROL_BASE_URL}/transport-requests` (and the cancellation route) with `Idempotency-Key` | a task whose container must be moved, only with `MATERIAL_FLOW_CONTROL_MODE=http`; called by the transport dispatcher, never inside a unit of work | Per-attempt ids (`<taskId>-attempt-<n>`); FINAL and OUTCOME refusals end the attempt, transient failures retry the same id and key until `TRANSPORT_ATTEMPT_DEADLINE`; behind a circuit breaker (`internal/adapters/outbound/materialflow`). Exhaustion publishes `TaskTransportExhausted` ([ADR-0067](../adr/0067-fulfillment-execution-requests-container-transports-from-material-flow-control.md)). |
 | fulfillment-reports (own service) | `GET {REPORTS_BASE_URL}/reports/throughput` | MCP report tools, only with `REPORTS_BASE_URL` | The tool returns an error result. |
 
 ## Inbound: `ProductClassified`
@@ -116,6 +119,23 @@ contract (missing `hint_id`/`station_id`/`site_id`/`expires_at`, empty
 `candidates`, rank < 1, a blank candidate `task_id`) is logged and committed
 past; any other failure retries the same message with backoff (200ms to 5s)
 until it succeeds.
+
+## Inbound: facility-layout's aisle profile and slot unit
+
+Only while `EQUIPMENT_REQUIREMENTS` is `shadow` or `on`
+([ADR-0073](../adr/0073-facility-layout-facts-are-copied-locally-to-derive-equipment-needs.md)); `off`
+starts no consumer. The consumer reads `warehouse.facility.events` under `FACILITY_LAYOUT_CONSUMER_GROUP`
+and dispatches on the full type, applying exactly four and ignoring the rest of facility-layout's
+Published Language. `com.warehouse.wms.facility-layout.aisle.AisleAccessProfileDeclared` (key and
+`subject` = the aisle id) replaces the aisle's row of `aisle_access_copy` with the full state it carries
+(`accessClass`, `levelAccess`) and deletes the row when it carries neither.
+`com.warehouse.wms.facility-layout.locationslot.LocationSlotHandlingUnitDeclared` and
+`LocationSlotRegistered` (only when it carries the optional `handlingUnit`) set the slot's row of
+`slot_handling_unit_copy`; `LocationSlotDecommissioned` deletes it. An occurrence older than the one the
+copy already holds for its aisle or slot is ignored, never an error. A payload that breaks the pinned
+contract is logged and committed past; any other failure retries the same message with backoff (200ms
+to 5s) until it succeeds. The copy is read when a task is created to derive the equipment the task needs
+([ADR-0072](../adr/0072-tasks-need-equipment-derived-at-creation-matched-at-claim.md)).
 
 Every message on every one of these topics is a **CloudEvents 1.0** event in
 structured content mode, built and validated with the official
@@ -196,7 +216,7 @@ silent Pick task, which is what the retired prefix-guessing code used to do.
 The catalogue comes from `PATH_CATALOGUE_SOURCE`: `file` (default) loads
 `PATH_CATALOGUE_FILE` once at boot; `kafka` replays
 `warehouse.process-path-management.events` into memory and follows live
-changes. The `warehouse-infra` kind cluster runs the `kafka` source; its
+changes. The `warehouse-infra` k3s cluster runs the `kafka` source; its
 `config/process-paths/sortable-fc.yaml` is kept only as the rollback target
 and as a handy file for local `go run`.
 :::
@@ -368,13 +388,18 @@ got** — the default stays `log` so tests and local runs need no broker.
     "duration_seconds": 245,
     "task_type": "PICK",
     "order_ref": "order-4471",
-    "line_no": 2
+    "line_no": 2,
+    "site_id": "WH1"
   }
 }
 ```
 
-`associate_id`, `duration_seconds`, `task_type`, `order_ref` and `line_no`
-are omitted when empty (`omitempty` on `TaskCompletedData`); `order_ref` and
+`site_id` is the optional site the work was done at
+([ADR-0070](../adr/0070-task-completed-carries-site-id.md)): the order site,
+else the placement site, else the transfer site; omitted when unknown.
+
+`associate_id`, `duration_seconds`, `task_type`, `order_ref`, `line_no` and
+`site_id` are omitted when empty (`omitempty` on `TaskCompletedData`); `order_ref` and
 `line_no` were added by [ADR-0040](../adr/0040-task-completed-carries-order-ref.md)
 and [ADR-0041](../adr/0041-task-completed-carries-line-no.md) so
 inventory-storage can confirm the reservation of one order line.

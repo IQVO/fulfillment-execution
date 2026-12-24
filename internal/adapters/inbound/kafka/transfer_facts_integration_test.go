@@ -160,7 +160,7 @@ func TestWorkReleasedTransfer_TaskCompletesAndFactsReachTheWire(t *testing.T) {
 	}
 
 	// 1. Publish the transfer WorkReleased.
-	producer := &kafkago.Writer{Addr: kafkago.TCP(brokers...), Topic: topic}
+	producer := &kafkago.Writer{RequiredAcks: kafkago.RequireOne, Addr: kafkago.TCP(brokers...), Topic: topic}
 	t.Cleanup(func() { _ = producer.Close() })
 	msg := kafkago.Message{
 		Key: []byte("wu-tr-e2e"),

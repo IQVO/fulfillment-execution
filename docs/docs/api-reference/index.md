@@ -174,6 +174,7 @@ as a permanent failure.
 | `package-not-sealed` | 409 | Package must be sealed before SLAM |
 | `package-segregation-violation` | 409 | Scanned item's DOT hazard class is incompatible with an already-scanned item |
 | `no-claimable-task` | 409 | No claimable task for station capabilities |
+| `equipment-required` | 409 | The next task needs equipment this station does not hold |
 | `task-capability-mismatch` | 422 | Station capabilities do not match task requirements |
 | `station-capability-mismatch` | 422 | Capabilities do not match |
 | `package-no-scanned-contents` | 422 | Cannot seal a package without scanned contents |

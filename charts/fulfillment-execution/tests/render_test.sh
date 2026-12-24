@@ -4,7 +4,8 @@
 #
 # Postgres and Kafka are the only runtime (ADR 0052): the chart refuses to
 # render without a database source, always renders KAFKA_BROKERS and one
-# consumer group per Kafka consumer, never renders a permissive/off/log mode,
+# consumer group per Kafka consumer, never renders a permissive/off/log mode
+# (except MATERIAL_FLOW_CONTROL_MODE=off, the plan-05b gate whose default IS off),
 # and still renders with the values warehouse-infra really passes
 # (tests/warehouse-infra-values.yaml).
 #
@@ -89,8 +90,97 @@ tuned_groups="$(render --set config.workReleasedConsumerGroup=g1 --set config.pr
 [[ "$(env_value "$tuned_groups" PRODUCT_CLASSIFICATION_CONSUMER_GROUP)" == "g2" ]] || fail "config.productClassificationConsumerGroup is not rendered"
 [[ "$(env_value "$tuned_groups" TASK_INTERLEAVING_CONSUMER_GROUP)" == "g3" ]] || fail "config.taskInterleavingConsumerGroup is not rendered"
 
-# No permissive / off / log value and no in-memory mention anywhere.
-if grep -qiE 'value: "?(permissive|off|log)"?$' <<<"$all_docs"; then fail "the render carries permissive/off/log, which the binaries reject at boot"; fi
+# plan 05b (WCS relationship 1): MATERIAL_FLOW_CONTROL_MODE defaults to off,
+# the only legitimate "off" in a render: the binary accepts off|http and the
+# default keeps today's behaviour. It, the base URL and the consumer group
+# render from values; extraEnv wins and never duplicates a name.
+[[ "$(env_value "$api_deployment" MATERIAL_FLOW_CONTROL_MODE)" == "off" ]] \
+  || fail "MATERIAL_FLOW_CONTROL_MODE must render off by default (plan 05b, D2)"
+[[ "$(env_value "$api_deployment" MATERIAL_FLOW_CONTROL_BASE_URL)" == "http://material-flow-control.warehouse-systems.svc.cluster.local" ]] \
+  || fail "MATERIAL_FLOW_CONTROL_BASE_URL is not rendered by default"
+[[ "$(env_value "$api_deployment" MATERIAL_FLOW_CONTROL_CONSUMER_GROUP)" == "fulfillment-execution.material-flow-control-events" ]] \
+  || fail "MATERIAL_FLOW_CONTROL_CONSUMER_GROUP is not rendered by default"
+mfc_over="$(render --set-json 'extraEnv=[{"name":"MATERIAL_FLOW_CONTROL_MODE","value":"http"},{"name":"MATERIAL_FLOW_CONTROL_BASE_URL","value":"http://mfc.override"},{"name":"MATERIAL_FLOW_CONTROL_CONSUMER_GROUP","value":"g-override"}]' --show-only templates/deployment.yaml)"
+for pair in "MATERIAL_FLOW_CONTROL_MODE:http" "MATERIAL_FLOW_CONTROL_BASE_URL:http://mfc.override" "MATERIAL_FLOW_CONTROL_CONSUMER_GROUP:g-override"; do
+  [[ "$(env_value "$mfc_over" "${pair%%:*}")" == "${pair#*:}" ]] || fail "extraEnv must win for ${pair%%:*}"
+  [[ "$(grep -cE "^ {12}- name: ${pair%%:*}\$" <<<"$mfc_over")" == "1" ]] || fail "extraEnv override of ${pair%%:*} must not duplicate the env entry"
+done
+tuned_mfc="$(render --set config.materialFlowControlMode=http --set config.materialFlowControlBaseUrl=http://mfc.values --set config.materialFlowControlConsumerGroup=g-values --show-only templates/deployment.yaml)"
+[[ "$(env_value "$tuned_mfc" MATERIAL_FLOW_CONTROL_MODE)" == "http" ]] || fail "config.materialFlowControlMode is not rendered"
+[[ "$(env_value "$tuned_mfc" MATERIAL_FLOW_CONTROL_BASE_URL)" == "http://mfc.values" ]] || fail "config.materialFlowControlBaseUrl is not rendered"
+[[ "$(env_value "$tuned_mfc" MATERIAL_FLOW_CONTROL_CONSUMER_GROUP)" == "g-values" ]] || fail "config.materialFlowControlConsumerGroup is not rendered"
+
+# ADR 0071: CLAIM_REQUIRES_CHECKIN renders at the binary's default true, in
+# the api env and the ConfigMap, an operator can turn it off through values,
+# and extraEnv wins without a duplicate entry.
+[[ "$(env_value "$api_deployment" CLAIM_REQUIRES_CHECKIN)" == "true" ]] \
+  || fail "CLAIM_REQUIRES_CHECKIN must render true by default (ADR 0071)"
+grep -q '^  CLAIM_REQUIRES_CHECKIN: "true"$' <<<"$configmap" \
+  || fail "ConfigMap must carry CLAIM_REQUIRES_CHECKIN=true by default"
+[[ "$(env_value "$(render --set-string config.claimRequiresCheckin=false --show-only templates/deployment.yaml)" CLAIM_REQUIRES_CHECKIN)" == "false" ]] \
+  || fail "config.claimRequiresCheckin=false is not rendered"
+grep -q '^  CLAIM_REQUIRES_CHECKIN: "false"$' <<<"$(render --set-string config.claimRequiresCheckin=false --show-only templates/configmap.yaml)" \
+  || fail "ConfigMap must carry config.claimRequiresCheckin=false"
+checkin_over="$(render --set-json 'extraEnv=[{"name":"CLAIM_REQUIRES_CHECKIN","value":"false"}]' --show-only templates/deployment.yaml)"
+[[ "$(grep -c -- '- name: CLAIM_REQUIRES_CHECKIN$' <<<"$checkin_over")" == "1" ]] \
+  || fail "extraEnv CLAIM_REQUIRES_CHECKIN must not be duplicated by the chart default"
+[[ "$(env_value "$checkin_over" CLAIM_REQUIRES_CHECKIN)" == "false" ]] || fail "extraEnv CLAIM_REQUIRES_CHECKIN must win"
+
+# ADR 0072: EQUIPMENT_REQUIREMENTS renders at the binary's default off in the
+# api env; the site allow-list is not rendered while empty (empty = every
+# site in shadow or on, the same as unset); both render from values and
+# extraEnv wins without a duplicate entry.
+[[ "$(env_value "$api_deployment" EQUIPMENT_REQUIREMENTS)" == "off" ]] \
+  || fail "EQUIPMENT_REQUIREMENTS must render off by default (ADR 0072)"
+[[ "$(grep -c -- '- name: EQUIPMENT_REQUIREMENTS_SITES$' <<<"$api_deployment")" == "0" ]] \
+  || fail "EQUIPMENT_REQUIREMENTS_SITES must not render while empty"
+tuned_equipment="$(render --set config.equipmentRequirements=shadow --set-string config.equipmentRequirementsSites='WH1\,WH2' --show-only templates/deployment.yaml)"
+[[ "$(env_value "$tuned_equipment" EQUIPMENT_REQUIREMENTS)" == "shadow" ]] || fail "config.equipmentRequirements is not rendered"
+[[ "$(env_value "$tuned_equipment" EQUIPMENT_REQUIREMENTS_SITES)" == "WH1,WH2" ]] || fail "config.equipmentRequirementsSites is not rendered"
+[[ "$(env_value "$api_deployment" FACILITY_LAYOUT_CONSUMER_GROUP)" == "fulfillment-execution-facility-layout" ]] \
+  || fail "FACILITY_LAYOUT_CONSUMER_GROUP must render by default (ADR 0073)"
+[[ "$(env_value "$tuned_equipment" FACILITY_LAYOUT_CONSUMER_GROUP)" == "fulfillment-execution-facility-layout" ]] \
+  || fail "FACILITY_LAYOUT_CONSUMER_GROUP must render with the policy shadow"
+tuned_layout_group="$(render --set config.facilityLayoutConsumerGroup=g-layout --show-only templates/deployment.yaml)"
+[[ "$(env_value "$tuned_layout_group" FACILITY_LAYOUT_CONSUMER_GROUP)" == "g-layout" ]] || fail "config.facilityLayoutConsumerGroup is not rendered"
+layout_over="$(render --set config.facilityLayoutConsumerGroup=g-values \
+  --set-json 'extraEnv=[{"name":"FACILITY_LAYOUT_CONSUMER_GROUP","value":"g-extra"}]' --show-only templates/deployment.yaml)"
+[[ "$(env_value "$layout_over" FACILITY_LAYOUT_CONSUMER_GROUP)" == "g-extra" ]] || fail "extraEnv must win for FACILITY_LAYOUT_CONSUMER_GROUP"
+[[ "$(grep -cE "^ {12}- name: FACILITY_LAYOUT_CONSUMER_GROUP\$" <<<"$layout_over")" == "1" ]] || fail "extraEnv override of FACILITY_LAYOUT_CONSUMER_GROUP must not duplicate the env entry"
+equipment_over="$(render --set config.equipmentRequirements=shadow --set-string config.equipmentRequirementsSites='WH1' \
+  --set-json 'extraEnv=[{"name":"EQUIPMENT_REQUIREMENTS","value":"on"},{"name":"EQUIPMENT_REQUIREMENTS_SITES","value":"WH9"}]' --show-only templates/deployment.yaml)"
+for pair in "EQUIPMENT_REQUIREMENTS:on" "EQUIPMENT_REQUIREMENTS_SITES:WH9"; do
+  [[ "$(env_value "$equipment_over" "${pair%%:*}")" == "${pair#*:}" ]] || fail "extraEnv must win for ${pair%%:*}"
+  [[ "$(grep -cE "^ {12}- name: ${pair%%:*}\$" <<<"$equipment_over")" == "1" ]] || fail "extraEnv override of ${pair%%:*} must not duplicate the env entry"
+done
+# The warehouse-infra values name neither variable: the chart default renders
+# once and the process boots as before.
+[[ "$(env_value "$(helm template "$release" "$chart_dir" --values "$chart_dir/tests/warehouse-infra-values.yaml" --show-only templates/deployment.yaml)" EQUIPMENT_REQUIREMENTS)" == "off" ]] \
+  || fail "infra values: EQUIPMENT_REQUIREMENTS must render off by default"
+
+# plan 05b: every other variable the branch reads renders too: the pick
+# station only when set, the three retry knobs always at the binary's defaults,
+# and extraEnv wins without duplicating.
+[[ -z "$(env_value "$api_deployment" MATERIAL_FLOW_CONTROL_PICK_STATION)" ]] \
+  || fail "MATERIAL_FLOW_CONTROL_PICK_STATION must not render while empty (a pick without it never engages)"
+[[ "$(env_value "$api_deployment" TRANSPORT_MAX_ATTEMPTS)" == "3" ]] || fail "TRANSPORT_MAX_ATTEMPTS default is not rendered"
+[[ "$(env_value "$api_deployment" TRANSPORT_ATTEMPT_DEADLINE)" == "300s" ]] || fail "TRANSPORT_ATTEMPT_DEADLINE default is not rendered"
+[[ "$(env_value "$api_deployment" TRANSPORT_RETRY_BACKOFF)" == "30s,2m,10m" ]] || fail "TRANSPORT_RETRY_BACKOFF default is not rendered"
+tuned_transport="$(render --set config.materialFlowControlPickStation=PS-7 --set config.transportMaxAttempts=5 --set config.transportAttemptDeadline=120s --set-json 'config.transportRetryBackoff="10s,20s,30s,40s"' --show-only templates/deployment.yaml)"
+for pair in "MATERIAL_FLOW_CONTROL_PICK_STATION:PS-7" "TRANSPORT_MAX_ATTEMPTS:5" "TRANSPORT_ATTEMPT_DEADLINE:120s" "TRANSPORT_RETRY_BACKOFF:10s,20s,30s,40s"; do
+  [[ "$(env_value "$tuned_transport" "${pair%%:*}")" == "${pair#*:}" ]] || fail "config value for ${pair%%:*} is not rendered"
+done
+transport_over="$(render --set config.materialFlowControlPickStation=PS-7 --set-json 'extraEnv=[{"name":"MATERIAL_FLOW_CONTROL_PICK_STATION","value":"PS-extra"},{"name":"TRANSPORT_MAX_ATTEMPTS","value":"9"},{"name":"TRANSPORT_ATTEMPT_DEADLINE","value":"1s"},{"name":"TRANSPORT_RETRY_BACKOFF","value":"1s,2s"}]' --show-only templates/deployment.yaml)"
+for pair in "MATERIAL_FLOW_CONTROL_PICK_STATION:PS-extra" "TRANSPORT_MAX_ATTEMPTS:9" "TRANSPORT_ATTEMPT_DEADLINE:1s" "TRANSPORT_RETRY_BACKOFF:1s,2s"; do
+  [[ "$(env_value "$transport_over" "${pair%%:*}")" == "${pair#*:}" ]] || fail "extraEnv must win for ${pair%%:*}"
+  [[ "$(grep -cE "^ {12}- name: ${pair%%:*}\$" <<<"$transport_over")" == "1" ]] || fail "extraEnv override of ${pair%%:*} must not duplicate the env entry"
+done
+
+# No permissive / off / log value and no in-memory mention anywhere (the
+# MATERIAL_FLOW_CONTROL_MODE and EQUIPMENT_REQUIREMENTS value lines, asserted
+# above, are the exceptions: their defaults ARE off).
+all_docs_no_mfc="$(awk '/- name: (MATERIAL_FLOW_CONTROL_MODE|EQUIPMENT_REQUIREMENTS)$/ {skip=1; next} skip {skip=0; next} {print}' <<<"$all_docs")"
+if grep -qiE 'value: "?(permissive|off|log)"?$' <<<"$all_docs_no_mfc"; then fail "the render carries permissive/off/log, which the binaries reject at boot"; fi
 if grep -q 'DATABASE_URL: ""' <<<"$all_docs"; then fail "an empty DATABASE_URL must never be rendered"; fi
 if grep -qi 'in-memory' <<<"$all_docs"$'\n'"$notes"; then fail "the render mentions an in-memory mode"; fi
 
@@ -124,6 +214,12 @@ infra_api="$(helm template "$release" "$chart_dir" "${infra[@]}" --show-only tem
 [[ "$(env_value "$infra_api" WORK_RELEASED_CONSUMER_GROUP)" == "fulfillment-execution" ]] || fail "infra values: WORK_RELEASED_CONSUMER_GROUP"
 [[ "$(env_value "$infra_api" PRODUCT_CLASSIFICATION_CONSUMER_GROUP)" == "fulfillment-execution-product-classification" ]] || fail "infra values: PRODUCT_CLASSIFICATION_CONSUMER_GROUP"
 [[ "$(env_value "$infra_api" TASK_INTERLEAVING_CONSUMER_GROUP)" == "fulfillment-execution-interleaving" ]] || fail "infra values: TASK_INTERLEAVING_CONSUMER_GROUP"
+# plan 05b: warehouse-infra sets the MFC edge through extraEnv (mode off until
+# the user-gated flip); the chart default must not render a second entry.
+[[ "$(env_value "$infra_api" MATERIAL_FLOW_CONTROL_MODE)" == "off" ]] || fail "infra values: MATERIAL_FLOW_CONTROL_MODE"
+[[ "$(env_value "$infra_api" MATERIAL_FLOW_CONTROL_BASE_URL)" == "http://material-flow-control.warehouse-systems.svc.cluster.local" ]] || fail "infra values: MATERIAL_FLOW_CONTROL_BASE_URL"
+[[ "$(env_value "$infra_api" MATERIAL_FLOW_CONTROL_CONSUMER_GROUP)" == "fulfillment-execution.material-flow-control-events" ]] || fail "infra values: MATERIAL_FLOW_CONTROL_CONSUMER_GROUP"
+[[ "$(env_value "$infra_api" MATERIAL_FLOW_CONTROL_PICK_STATION)" == "ST1" ]] || fail "infra values: MATERIAL_FLOW_CONTROL_PICK_STATION"
 grep -q 'fulfillment-execution-db' <<<"$infra_api" || fail "infra values: DATABASE_URL must come from the fulfillment-execution-db secret"
 dups="$(grep -E '^ {12}- name: ' <<<"$infra_api" | sort | uniq -d)"
 [[ -z "$dups" ]] || fail "infra values: duplicate env entries in the api Deployment: $dups"

@@ -108,5 +108,6 @@ as a shared struct. That translation step is the Anti-Corruption Layer.
 - **It does not decide how much work to release.** Only how a released unit
   completes.
 - **It does not drive PLCs.** WCS is a Generic Subdomain in this platform —
-  buy, don't build — and would sit behind an Anti-Corruption Layer if and when
-  that edge is wired.
+  buy, don't build — and sits behind an Anti-Corruption Layer: the only door is
+  material-flow-control, which this context asks to move a container
+  (ADR-0067, opt-in, default off).

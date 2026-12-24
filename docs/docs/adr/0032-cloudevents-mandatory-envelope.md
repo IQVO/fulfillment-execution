@@ -111,6 +111,7 @@ com.warehouse.wes.fulfillment-execution.transfer.TransferArrived     -> network-
 com.warehouse.wes.fulfillment-execution.workbatch.WorkBatchFormed    -> labor-performance (pick batching, ADR-0063; integration + analytics; published only with PICK_BATCH_MODE on)
 com.warehouse.wes.fulfillment-execution.workbatch.WorkBatchCompleted -> labor-performance (pick batching, ADR-0063; integration + analytics)
 com.warehouse.wes.fulfillment-execution.workbatch.WorkBatchAbandoned -> labor-performance (pick batching, ADR-0063; integration + analytics)
+com.warehouse.wes.fulfillment-execution.task.TaskTransportExhausted  -> none yet (exception-management does not consume it; ADR-0067; integration + analytics; published only with MATERIAL_FLOW_CONTROL_MODE=http)
 ```
 
 **Published — analytics (`warehouse.fulfillment.analytics`):**
@@ -129,6 +130,7 @@ com.warehouse.wes.fulfillment-execution.package.PackageManifested
 com.warehouse.wes.fulfillment-execution.workbatch.WorkBatchFormed    (ADR-0063, PICK_BATCH_MODE on)
 com.warehouse.wes.fulfillment-execution.workbatch.WorkBatchCompleted (ADR-0063)
 com.warehouse.wes.fulfillment-execution.workbatch.WorkBatchAbandoned (ADR-0063)
+com.warehouse.wes.fulfillment-execution.task.TaskTransportExhausted (ADR-0067, MATERIAL_FLOW_CONTROL_MODE=http)
 ```
 
 `ItemArrivedAtRebin` and `OrderConsolidated` (ADR-0016) remain in-process

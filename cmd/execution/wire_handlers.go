@@ -87,12 +87,12 @@ func wireWorkReleasedConsumer(brokers []string, consumerGroup string, apply *use
 // buildHandlers wires every use case into its inbound HTTP handler.
 // createTask is built by the caller (the WorkReleased consumer shares it)
 // and passed in; everything else is constructed here.
-func buildHandlers(storage storageAdapters, publisher ports.EventPublisher, clock system.Clock, metrics *observability.Metrics, classificationLookup ports.ProductClassificationLookup, locationRoleLookup ports.LocationRoleLookup, hintLookup ports.InterleavingHintLookup, createTask *usecases.CreateTask, readiness *inboundhttp.Readiness, logger *slog.Logger, planning ports.WorkPlanning) *inboundhttp.Handlers {
+func buildHandlers(storage storageAdapters, publisher ports.EventPublisher, clock system.Clock, metrics *observability.Metrics, classificationLookup ports.ProductClassificationLookup, locationRoleLookup ports.LocationRoleLookup, hintLookup ports.InterleavingHintLookup, createTask *usecases.CreateTask, readiness *inboundhttp.Readiness, logger *slog.Logger, planning ports.WorkPlanning, transport *usecases.RequestTransport) *inboundhttp.Handlers {
 	return &inboundhttp.Handlers{
 		CreateTask:         createTask,
-		ClaimNext:          &usecases.ClaimNext{Tasks: storage.taskRepo, Stations: storage.stationRepo, Publisher: publisher, Clock: clock, Metrics: metricsPort(metrics), UnitOfWork: storage.uow, Hints: hintLookup, Logger: logger},
+		ClaimNext:          &usecases.ClaimNext{Tasks: storage.taskRepo, Stations: storage.stationRepo, Publisher: publisher, Clock: clock, Metrics: metricsPort(metrics), UnitOfWork: storage.uow, Hints: hintLookup, Logger: logger, RequireCheckIn: claimRequiresCheckIn(logger)},
 		RenewLease:         &usecases.RenewLease{Tasks: storage.taskRepo, Clock: clock},
-		CompleteTask:       &usecases.CompleteTask{Tasks: storage.taskRepo, Publisher: publisher, Clock: clock, Metrics: metricsPort(metrics), UnitOfWork: storage.uow},
+		CompleteTask:       &usecases.CompleteTask{Tasks: storage.taskRepo, Publisher: publisher, Clock: clock, Metrics: metricsPort(metrics), UnitOfWork: storage.uow, Transport: transport},
 		SealPackage:        &usecases.SealPackage{Tasks: storage.taskRepo, Packages: storage.packageRepo, Publisher: publisher, Clock: clock, NewId: newPackageId, ClassificationLookup: classificationLookup, UnitOfWork: storage.uow},
 		RunSlam:            &usecases.RunSlam{Packages: storage.packageRepo, Publisher: publisher, Clock: clock, UnitOfWork: storage.uow},
 		GetQueueDepth:      &usecases.GetQueueDepth{Tasks: storage.taskRepo},
@@ -136,6 +136,7 @@ func buildHandlers(storage storageAdapters, publisher ports.EventPublisher, cloc
 			Metrics:        metricsPort(metrics),
 			UnitOfWork:     storage.uow,
 			Logger:         logger,
+			RequireCheckIn: claimRequiresCheckIn(logger),
 		},
 		RenewWorkBatchLease: &usecases.RenewWorkBatchLease{Tasks: storage.taskRepo, Batches: storage.workBatchRepo, Clock: clock},
 		GetWorkBatch:        &usecases.GetWorkBatch{Batches: storage.workBatchRepo},
@@ -224,6 +225,19 @@ func pickBatchMode(logger *slog.Logger) usecases.BatchMode {
 		logger.Info("pick batching configured", "pick_batch_mode", mode, "batch_maximum", batchMaximum(logger))
 	}
 	return mode
+}
+
+// claimRequiresCheckIn resolves CLAIM_REQUIRES_CHECKIN (ADR 0071) for both
+// claim paths. loadBootConfig has already rejected an invalid value, so the
+// error branch only guards tests that build handlers without booting; it
+// falls back to the code default true.
+func claimRequiresCheckIn(logger *slog.Logger) bool {
+	on, err := parseClaimRequiresCheckIn(os.Getenv("CLAIM_REQUIRES_CHECKIN"))
+	if err != nil {
+		logger.Warn("ignoring invalid CLAIM_REQUIRES_CHECKIN", "value", os.Getenv("CLAIM_REQUIRES_CHECKIN"), "require_check_in", true)
+		return true
+	}
+	return on
 }
 
 // batchMaximum resolves PICK_BATCH_MAXIMUM (D4: a setting, placeholder

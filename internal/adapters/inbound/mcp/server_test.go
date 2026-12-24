@@ -91,7 +91,7 @@ func TestServer_ToolsListAndCall(t *testing.T) {
 	if res.IsError {
 		t.Fatalf("tool returned error: %+v", res.Content)
 	}
-	depth, ok := res.StructuredContent.(map[string]any)["depth"]
+	depth, ok := plainJSON(res.StructuredContent.(map[string]any))["depth"]
 	if !ok {
 		t.Fatalf("no depth in structured content: %+v", res.StructuredContent)
 	}
@@ -193,7 +193,7 @@ func TestServer_CompleteTaskSucceeds(t *testing.T) {
 	if res.IsError {
 		t.Fatalf("complete_task returned error: %+v", res.Content)
 	}
-	completed, ok := res.StructuredContent.(map[string]any)["completed"]
+	completed, ok := plainJSON(res.StructuredContent.(map[string]any))["completed"]
 	if !ok || completed != true {
 		t.Fatalf("expected completed=true, got %+v", res.StructuredContent)
 	}

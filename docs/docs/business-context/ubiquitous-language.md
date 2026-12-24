@@ -78,7 +78,7 @@ prose, though not all are modelled here as types:
 | **Pod** | A mobile storage tower of coded bins; robots carry pods to stations. | No — belongs to WCS / `inventory-storage`. |
 | **Bin** | A coded slot within a pod or shelf; the unit of location. | No — `facility-layout` and `inventory-storage` own location. |
 | **Waveless release** | Continuous release of work rather than batching into waves. | No — that is `wes-work-planning`'s decision; this context only receives what was released. |
-| **Item picked** | The item-level retrieval fact inside a Pick task. | Partly — event `ItemPicked` is defined but no use case raises it. |
+| **Item picked** | The item-level retrieval fact inside a Pick task. | Yes — `ConfirmPickScan` raises `ItemPicked` once per accepted pick scan ([ADR-0069](../adr/0069-item-picked-is-raised-once-per-accepted-pick-scan.md)). |
 
 ## Terms that look shared across contexts but are not
 

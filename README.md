@@ -4,7 +4,7 @@
 
 The task-lifecycle core bounded context for Pick, Pack, Rebin, and SLAM.
 Downstream of Work Planning (which releases work); WCS/equipment is a
-strategic downstream behind a deliberately unimplemented port (ADR-0015).
+strategic downstream behind an anti-corruption port (ADR-0015); its first adapter requests container transports from material-flow-control behind `MATERIAL_FLOW_CONTROL_MODE=off|http` ([ADR-0067](docs/docs/adr/0067-fulfillment-execution-requests-container-transports-from-material-flow-control.md)).
 Dispatch is **pull, not push**: a station calls `claimNext(stationId,
 capabilities)` and the system selects the best-fit pending task — the system
 never names a station in advance. Claims are at-most-once and time-boxed by a
@@ -197,7 +197,7 @@ curl -X POST localhost:8090/mcp \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 ```
 
-In the `warehouse-infra` kind cluster the chart is enabled and keyed from
+In the `warehouse-infra` k3s cluster the chart is enabled and keyed from
 Terraform, and warehouse-ops-agent's `FULFILLMENT_MCP_ENDPOINT` points at
 `http://fulfillment-execution-mcp.warehouse-systems.svc.cluster.local:8090/mcp`.
 
@@ -226,11 +226,11 @@ becomes pod-wide (`tests/test_agents_colocation.py`).
 Two skills, called as a `SendMessage` data part
 `{"skill": "<id>", "arguments": {...}}`:
 
-- `backlog_status` (read): `{processPath[, withinSeconds]}` returns the Pending
+- `backlog_status` (read, `authority:L1`): `{processPath[, withinSeconds]}` returns the Pending
   depth of that path, how many tasks are claimable now with the earliest-CPT one,
   and the path's claimed tasks whose lease has expired (or expires within
   `withinSeconds`).
-- `complete_task` (write): `{taskId, stationId[, quantity, fromBin, toBin]}`
+- `complete_task` (write, `authority:L3`): `{taskId, stationId[, quantity, fromBin, toBin]}`
   completes a claimed task for the station holding the claim and publishes
   `TaskCompleted` through the transactional outbox (the relay runs only in the
   main deployment). The RELOCATE/REPLENISH confirmation values are the
@@ -258,6 +258,12 @@ curl localhost:8093/.well-known/agent-card.json
 | `PACK_VIEW_CONSUMER_GROUP` | (required) | Stable consumer group of the pack-level consumer (`ProductPackLevelDeclared` / `ProductPackLevelRetired` from `warehouse.product-master.events` into the local PackView, [ADR-0054](docs/docs/adr/0054-case-and-each-pick-scans-and-break-case-task.md)); boot error when unset or equal to `PRODUCT_CLASSIFICATION_CONSUMER_GROUP` (chart: `fulfillment-execution-pack-view`) |
 | `INVENTORY_STORAGE_BASE_URL` | (required) | Base URL of inventory-storage; completing a `BREAK_CASE` task calls `POST /containers/{lpn}/case-breaks` on it; boot error when unset |
 | `PICK_BATCH_MODE` | `off` | Pick-batching gate ([ADR-0063](docs/docs/adr/0063-work-batches-formed-at-assignment-behind-a-mode-gate.md)): `off`, `shadow` or `on`; only `on` forms work batches (otherwise `503 batch-mode-off`); any other value is a boot error. `PICK_BATCH_MAXIMUM` (default `4`) caps a batch |
+| `FACILITY_LAYOUT_CONSUMER_GROUP` | (unset) | Stable consumer group of the consumer of facility-layout's `warehouse.facility.events` that fills the layout copy ([ADR-0073](docs/docs/adr/0073-facility-layout-facts-are-copied-locally-to-derive-equipment-needs.md)); required (boot error when unset) while `EQUIPMENT_REQUIREMENTS` is `shadow` or `on`, unused with the default `off`, which starts no such consumer (chart: `fulfillment-execution-facility-layout`) |
+| `MATERIAL_FLOW_CONTROL_MODE` | `off` | The relationship-1 edge to material-flow-control ([ADR-0067](docs/docs/adr/0067-fulfillment-execution-requests-container-transports-from-material-flow-control.md)): `off` never calls MFC and starts no consumer or dispatcher (tasks behave as before); `http` requests container transports and applies MFC's facts. `permissive` and anything else is a boot error |
+| `MATERIAL_FLOW_CONTROL_BASE_URL` | (unset) | MFC REST base URL; required, as an http(s) URL with a host, when the mode is `http` (chart: `http://material-flow-control.warehouse-systems.svc.cluster.local`) |
+| `MATERIAL_FLOW_CONTROL_CONSUMER_GROUP` | `fulfillment-execution.material-flow-control-events` | Stable consumer group of the `warehouse.material-flow-control.events` consumer |
+| `MATERIAL_FLOW_CONTROL_PICK_STATION` | (unset) | Goods-to-person station id a released PICK that carries a container id is sent to; unset means such a pick does not engage the transport path. It must be the id MFC knows the station by |
+| `TRANSPORT_MAX_ATTEMPTS`, `TRANSPORT_ATTEMPT_DEADLINE`, `TRANSPORT_RETRY_BACKOFF` | `3`, `300s`, `30s,2m,10m` | Attempts per leg (each with a new request id, >= 1), same-key retry window of one attempt (> 0) and the CSV waits before attempt 2, 3... (at least attempts-1 steps, each > 0); a zero, negative or garbage value refuses start in every mode |
 | `PATH_CATALOGUE_SOURCE` | `file` | `file` loads `PATH_CATALOGUE_FILE` at boot; `kafka` replays `warehouse.process-path-management.events` into memory and blocks readiness until the replay catches up — see [ADR-0017](docs/docs/adr/0017-process-path-catalogue-as-configuration.md) |
 | `PATH_CATALOGUE_FILE` | `/etc/fulfillment-execution/process-paths.yaml` | Path to the declared process-path catalogue YAML (see `warehouse-infra`'s `config/process-paths/sortable-fc.yaml`). Loaded once at startup; a missing or invalid file is a fatal boot-time error — see [ADR-0017](docs/docs/adr/0017-process-path-catalogue-as-configuration.md) |
 | `EVENT_PUBLISHER` | `kafka` | `kafka` is the only accepted value (`log` is a boot error): `TaskCompleted`, `TaskCPTMissed` and `PackageManifested` go to `warehouse.fulfillment.events` AND every domain event to `warehouse.fulfillment.analytics` (feeds the report), both through the **transactional outbox** (`outbox_events`, committed in the use case's own transaction and drained by the always-on in-process relay — see [ADR-0020](docs/docs/adr/0020-transactional-outbox.md)) |
@@ -289,7 +295,7 @@ Traces and metrics are exported over **OTLP/gRPC** to an OpenTelemetry
 Collector; the service does not expose a Prometheus scrape endpoint of its
 own — the Collector handles Prometheus exposition for the whole fleet. A
 Collector is expected at `OTEL_EXPORTER_OTLP_ENDPOINT` (default
-`localhost:4317`); in the `warehouse-infra` kind cluster the Helm chart
+`localhost:4317`); in the `warehouse-infra` k3s cluster the Helm chart
 points that at the in-cluster Collector Service
 (`otel-collector.observability.svc.cluster.local:4317`).
 
@@ -340,7 +346,7 @@ make help          # list every target
 make check         # FAST pre-commit loop: fmt-check, vet, build, lint, test
 make check-all     # pre-push gate: check + coverage (90% gate), arch-test, bdd
 make vuln          # govulncheck ./... — known CVEs in deps and the Go stdlib
-make mutation-fast # blocking mutation subset (./internal/domain/task)
+make mutation-fast # blocking mutation subset (every class-A domain package, MUTATION_FAST_PKGS)
 make integration   # needs Docker: Postgres/Kafka tests boot their own containers (testcontainers)
 ```
 
@@ -376,6 +382,9 @@ implementation for Go. The feature files live under `features/`:
 | Feature file | Covers |
 | --- | --- |
 | `features/claim_next.feature` | `claimNext` pull dispatch: earliest-CPT selection, capability mismatch, at-most-once claiming |
+| `features/claim_requires_check_in.feature` | `CLAIM_REQUIRES_CHECKIN` on (the default): an empty or checked-out station gets `409 station-not-checked-in`, a checked-in one claims; switched off: an empty station claims as before (ADR 0071) |
+| `features/claim_requires_equipment.feature` | `EQUIPMENT_REQUIREMENTS` on: a task whose equipment needs the occupant does not hold gets `409 equipment-required` (RETRYABLE, clears on sign-on, grants follow the occupant, work-batches too); off and shadow keep `no-claimable-task` (ADR 0072) |
+| `features/equipment_needs_at_creation.feature` | `EQUIPMENT_REQUIREMENTS` on, shadow, off at creation: a released replenishment, relocation, pick or case break gets the `access:` and `hu:` needs of its aisle level and slot stamped once (shadow only counts), a missing profile means none, a read error fails the release until the copy reads again, a profile declared later does not change an existing task (ADR 0072) |
 | `features/lease.feature` | Lease renewal before expiry, and lease expiry returning a Task to the pool |
 | `features/complete_task.feature` | Completing a claimed Task, and rejecting a non-owner |
 | `features/pack_slam.feature` | Sealing a Package, and the SLAM weigh-check applying a label vs diverting |
@@ -448,7 +457,12 @@ also requires an `Idempotency-Key` header (missing: `400`
 `409` `idempotency-key-reused`; same key and request: the stored response is
 replayed with `Idempotency-Replayed: true` —
 [ADR-0028](docs/docs/adr/0028-idempotency-key-middleware.md),
-[ADR-0060](docs/docs/adr/0060-adopt-the-fleet-rest-api-guideline.md)). So does
+[ADR-0060](docs/docs/adr/0060-adopt-the-fleet-rest-api-guideline.md)).
+Stored and replayed are a 2xx and a refusal whose problem type is FINAL for
+the request (a malformed body, a terminal state); a refusal whose cause is
+state that can change (RETRYABLE — `pick-over-quantity`, `unknown-gtin`,
+`no-claimable-task`, …) is NOT stored: the key is released and the retry
+executes again ([ADR-0066](docs/docs/adr/0066-idempotency-replay-classes.md)). So does
 EVERY other `POST` of the service (including `POST /rebin/arrivals` and
 `POST /paths/{pathId}/work-requests`); there is no in-memory mode. `requiredCapabilities` may include `hazmat` — see
 [Integration](#integration) below and `docs/docs/adr/0009-fragile-and-hazmat-handling-flags.md`
@@ -616,7 +630,7 @@ Execution -> Orchestration).
   `product_classification_copy` table SealPackage reads) when `PRODUCT_CLASSIFICATION_MODE=kafka`, consumer
   group `PRODUCT_CLASSIFICATION_CONSUMER_GROUP` ([ADR-0039](docs/docs/adr/0039-product-classification-local-copy.md))
 - **Broker**: `KAFKA_BROKERS` env var, default `localhost:9092`. This connects
-  to the fleet's shared broker in the `warehouse-infra` kind cluster (host
+  to the fleet's shared broker in the `warehouse-infra` k3s cluster (host
   listener `localhost:9092`);
   this repo's own `docker-compose.yml` does not run Kafka.
 - **Client library**: `github.com/segmentio/kafka-go`.
@@ -696,7 +710,7 @@ creating a duplicate Task. See
 ### Smoke test
 
 With the shared broker reachable at `localhost:9092` (the `warehouse-infra`
-kind cluster) and this service running (`go run ./cmd/execution`, with
+k3s cluster) and this service running (`go run ./cmd/execution`, with
 `PATH_CATALOGUE_FILE` set — see Configuration):
 
 ```sh
@@ -752,7 +766,7 @@ Downstream: `wes-work-planning` calls its `RecordCompletion` use case with
 #### Smoke test
 
 With the shared broker reachable at `localhost:9092` (the `warehouse-infra`
-kind cluster) and this service running with Kafka publishing enabled:
+k3s cluster) and this service running with Kafka publishing enabled:
 
 ```sh
 EVENT_PUBLISHER=kafka go run ./cmd/execution
@@ -823,7 +837,7 @@ this service's own REST API and is never part of `make check`.
 cd web && npm install && npm run dev     # http://localhost:5184
 ```
 
-**Deployed to the kind cluster**, it is built into a static bundle and served
+**Deployed to the k3s cluster**, it is built into a static bundle and served
 by its own `nginx-unprivileged` pod:
 
 ```bash

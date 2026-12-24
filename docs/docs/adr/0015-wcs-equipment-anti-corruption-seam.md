@@ -10,7 +10,7 @@ description: An unimplemented EquipmentCommandPort outbound port, so the documen
 
 ## Status
 
-**Accepted.**
+**Accepted.** Amended by [ADR 0067](./0067-fulfillment-execution-requests-container-transports-from-material-flow-control.md): the "deliberately unimplemented" note no longer holds; the port has its first two methods and a REST adapter to material-flow-control (behind `MATERIAL_FLOW_CONTROL_MODE`, default off). The seam's rule below stands.
 
 ## Context
 

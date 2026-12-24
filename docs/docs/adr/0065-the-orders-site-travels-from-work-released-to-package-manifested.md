@@ -10,14 +10,14 @@ description: "ADR 0065 — an order-work task keeps WorkReleased.site_id as its 
 
 ## Status
 
-Proposed (2026-11-14). Sources the `site_id` that
+Accepted (2026-11-14). Sources the `site_id` that
 [ADR 0061](./0061-package-manifested-carries-ship-correlation.md) declared and
 left always omitted, and changes ADR 0061's "No SLAM task, no `cpt`" rule
 (see Decision, point 4). Requested by outbound-shipping (its ADR 0001,
 decision D2; its ADR 0003 records the omitted site as a model gap):
 outbound-shipping ignores a `PackageManifested` with an empty `site_id` or an
 empty `cpt`, so until this lands no customer order's package is ever placed
-on a load.
+on a load. Implemented on `develop` (status updated 2026-12-18 from Proposed; see commit d7c4d9c).
 
 ## Context
 

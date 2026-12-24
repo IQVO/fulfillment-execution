@@ -41,19 +41,28 @@ type ClaimNext struct {
 	// Logger receives the WARN when a hint read fails (claiming then
 	// proceeds without the hint — fail-open). Nil means slog.Default().
 	Logger *slog.Logger
+	// RequireCheckIn is the CLAIM_REQUIRES_CHECKIN rule (ADR 0071): on, a
+	// station nobody is checked in at gets ErrStationNotCheckedIn; off
+	// (the default) claims exactly as before the rule existed.
+	RequireCheckIn bool
+	// Equipment is the equipment rule (ADR 0072): policy, grants copy and
+	// observer. The zero value is off: no grants read, no new refusal.
+	Equipment EquipmentClaims
 }
 
 // core returns the claimer with this use case's wiring.
 func (uc *ClaimNext) core() *claimer {
 	return &claimer{
-		Tasks:         uc.Tasks,
-		Stations:      uc.Stations,
-		Publisher:     uc.Publisher,
-		Metrics:       uc.Metrics,
-		UnitOfWork:    uc.UnitOfWork,
-		Hints:         uc.Hints,
-		Logger:        uc.Logger,
-		LeaseDuration: uc.LeaseDuration,
+		Tasks:          uc.Tasks,
+		Stations:       uc.Stations,
+		Publisher:      uc.Publisher,
+		Metrics:        uc.Metrics,
+		UnitOfWork:     uc.UnitOfWork,
+		Hints:          uc.Hints,
+		Logger:         uc.Logger,
+		LeaseDuration:  uc.LeaseDuration,
+		RequireCheckIn: uc.RequireCheckIn,
+		Equipment:      uc.Equipment,
 	}
 }
 

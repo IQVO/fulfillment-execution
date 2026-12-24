@@ -71,32 +71,45 @@ container.
 
 ### BDD features
 
-21 feature files with 92 `Scenario`/`Scenario Outline` headings (6 are
+32 feature files with 206 `Scenario`/`Scenario Outline` headings (45 are
 outlines, expanded by their example tables):
 
 | Feature file | Scenarios |
 | --- | --- |
+| `claim_break_case.feature` | 4 |
 | `claim_next.feature` | 3 |
 | `claim_next_validation.feature` | 3 |
 | `complete_task.feature` | 2 |
 | `cpt_missed_sweep.feature` | 4 |
 | `cpt_sweep_boundaries.feature` | 2 |
 | `installed_capacity.feature` | 2 |
+| `integration_events_rules.feature` | 8 |
 | `lease.feature` | 2 |
+| `mutation_closeout.feature` | 22 (7 outlines) |
 | `order_ref_lookup.feature` | 3 |
 | `pack_slam.feature` | 4 |
+| `pack_slam_rules.feature` | 17 (6 outlines) |
 | `package_read_model.feature` | 6 |
+| `pick_scan_rules.feature` | 13 (1 outlines) |
 | `rebin_consolidation.feature` | 6 |
+| `rebin_rules.feature` | 4 |
+| `relocate_replenish_rules.feature` | 20 (17 outlines) |
 | `request_validation.feature` | 17 (5 outlines) |
 | `seal_package_guards.feature` | 4 |
 | `slam_required_weights.feature` | 4 |
 | `slam_tolerance.feature` | 1 |
 | `station_and_claim_selection.feature` | 3 |
 | `station_occupancy.feature` | 4 |
+| `station_rules.feature` | 3 (1 outlines) |
 | `task_creation.feature` | 2 |
 | `task_guards.feature` | 6 |
+| `task_lease_rules.feature` | 11 (4 outlines) |
 | `task_lifecycle_edges.feature` | 9 |
-| `work_released_consumer.feature` | 5 (1 outline) |
+| `task_pool_rules.feature` | 7 (1 outlines) |
+| `work_released_consumer.feature` | 5 (1 outlines) |
+| `work_released_rules.feature` | 5 (2 outlines) |
+
+
 
 The MCP E3 suite adds 17 scenarios in
 `internal/adapters/inbound/mcp/testdata/features/mcp_tools.feature`. The
@@ -114,15 +127,38 @@ cannot express; `schemathesis.toml` widens accepted statuses for
 `arriveAtRebin` only (a `422 rebin-unknown-line` on a schema-valid body).
 Install with `python3 -m pip install 'schemathesis==4.28.0'`.
 
+### Pinned producer contracts
+
+The consumer contract tests validate against byte-copies of producer
+specs registered in `contracts/pinned.json`; the `pinned-contracts` CI
+job (`scripts/harness/pinned_contract_gate.py`) re-reads each producer's
+branch and fails when a copy drifts. A refresh round copies the
+producer's file over the pin and fixes what fails — and must also bump
+the pin's `pinned_commit` in `contracts/pinned.json` (where the pin
+carries one) to the producer head the copy was taken from: the gate
+compares file content only, so an un-bumped `pinned_commit` silently
+goes stale.
+
 ### Mutation testing
 
 | Target | Scope | When | Gate |
 | --- | --- | --- | --- |
-| `make mutation-fast` / CI `mutation-fast` | `./internal/domain/task` (claim, lease, at-most-once, CPT-missed) | every push and PR | efficacy ≥ 90%, mutant coverage ≥ 90% |
+| `make mutation-fast` / CI `mutation-fast` | one `gremlins unleash` per package of the Makefile's `MUTATION_FAST_PKGS`: `task`, `workbatch`, `package`, `station`, `consolidation` (every class-A aggregate) and `equipmentneed` (the equipment-need derivation, ADR 0072) | every push and PR | efficacy > 90%, mutant coverage > 90% |
 | `make mutation` / CI `mutation` | `./internal/domain` (`--workers 1 --timeout-coefficient 30`) | weekly schedule and manual dispatch | same thresholds |
 
 The thresholds live in `.gremlins.yaml` (`threshold.efficacy: 90.0`,
-`threshold.mutant-coverage: 90.0`).
+`threshold.mutant-coverage: 90.0`; gremlins fails when the measured value is at or below them). `MUTATION.md` has
+the per-package numbers.
+
+### Model-based tests
+
+`PBT.md` (section "Model-based coverage") classifies every domain package and lists its property tests, following
+the fleet rule `.claude/rules/fleet/property-and-fuzz-testing.md`. The model-based rapid tests
+(`TestTaskWorkModelProp`, `TestTaskTransportModelProp`, `TestWorkBatchModelProp`, `TestPackageModelProp`,
+`TestStationModelProp`, `TestOrderConsolidationModelProp`, `TestTaskPoolServiceModelProp`) each run random command
+sequences against an independent model and check every return, error, event and invariant, with a `...Coverage`
+twin that fails when an action never ran; they are what `mutation-fast` measures. `make prop` runs every property
+test at 1000 checks per property (only the packages that import rapid).
 
 ### Architecture fitness tests
 
@@ -187,7 +223,7 @@ Triggers: push and pull request to `main` and `develop`, a weekly schedule
 | `contract` | `scripts/contract-test.sh` with Schemathesis 4.28.0 | every push/PR |
 | `evals-tests` | MCP evals (`^TestEval` and `^TestMCPEvalSuite`) | every push/PR |
 | `integration` | `go test -tags=integration ./... -race -count=1` | every push/PR |
-| `mutation-fast` | `gremlins unleash ./internal/domain/task` | every push/PR |
+| `mutation-fast` | `make mutation-fast`: `gremlins unleash` per `MUTATION_FAST_PKGS` package (`task`, `workbatch`, `package`, `station`, `consolidation`, `equipmentneed`) | every push/PR |
 | `vuln` | govulncheck v1.8.0 | every push/PR |
 | `api-lint` | Spectral on `apis/openapi.yaml`, `apis/openapi-reports.yaml` and `apis/asyncapi.yaml` | every push/PR |
 | `docs-api-drift` | `npm run clean-api-docs:all && npm run gen-api-docs:all` in `docs/`, fail on a diff or an untracked page under `docs/api-reference/rest` or `docs/api-reference/rest-reports` | every push/PR |

@@ -45,7 +45,7 @@ func TestRun_PoisonMessage_GoesToDeadLetterTopicAndLoopContinues(t *testing.T) {
 	createTestTopic(t, ctx, brokers[0], topic)
 	createTestTopic(t, ctx, brokers[0], dlqTopic)
 
-	producer := &kafkago.Writer{Addr: kafkago.TCP(brokers...), Topic: topic}
+	producer := &kafkago.Writer{RequiredAcks: kafkago.RequireOne, Addr: kafkago.TCP(brokers...), Topic: topic}
 	t.Cleanup(func() { _ = producer.Close() })
 
 	// A poison message (unknown path_id -> Handle returns an error), then a
@@ -76,7 +76,7 @@ func TestRun_PoisonMessage_GoesToDeadLetterTopicAndLoopContinues(t *testing.T) {
 	consumer := kafka.NewConsumer(brokers, topic, apply, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	t.Cleanup(func() { _ = consumer.Close() })
 
-	dlqWriter := &kafkago.Writer{Addr: kafkago.TCP(brokers...)}
+	dlqWriter := &kafkago.Writer{RequiredAcks: kafkago.RequireOne, Addr: kafkago.TCP(brokers...)}
 	t.Cleanup(func() { _ = dlqWriter.Close() })
 	consumer.DeadLetter = dlqWriter
 

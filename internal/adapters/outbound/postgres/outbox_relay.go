@@ -98,21 +98,36 @@ func NewOutboxRelay(pool *pgxpool.Pool, sink Sink, logger *slog.Logger, opts ...
 // full batch is followed immediately by another pass (there is probably
 // more waiting); an empty pass sleeps for the configured interval. A
 // failing pass is logged and retried after the interval — the rows stay
-// unpublished, so nothing is lost.
+// unpublished, so nothing is lost. When ctx is cancelled the relay makes ONE
+// final pass, on a context detached from the cancellation and bounded by
+// finalPassTimeout, so rows committed while it slept (by a consumer or the
+// dispatcher finishing during shutdown) still go out.
 func (r *OutboxRelay) Run(ctx context.Context) error {
 	for {
 		n, err := r.RelayOnce(ctx)
 		if err != nil && !errors.Is(err, context.Canceled) {
-			r.logger.ErrorContext(ctx, "outbox relay pass failed", "error", err)
+			r.logger.ErrorContext(ctx, "outbox relay pass failed", "error", sanitizeErr(err))
 		}
 		if n == r.batchSize && err == nil {
 			continue
 		}
 		select {
 		case <-ctx.Done():
+			r.finalPass(ctx)
 			return ctx.Err()
 		case <-time.After(r.interval):
 		}
+	}
+}
+
+// finalPassTimeout bounds the final pass inside the shared shutdown deadline.
+const finalPassTimeout = 3 * time.Second
+
+func (r *OutboxRelay) finalPass(ctx context.Context) {
+	fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), finalPassTimeout)
+	defer cancel()
+	if _, err := r.RelayOnce(fctx); err != nil {
+		r.logger.ErrorContext(fctx, "outbox relay final pass failed", "error", sanitizeErr(err))
 	}
 }
 
@@ -253,10 +268,10 @@ func (r *OutboxRelay) failRow(ctx context.Context, tx pgx.Tx, p pendingOutboxRow
 func (r *OutboxRelay) logFailure(ctx context.Context, p pendingOutboxRow, attempts int, sendErr error) {
 	if r.maxAttempts > 0 && attempts >= r.maxAttempts {
 		r.logger.ErrorContext(ctx, "outbox relay: row reached the attempt cap and is excluded from future claims; re-arm it with attempts = 0 after fixing the cause",
-			"outbox_id", p.id, "topic", p.enc.Topic, "event_type", p.enc.EventType,
-			"key", string(p.enc.Key), "attempts", attempts, "max_attempts", r.maxAttempts, "error", sendErr)
+			"outbox_id", p.id, "topic", p.enc.Topic, "event_type", sanitizeLog(p.enc.EventType),
+			"key", sanitizeLog(string(p.enc.Key)), "attempts", attempts, "max_attempts", r.maxAttempts, "error", sanitizeErr(sendErr))
 		return
 	}
 	r.logger.WarnContext(ctx, "outbox relay: send failed, stopping this pass at the failed row",
-		"outbox_id", p.id, "topic", p.enc.Topic, "attempts", attempts, "error", sendErr)
+		"outbox_id", p.id, "topic", p.enc.Topic, "attempts", attempts, "error", sanitizeErr(sendErr))
 }

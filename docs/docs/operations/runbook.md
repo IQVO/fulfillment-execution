@@ -104,7 +104,7 @@ The full report contract is on [Throughput report](../analytics/throughput-repor
 
 | Database | Owner process | Migrations | Tables |
 | --- | --- | --- | --- |
-| OLTP (`DATABASE_URL`, `fulfillment_execution` in the kind cluster) | `cmd/execution`, `cmd/mcp` and `cmd/a2a` (each runs migrations at boot) | `migrations/0001`–`0028` | `tasks`, `stations`, `packages`, `order_consolidations`, `processed_events`, `outbox_events`, `idempotency_keys`, `product_classification_copy`, `interleaving_hints` (0021), `pack_view` (0022, 0024), `work_batches` and `work_batch_members` (0027, [ADR-0063](../adr/0063-work-batches-formed-at-assignment-behind-a-mode-gate.md); empty while `PICK_BATCH_MODE` is `off`) (`domain_events` from 0001 was dropped by 0018, [ADR-0045](../adr/0045-drop-legacy-domain-events-table.md)) |
+| OLTP (`DATABASE_URL`, `fulfillment_execution` in the kind cluster) | `cmd/execution`, `cmd/mcp` and `cmd/a2a` (each runs migrations at boot) | `migrations/0001`–`0029` | `tasks`, `stations`, `packages`, `order_consolidations`, `processed_events`, `outbox_events`, `idempotency_keys`, `product_classification_copy`, `interleaving_hints` (0021), `pack_view` (0022, 0024), `work_batches` and `work_batch_members` (0027, [ADR-0063](../adr/0063-work-batches-formed-at-assignment-behind-a-mode-gate.md); empty while `PICK_BATCH_MODE` is `off`) (`domain_events` from 0001 was dropped by 0018, [ADR-0045](../adr/0045-drop-legacy-domain-events-table.md)) |
 | Analytical (`ANALYTICS_DATABASE_URL`) | `cmd/fulfillment-projector` (only writer, runs migrations); `cmd/fulfillment-reports` reads | `migrations/analytics/0001`–`0002` | `analytics_processed_events`, `analytics_consumed_events`, `analytics_pending_claims`, `throughput_rollup` |
 
 Migrations are golang-migrate `up` runs at process start (`internal/adapters/outbound/postgres/migrate.go`),
@@ -262,6 +262,18 @@ from the resulting `StockRelocated`; a move the ledger rejects is dead-lettered
 there. If the stock was not actually moved, leave the task Claimed: the lease
 lapses and the task goes back to the REPLENISH queue.
 
+**Turn the check-in claim rule off.** Work is claimed only at a checked-in
+station by default ([ADR-0071](../adr/0071-work-is-claimed-only-at-a-checked-in-station.md)):
+a claim (`task-claims`, `work-batches`) at a station nobody is checked in at
+answers `409 station-not-checked-in`. For a single claimer that does not check
+in (an older floor client, a script), check its station in
+(`POST /stations/{stationId}/check-ins` with the operator's badge) rather than
+switching the rule off. To switch
+the rule off for a whole deployment, set `config.claimRequiresCheckin: "false"`
+in the chart values (or `CLAIM_REQUIRES_CHECKIN=false` through `extraEnv`,
+which wins) and roll the api pods; any value other than `true` or `false`
+refuses start. Turn it back on the same way once every claimer checks in.
+
 **Find and re-send outbox rows.** Stuck rows:
 `SELECT id, topic, event_type, attempts, last_error FROM outbox_events WHERE published_at IS NULL ORDER BY id LIMIT 20;`
 The relay retries them every interval by itself, up to `OUTBOX_MAX_ATTEMPTS`.
@@ -299,3 +311,23 @@ the upsert is version-guarded, so replaying is safe. Events whose CloudEvents
 id is already in `processed_events` are skipped, so this only refills rows
 that were lost together with their `processed_events` entries (for example a
 fresh database).
+
+**Turn equipment requirements on (shadow first).** The policy is `EQUIPMENT_REQUIREMENTS`
+([ADR-0072](../adr/0072-tasks-need-equipment-derived-at-creation-matched-at-claim.md)); a task's needs are
+derived once, when it is created, and never change afterwards.
+
+1. Set `FACILITY_LAYOUT_CONSUMER_GROUP` and flip `EQUIPMENT_REQUIREMENTS=shadow`. Optionally list the
+   sites with `EQUIPMENT_REQUIREMENTS_SITES` (empty means every site). The facility-layout consumer starts
+   and a brand-new group replays the whole topic.
+2. Wait until the consumer group's lag on `warehouse.facility.events` is 0: only then is the copy warm. A
+   task created before that is derived from a partial copy.
+3. Watch `fulfillment.equipment.needs_derived` (by task type and need) for what `on` would stamp, and
+   `fulfillment.equipment.needs_read_failures` (it must stay 0). Nothing is stamped and no creation fails
+   in `shadow`; a WARN `equipment needs not derived (shadow)` names a failed read.
+4. Flip to `on` when little equipment-sensitive work is Pending: tasks that already exist are not
+   re-derived and keep the capabilities they were created with. From then on new tasks carry the needs in
+   `requiredCapabilities`.
+5. In `on` a copy that cannot be read fails the creation: the `WorkReleased` is retried in-process and, once
+   the retries run out, dead-lettered (see replaying a dead-lettered `WorkReleased`, cause `derive equipment
+   needs`); fix the database, then replay it. Flipping back to `off` stops all derivation; tasks already
+   stamped keep their needs.

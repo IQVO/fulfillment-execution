@@ -58,3 +58,65 @@ conditions gremlins mutates (e.g. `>` vs `>=` on `WeightTolerance`, `==` vs
 If a future change to the domain layer introduces a survived mutant, treat it
 per QUALITY.md Stage 4: add a test if it reveals an untested behavior, or
 document why it's equivalent/not worth chasing if not.
+
+## Mutation on every PR: every class-A package (wave 2, 2026-12-19)
+
+`mutation-fast` (CI, every push / PR) now runs `make mutation-fast`, which loops `gremlins unleash` over
+`MUTATION_FAST_PKGS` in the Makefile (one package per invocation; the single list): `./internal/domain/task`,
+`./internal/domain/workbatch`, `./internal/domain/package`, `./internal/domain/station`,
+`./internal/domain/consolidation`. Job timeout 15 -> 30 minutes. Thresholds unchanged (`.gremlins.yaml`, plain
+numbers: efficacy 90.0, mutant coverage 90.0).
+
+Measured locally with gremlins v0.6.0, the repo's `.gremlins.yaml`, a private `GOCACHE` and `go clean -testcache`
+first. "Before" is origin/develop (4609745), "after" is this branch.
+
+| Package | Before: killed / lived / not covered | Before: efficacy / coverage | After: killed / lived / not covered | After: efficacy / coverage | Local run |
+|---|---|---|---|---|---|
+| `internal/domain/task` | 159 / 1 / 7 | 99.38% / 95.81% | 161 / 0 / 6 | 100.00% / 96.41% | 4 min 6 s |
+| `internal/domain/workbatch` | 24 / 0 / 0 | 100.00% / 100.00% | 24 / 0 / 0 | 100.00% / 100.00% | 16 s |
+| `internal/domain/package` | 29 / 17 / 0 | 63.04% / 100.00% (below the gate) | 43 / 3 / 0 | 93.48% / 100.00% | 2 min 15 s |
+| `internal/domain/station` | 3 / 0 / 0 | 100.00% / 100.00% | 3 / 0 / 0 | 100.00% / 100.00% | 2 s |
+| `internal/domain/consolidation` | 1 / 0 / 0 | 100.00% / 100.00% | 1 / 0 / 0 | 100.00% / 100.00% | 1 s |
+| `internal/domain/pathcatalog` (class B, not in the loop) | 10 / 0 / 0 | 100.00% / 100.00% | 10 / 0 / 0 | 100.00% / 100.00% | 6 s |
+| `internal/domain/shared` (class B/D, not in the loop) | 205 / 0 / 0 | 100.00% / 100.00% | 205 / 0 / 0 | 100.00% / 100.00% | 3 min 9 s |
+
+What moved the numbers:
+
+- task: the LIVED `transport.go:177` (MarkTransportCompleted un-parking an AwaitingContainer task) dies in
+  `TestTaskTransportModelProp`; the NOT COVERED `task.go:314` (`RehydrateTransfer`'s nil guard) is now covered by the
+  work model's rehydrate round trip.
+- package: gremlins runs the module ROOT package's tests for every mutant in `internal/domain/package` (the
+  directory is `package`, the package name `pack`; see `domain_package_mutation_test.go`), so the package's own
+  tests never see these mutants. All 14 LIVED in `own_container.go` (Dimensions.Valid, CaseLevel.activeAt,
+  ResolveActiveCase's version tie-break, NewOwnContainerFromCase, WithOwnContainer) are killed by the new root
+  anchors in `domain_package_owncontainer_mutation_test.go`. The first "before" run reported one of them TIMED OUT
+  instead (64.44%); the re-run is the number above.
+
+Remaining survivors (all equivalent, listed per the fleet rule):
+
+| Package | file:line | Mutator | Why it is equivalent |
+|---|---|---|---|
+| package | `package.go:241` (`if deviation < 0`) | CONDITIONALS_BOUNDARY (`<` -> `<=`) | At `deviation == 0` the mutant negates 0 to -0; `-0 > WeightTolerance` is false exactly like `0 > WeightTolerance`. |
+| package | `segregation.go:110` (`i <= 9`) | CONDITIONALS_BOUNDARY (`<=` -> `<`) | Skipping row 9 skips nothing: every cell `[9][j]` is still compared with `[j][9]` when `i = j`, and `[9][9]` equals itself. |
+| package | `segregation.go:111` (`j <= 9`) | CONDITIONALS_BOUNDARY (`<=` -> `<`) | The mirror argument: `[i][9]` is still compared when `i = 9, j = i`. |
+| task | `break.go:55-61` (6 mutants, NOT COVERED) | CONDITIONALS_* | The `case` expressions of a tagless `switch` in `NewCaseBreak`: Go's cover tool does not instrument them, so gremlins cannot see them covered (the tests do exercise every case). Removing the artefact needs an if-chain rewrite of production code, out of scope for this test-only PR. |
+
+Survivors are judged at the CI depth: gremlins runs the tests at rapid's default 100 checks, and the model tests'
+coverage twins are stable there (200 consecutive runs each).
+
+## Equipment needs (ADR 0072, 2026-12-22)
+
+`./internal/domain/equipmentneed` joins `MUTATION_FAST_PKGS` (the equipment-need derivation is pure domain logic
+with a safety job: a missed need hands a high-level pallet move to a station without the truck). The same change
+adds `Task.NeedLocations`, `Task.AddRequiredCapabilities` and `Task.ReleaseLease` to `internal/domain/task`.
+Measured with gremlins v0.6.0 and the repo's `.gremlins.yaml`, a private `GOCACHE`:
+
+| Package | Killed / lived / not covered | Efficacy / mutant coverage | Local run |
+|---|---|---|---|
+| `internal/domain/equipmentneed` | 7 / 0 / 0 | 100.00% / 100.00% | 15 s |
+| `internal/domain/task` | 172 / 0 / 6 | 100.00% / 96.63% | 2 min 12 s |
+
+The six `task` NOT COVERED mutants are the `break.go:55-61` ones listed above (unchanged). The thresholds in
+`.gremlins.yaml` stay at 90.0: they are shared by every package in the loop, and the lowest measured package
+(`package`, 93.48%) sets how far they can rise.
+

@@ -133,7 +133,7 @@ func (g *Readiness) Failing(ctx context.Context) []string {
 	var failing []string
 	for _, d := range g.deps {
 		if err := d.Check(checkCtx); err != nil {
-			slog.WarnContext(ctx, "readiness: dependency is not ready", "dependency", d.Name, "error", err)
+			slog.WarnContext(ctx, "readiness: dependency is not ready", "dependency", d.Name, "error", sanitizeForLog(err.Error()))
 			failing = append(failing, d.Name)
 		}
 	}
@@ -155,7 +155,7 @@ func (h *Handlers) GetReadyz(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if failing := h.Readiness.Failing(r.Context()); len(failing) > 0 {
-		writeProblem(w, http.StatusServiceUnavailable, "dependency-unavailable", "A runtime dependency is unavailable",
+		writeProblem(w, http.StatusServiceUnavailable, problemDependencyUnavailable,
 			"not ready: "+strings.Join(failing, ", "), r.URL.Path)
 		return
 	}

@@ -35,6 +35,12 @@ type bootConfig struct {
 	packViewGroup string
 	// inventoryStorageURL is INVENTORY_STORAGE_BASE_URL (ADR 0054).
 	inventoryStorageURL string
+	// transport is the material-flow-control edge (plan 05b): off by default.
+	transport transportBootConfig
+	// equipment is the equipment-requirements policy (ADR 0072): off by
+	// default, parsed and validated here. Off starts nothing; shadow and on
+	// start the facility-layout consumer (ADR 0073).
+	equipment equipmentBootConfig
 }
 
 // parseBrokers splits KAFKA_BROKERS (comma separated), trimming blanks. It
@@ -104,20 +110,56 @@ func loadBootConfig(env func(string) string) (bootConfig, error) {
 	if cfg.packViewGroup, err = parsePackViewGroup(env("PACK_VIEW_CONSUMER_GROUP"), env("PRODUCT_CLASSIFICATION_CONSUMER_GROUP")); err != nil {
 		errs = append(errs, err)
 	}
-	// PICK_BATCH_MODE (ADR 0063, D5): a typo must fail the boot, not
-	// silently run the fleet default off — unlike a tuning knob, a mode
-	// the operator believes is on but is not would poison the shadow
-	// measurements. Empty is the fleet default (off).
-	if v := env("PICK_BATCH_MODE"); v != "" {
-		if _, err := usecases.ParseBatchMode(v); err != nil {
-			errs = append(errs, fmt.Errorf("PICK_BATCH_MODE: %w", err))
-		}
+	if err := checkPickBatchMode(env("PICK_BATCH_MODE")); err != nil {
+		errs = append(errs, err)
+	}
+	// CLAIM_REQUIRES_CHECKIN (ADR 0071): a rule switch, so a typo fails the
+	// boot instead of silently running a rule the operator did not choose.
+	if _, err := parseClaimRequiresCheckIn(env("CLAIM_REQUIRES_CHECKIN")); err != nil {
+		errs = append(errs, err)
 	}
 	if cfg.inventoryStorageURL = strings.TrimSpace(env("INVENTORY_STORAGE_BASE_URL")); cfg.inventoryStorageURL == "" {
 		errs = append(errs, errNoInventoryStorage)
+	}
+	if cfg.transport, err = parseTransportBootConfig(env); err != nil {
+		errs = append(errs, err)
+	}
+	// EQUIPMENT_REQUIREMENTS, EQUIPMENT_REQUIREMENTS_SITES (ADR 0072) and
+	// FACILITY_LAYOUT_CONSUMER_GROUP (ADR 0073): a rule switch, so a typo fails
+	// the boot; unset is off.
+	if cfg.equipment, err = loadEquipmentBootConfig(env); err != nil {
+		errs = append(errs, err)
 	}
 	if err := errors.Join(errs...); err != nil {
 		return bootConfig{}, fmt.Errorf("invalid configuration: %w", err)
 	}
 	return cfg, nil
+}
+
+// checkPickBatchMode validates PICK_BATCH_MODE (ADR 0063, D5): a typo must
+// fail the boot, not silently run the fleet default off — unlike a tuning
+// knob, a mode the operator believes is on but is not would poison the
+// shadow measurements. Empty is the fleet default (off).
+func checkPickBatchMode(v string) error {
+	if v == "" {
+		return nil
+	}
+	if _, err := usecases.ParseBatchMode(v); err != nil {
+		return fmt.Errorf("PICK_BATCH_MODE: %w", err)
+	}
+	return nil
+}
+
+// parseClaimRequiresCheckIn reads CLAIM_REQUIRES_CHECKIN (ADR 0071): "true"
+// or empty (the code default) refuses a claim at a station nobody is
+// checked in at, "false" is the operator's switch back to claiming at any
+// registered station. Anything else is an error naming the variable.
+func parseClaimRequiresCheckIn(v string) (bool, error) {
+	switch v {
+	case "", "true":
+		return true, nil
+	case "false":
+		return false, nil
+	}
+	return true, fmt.Errorf("CLAIM_REQUIRES_CHECKIN: %q is not true or false", v)
 }

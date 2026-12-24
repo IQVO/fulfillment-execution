@@ -19,7 +19,7 @@ One file each in `internal/application/usecases/`.
 | # | Use case | Signature (abridged) | Raises | Endpoint |
 | --- | --- | --- | --- | --- |
 | 1 | `CreateTask` | `Execute(ctx, taskType, cpt, orderRef, required, fragile, giftWrap) (*Task, error)`; `ExecuteRelocation(ctx, cpt, orderRef, required, RelocationMove)` for RELOCATE work; `ExecuteReplenishment(ctx, cpt, orderRef, required, ReplenishmentMove)` for REPLENISH work ([ADR-0050](../adr/0050-replenish-tasks-execute-pick-face-replenishment.md)) | `TaskCreated` | `POST /tasks` (behind the `Idempotency-Key` middleware when Postgres is wired, ADR-0028; RELOCATE and REPLENISH are not creatable there); also the `WorkReleased` consumer and `ArriveAtRebin` |
-| 2 | `ClaimNext` | `Execute(ctx, stationId, taskType) (*Task, error)` | `TaskClaimed` | `POST /stations/{stationId}/task-claims` |
+| 2 | `ClaimNext` | `Execute(ctx, stationId, taskType) (*Task, error)`; with `RequireCheckIn` (`CLAIM_REQUIRES_CHECKIN=true`) an empty station is refused with `ErrStationNotCheckedIn` ([ADR-0071](../adr/0071-work-is-claimed-only-at-a-checked-in-station.md)) | `TaskClaimed` | `POST /stations/{stationId}/task-claims` |
 | 3 | `RenewLease` | `Execute(ctx, taskId, stationId) error` | — | `POST /tasks/{id}/lease-renewals` |
 | 4 | `CompleteTask` | `Execute(ctx, taskId, stationId) error`; `ExecuteWith(ctx, taskId, stationId, RelocationConfirmation) error` for a RELOCATE task ([ADR-0047](../adr/0047-relocate-tasks-execute-slot-plan-moves.md)) or a REPLENISH task ([ADR-0050](../adr/0050-replenish-tasks-execute-pick-face-replenishment.md)) | `TaskCompleted` (a RELOCATE task's carries the executed move: `sku`, `from_bin`, `to_bin`, `quantity`, `relocation_ref`; a REPLENISH task's the same with `request_ref`) | `POST /tasks/{id}/completions` (optional `quantity`, `fromBin`, `toBin`); MCP `complete_task` (same optional inputs) |
 | 5 | `SealPackage` | `Execute(ctx, taskId, stationId, contents) (*Package, error)` | `PackageSealed` | `POST /tasks/{id}/package-seals` |
@@ -217,8 +217,9 @@ published.
 
 ## The outbound ports
 
-All in `internal/application/ports/ports.go` (plus the deliberately
-unimplemented `EquipmentCommandPort` in `equipment.go`, ADR-0015). The
+All in `internal/application/ports/ports.go` (plus the
+`EquipmentCommandPort` in `equipment.go`, ADR-0015, implemented by the
+material-flow-control REST adapter, ADR-0067). The
 application layer depends on these interfaces; adapters implement them.
 
 | Port | Methods | Implemented by |

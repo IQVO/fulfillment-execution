@@ -467,17 +467,31 @@ func workReleasedData(now time.Time, table *godog.Table) (map[string]any, error)
 			data[key] = value == "true"
 		case "case_break.lpn", "case_break.sku", "case_break.loose_bin", "case_break.pick_task_id":
 			// The nested WorkReleased.data.case_break object (ADR 0054).
-			nested, _ := data["case_break"].(map[string]any)
-			if nested == nil {
-				nested = make(map[string]any)
-				data["case_break"] = nested
+			nestedMember(data, "case_break", key, value)
+		case "pick.sku", "pick.unit", "pick.site_id", "pick.from_bin", "pick.container_id":
+			// The nested WorkReleased.data.pick object (ADR 0054; container_id W0.3a).
+			nestedMember(data, "pick", key, value)
+		case "pick.quantity":
+			n, err := strconv.Atoi(value)
+			if err != nil {
+				return nil, fmt.Errorf("pick.quantity %q: %w", value, err)
 			}
-			nested[strings.TrimPrefix(key, "case_break.")] = value
+			nestedMember(data, "pick", key, n)
 		default:
 			data[key] = value
 		}
 	}
 	return data, nil
+}
+
+// nestedMember sets data[object][<key without the "object." prefix>].
+func nestedMember(data map[string]any, object, key string, value any) {
+	nested, _ := data[object].(map[string]any)
+	if nested == nil {
+		nested = make(map[string]any)
+		data[object] = nested
+	}
+	nested[strings.TrimPrefix(key, object+".")] = value
 }
 
 func (w *world) deliverWorkReleased(raw []byte) error {
