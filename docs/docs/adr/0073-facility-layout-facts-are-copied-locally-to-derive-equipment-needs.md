@@ -119,8 +119,8 @@ facility-layout's `apis/asyncapi.yaml`):
 - **A slot registered with no unit has no row,** which the derivation reads as "not a pallet slot".
 - **Producer coupling.** The consumed shape is the producer's own and is pinned byte for byte; a producer
   change that is not additive turns the pinned-contract gate red here before it reaches a deployment.
-  The producer's `x-no-consumer-reason` on the profile message becomes removable once this consumer is
-  merged; that is facility-layout's follow-up.
+  The producer has since dropped its `x-no-consumer-reason` on the profile message (it names this
+  consumer now), and the pin was refreshed to that spec.
 - **The refreshed REST pin.** facility-layout's OpenAPI document, which this repository also pins for the
   work-center check of [ADR-0024](./0024-station-location-code-and-workcenter-role-check.md), gained the
   access-profile route in the same producer change. The copy was refreshed to keep the gate green (a
