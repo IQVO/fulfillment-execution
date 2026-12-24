@@ -22,6 +22,10 @@ type CreateTask struct {
 	// creator knows its container (plan 05b). Nil: tasks are created as
 	// they always were.
 	Transport *RequestTransport
+	// Needs, when non-nil, derives the equipment a new task needs from the
+	// layout copies before it is saved (ADR 0072). Nil means the policy is
+	// off: tasks are created as they always were and no copy is read.
+	Needs *NeedsDeriver
 }
 
 // Execute creates and persists the task, then publishes TaskCreated. fragile
@@ -119,6 +123,12 @@ func (uc *CreateTask) ExecuteReplenishmentFor(ctx context.Context, cpt shared.CP
 }
 
 func (uc *CreateTask) save(ctx context.Context, t *task.Task, in TransportInput) (*task.Task, error) {
+	// The needs are stamped while the task is still Pending, before the
+	// transport edge may move it to AwaitingContainer, and a failed derivation
+	// fails the creation with nothing saved or published.
+	if err := uc.Needs.Apply(ctx, t); err != nil {
+		return nil, err
+	}
 	now := uc.Clock.Now()
 	var cmd *ports.TransportCommand
 	if uc.Transport != nil {

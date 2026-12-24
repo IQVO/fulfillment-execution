@@ -4,23 +4,36 @@ import (
 	"context"
 
 	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
 	"github.com/claudioed/fulfillment-execution/internal/application/ports"
+	"github.com/claudioed/fulfillment-execution/internal/domain/shared"
 	"github.com/claudioed/fulfillment-execution/internal/domain/task"
 )
 
+// needKey carries the equipment need (access:LIFT_HIGH, hu:pallet) on the
+// derivation counter. It is a value of the closed capability vocabulary of
+// ADR 0072, never an id.
+const needKey = attribute.Key("equipment.need")
+
 // EquipmentMetrics is the outbound adapter satisfying
-// ports.EquipmentClaimObserver (ADR 0072): what the equipment rule did at
-// claim time, as OTel counters. Task types and nothing else are attributes;
-// no station, occupant or unit id ever becomes a label.
+// ports.EquipmentClaimObserver and ports.EquipmentNeedsObserver (ADR 0072):
+// what the equipment rule did at claim time and at creation, as OTel
+// counters. Task types and the need are the only attributes; no station,
+// occupant, unit or task id ever becomes a label.
 type EquipmentMetrics struct {
-	refused     metric.Int64Counter
-	wouldRefuse metric.Int64Counter
-	readFailed  metric.Int64Counter
+	refused       metric.Int64Counter
+	wouldRefuse   metric.Int64Counter
+	readFailed    metric.Int64Counter
+	needDerived   metric.Int64Counter
+	needsReadFail metric.Int64Counter
 }
 
-var _ ports.EquipmentClaimObserver = (*EquipmentMetrics)(nil)
+var (
+	_ ports.EquipmentClaimObserver = (*EquipmentMetrics)(nil)
+	_ ports.EquipmentNeedsObserver = (*EquipmentMetrics)(nil)
+)
 
 // NewEquipmentMetrics creates the counters on the global MeterProvider.
 func NewEquipmentMetrics() (*EquipmentMetrics, error) {
@@ -43,7 +56,19 @@ func NewEquipmentMetrics() (*EquipmentMetrics, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &EquipmentMetrics{refused: refused, wouldRefuse: wouldRefuse, readFailed: readFailed}, nil
+	needDerived, err := meter.Int64Counter("fulfillment.equipment.needs_derived",
+		metric.WithDescription("Equipment needs the creation-time derivation found under `shadow` (nothing was stamped), by task type and need."),
+		metric.WithUnit("{need}"))
+	if err != nil {
+		return nil, err
+	}
+	needsReadFail, err := meter.Int64Counter("fulfillment.equipment.needs_read_failures",
+		metric.WithDescription("Creation-time derivations that could not read a layout copy: failed under `on`, skipped under `shadow`, by task type."),
+		metric.WithUnit("{read}"))
+	if err != nil {
+		return nil, err
+	}
+	return &EquipmentMetrics{refused: refused, wouldRefuse: wouldRefuse, readFailed: readFailed, needDerived: needDerived, needsReadFail: needsReadFail}, nil
 }
 
 func (m *EquipmentMetrics) ClaimRefused(ctx context.Context, taskType task.Type) {
@@ -56,4 +81,12 @@ func (m *EquipmentMetrics) ClaimWouldRefuse(ctx context.Context, taskType task.T
 
 func (m *EquipmentMetrics) GrantsReadFailed(ctx context.Context) {
 	m.readFailed.Add(ctx, 1)
+}
+
+func (m *EquipmentMetrics) NeedDerived(ctx context.Context, taskType task.Type, need shared.Capability) {
+	m.needDerived.Add(ctx, 1, metric.WithAttributes(taskTypeKey.String(string(taskType)), needKey.String(string(need))))
+}
+
+func (m *EquipmentMetrics) NeedsReadFailed(ctx context.Context, taskType task.Type) {
+	m.needsReadFail.Add(ctx, 1, metric.WithAttributes(taskTypeKey.String(string(taskType))))
 }
