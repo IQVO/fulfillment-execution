@@ -77,7 +77,7 @@ func (d *NeedsDeriver) Apply(ctx context.Context, t *task.Task) error {
 			return fmt.Errorf("derive equipment needs of task %s: %w", logSafe(string(t.Id())), view.err)
 		}
 		d.logger().WarnContext(ctx, "equipment needs not derived (shadow): a layout copy could not be read",
-			"task_id", logSafe(string(t.Id())), "task_type", string(t.Type()), "error", logSafe(view.err.Error()))
+			"task_id", logSafe(string(t.Id())), "task_type", logSafe(string(t.Type())), "error", logSafe(view.err.Error()))
 		return nil
 	}
 	if len(needs) == 0 {
@@ -103,8 +103,12 @@ func (d *NeedsDeriver) countShadow(ctx context.Context, t *task.Task, needs shar
 			d.Observer.NeedDerived(ctx, t.Type(), shared.Capability(n))
 		}
 	}
+	safe := make([]string, 0, len(names))
+	for _, n := range names {
+		safe = append(safe, logSafe(n))
+	}
 	d.logger().DebugContext(ctx, "equipment needs derived (shadow): not stamped",
-		"task_id", logSafe(string(t.Id())), "task_type", string(t.Type()), "needs", names)
+		"task_id", logSafe(string(t.Id())), "task_type", logSafe(string(t.Type())), "needs", safe)
 }
 
 // copyLayout answers equipmentneed.LayoutView from the two read ports for ONE
