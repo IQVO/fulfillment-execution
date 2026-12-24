@@ -40,3 +40,15 @@ type EquipmentClaimObserver interface {
 	// the registered capabilities only.
 	GrantsReadFailed(ctx context.Context)
 }
+
+// EquipmentNeedsObserver records what the creation-time derivation did
+// (ADR 0072 decision 5). Every method is a counter; a nil observer records
+// nothing.
+type EquipmentNeedsObserver interface {
+	// NeedDerived counts one equipment need the derivation found for a new
+	// task of that type while the policy is shadow: nothing was stamped.
+	NeedDerived(ctx context.Context, taskType task.Type, need shared.Capability)
+	// NeedsReadFailed counts a derivation that could not read a layout copy.
+	// Under shadow the creation went on without it; under on it failed.
+	NeedsReadFailed(ctx context.Context, taskType task.Type)
+}

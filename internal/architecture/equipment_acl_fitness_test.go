@@ -182,6 +182,7 @@ var equipmentNeedFiles = []string{
 	"application/ports/equipment_grants.go",
 	"application/usecases/claim_equipment.go",
 	"application/usecases/needs_deriver.go",
+	"observability/equipment_metrics.go",
 }
 
 // equipmentNeedDirs are whole packages of the equipment-need rules, relative to internal/.
