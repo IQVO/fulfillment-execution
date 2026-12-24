@@ -68,6 +68,11 @@ type world struct {
 	// transport is the plan 05b transport edge of the scenario (nil until
 	// a step sets the material-flow-control mode); see steps_transport_test.go.
 	transport *transportState
+
+	// needs is the layout copy and the derivation counters of the creation-time
+	// equipment-needs scenarios (steps_needs_derivation_test.go); nil until a
+	// step touches it.
+	needs *needsState
 }
 
 // reset builds a brand-new service (fresh in-memory repos, fresh event
@@ -129,6 +134,7 @@ func (w *world) reset() {
 	w.packageId = ""
 	w.sealBody = nil
 	w.transport = nil
+	w.needs = nil
 }
 
 // call issues a real HTTP request against the running server and returns the
@@ -752,6 +758,7 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	w.registerTransportSteps(sc)
 	w.registerClaimCheckInSteps(sc)
 	w.registerClaimEquipmentSteps(sc)
+	w.registerNeedsDerivationSteps(sc)
 }
 
 // TestFeatures runs every Gherkin scenario under features/ as a Go test.
