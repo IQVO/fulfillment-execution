@@ -165,7 +165,10 @@ func run(ctx context.Context) error {
 	}
 	defer transport.close()
 
-	createTask := newCreateTask(storage, publisher, transport.request)
+	createTask, err := wireCreateTask(cfg.equipment, storage, publisher, transport.request, wired.layout, logger)
+	if err != nil {
+		return err
+	}
 	srv := newHTTPServer(storage, publisher, clock, metrics, wired.lookups, wired.interleaving.lookup, createTask, readiness, logger, getenv("HTTP_ADDR", ":8080"), buildWorkPlanningClient(logger, os.Getenv("WORK_PLANNING_A2A_URL")), transport.request)
 
 	// ApplyWorkReleased wraps the same CreateTask the HTTP surface uses,
