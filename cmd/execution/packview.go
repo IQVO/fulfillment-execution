@@ -84,18 +84,22 @@ func startPackLevelConsumer(consumer *inboundkafka.PackLevelConsumer, ctx contex
 	return done
 }
 
-// lookupConsumers are the done channels of the three local-copy consumers
-// (product classification, interleaving hints, pack levels).
+// lookupConsumers are the done channels of the local-copy consumers (product
+// classification, interleaving hints, pack levels, and the facility-layout
+// copy). layout is nil while the equipment policy is off: that consumer does
+// not exist, so it is neither watched for death nor awaited at shutdown.
 type lookupConsumers struct {
 	classification, interleaving, packView <-chan struct{}
+	layout                                 <-chan struct{}
 }
 
-// startLookupConsumers starts the three local-copy consumers in the
-// background; each channel closes once its loop has returned.
-func startLookupConsumers(ctx context.Context, logger *slog.Logger, c classificationWiring, i interleavingWiring, p packViewWiring) lookupConsumers {
+// startLookupConsumers starts the local-copy consumers in the background; each
+// channel closes once its loop has returned.
+func startLookupConsumers(ctx context.Context, logger *slog.Logger, c classificationWiring, i interleavingWiring, p packViewWiring, l layoutCopyWiring) lookupConsumers {
 	return lookupConsumers{
 		classification: startProductClassifiedConsumer(c.consumer, ctx, logger),
 		interleaving:   startInterleavingHintConsumer(i.consumer, ctx, logger),
 		packView:       startPackLevelConsumer(p.consumer, ctx, logger),
+		layout:         startFacilityLayoutConsumer(l, ctx, logger),
 	}
 }

@@ -729,6 +729,23 @@ subscriptions:
       process: task-claiming
       useCases: [ApplyInterleavingHint]
       purpose: "Keep one active advisory hint per station that claimNext uses only as a tie-break inside a priority band (ADR-0051)."
+  - id: consume-facility-layout-aisle-and-slot-events
+    operation:
+      asset: facility-layout/asyncapi    # pinned: internal/adapters/inbound/kafka/testdata/facility-layout.asyncapi.yaml
+      id: onFacilityEvent
+      consumerOperation: receiveFacilityLayoutEvents   # this repo's apis/asyncapi.yaml
+      event:
+        channel: warehouse.facility.events
+        types:
+          - com.warehouse.wms.facility-layout.aisle.AisleAccessProfileDeclared
+          - com.warehouse.wms.facility-layout.locationslot.LocationSlotRegistered
+          - com.warehouse.wms.facility-layout.locationslot.LocationSlotHandlingUnitDeclared
+          - com.warehouse.wms.facility-layout.locationslot.LocationSlotDecommissioned
+    business:
+      capability: execution.task-claiming
+      process: task-claiming
+      useCases: [ApplyFacilityLayoutEvent]
+      purpose: "Keep the local copy of the aisle access profile and the slot handling unit that decides which equipment a task needs; the consumer runs only while EQUIPMENT_REQUIREMENTS is shadow or on (ADR-0073)."
   - id: consume-material-flow-control-transport-facts
     operation:
       asset: material-flow-control/asyncapi    # pinned: internal/adapters/inbound/kafka/testdata/material-flow-control.asyncapi.yaml (3.x: one send operation per fact; the five types below are the ones this service consumes, ADR-0067 D6)

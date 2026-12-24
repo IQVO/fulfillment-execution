@@ -196,12 +196,15 @@ func TestLoadBootConfig_EquipmentRequirementsLeaveTheRestAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	on, err := loadBootConfig(validEnv(map[string]string{"EQUIPMENT_REQUIREMENTS": "on", "EQUIPMENT_REQUIREMENTS_SITES": "WH1, WH2"}))
+	on, err := loadBootConfig(validEnv(map[string]string{"EQUIPMENT_REQUIREMENTS": "on", "EQUIPMENT_REQUIREMENTS_SITES": "WH1, WH2", "FACILITY_LAYOUT_CONSUMER_GROUP": "g-layout"}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if on.equipment.mode != equipmentOn || !reflect.DeepEqual(on.equipment.sites, []string{"WH1", "WH2"}) {
 		t.Fatalf("equipment = %+v", on.equipment)
+	}
+	if on.equipment.layoutGroup != "g-layout" {
+		t.Fatalf("layout group = %q", on.equipment.layoutGroup)
 	}
 	on.equipment = base.equipment
 	if !reflect.DeepEqual(on, base) {

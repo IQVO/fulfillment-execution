@@ -137,6 +137,16 @@ checkin_over="$(render --set-json 'extraEnv=[{"name":"CLAIM_REQUIRES_CHECKIN","v
 tuned_equipment="$(render --set config.equipmentRequirements=shadow --set-string config.equipmentRequirementsSites='WH1\,WH2' --show-only templates/deployment.yaml)"
 [[ "$(env_value "$tuned_equipment" EQUIPMENT_REQUIREMENTS)" == "shadow" ]] || fail "config.equipmentRequirements is not rendered"
 [[ "$(env_value "$tuned_equipment" EQUIPMENT_REQUIREMENTS_SITES)" == "WH1,WH2" ]] || fail "config.equipmentRequirementsSites is not rendered"
+[[ "$(env_value "$api_deployment" FACILITY_LAYOUT_CONSUMER_GROUP)" == "fulfillment-execution-facility-layout" ]] \
+  || fail "FACILITY_LAYOUT_CONSUMER_GROUP must render by default (ADR 0073)"
+[[ "$(env_value "$tuned_equipment" FACILITY_LAYOUT_CONSUMER_GROUP)" == "fulfillment-execution-facility-layout" ]] \
+  || fail "FACILITY_LAYOUT_CONSUMER_GROUP must render with the policy shadow"
+tuned_layout_group="$(render --set config.facilityLayoutConsumerGroup=g-layout --show-only templates/deployment.yaml)"
+[[ "$(env_value "$tuned_layout_group" FACILITY_LAYOUT_CONSUMER_GROUP)" == "g-layout" ]] || fail "config.facilityLayoutConsumerGroup is not rendered"
+layout_over="$(render --set config.facilityLayoutConsumerGroup=g-values \
+  --set-json 'extraEnv=[{"name":"FACILITY_LAYOUT_CONSUMER_GROUP","value":"g-extra"}]' --show-only templates/deployment.yaml)"
+[[ "$(env_value "$layout_over" FACILITY_LAYOUT_CONSUMER_GROUP)" == "g-extra" ]] || fail "extraEnv must win for FACILITY_LAYOUT_CONSUMER_GROUP"
+[[ "$(grep -cE "^ {12}- name: FACILITY_LAYOUT_CONSUMER_GROUP\$" <<<"$layout_over")" == "1" ]] || fail "extraEnv override of FACILITY_LAYOUT_CONSUMER_GROUP must not duplicate the env entry"
 equipment_over="$(render --set config.equipmentRequirements=shadow --set-string config.equipmentRequirementsSites='WH1' \
   --set-json 'extraEnv=[{"name":"EQUIPMENT_REQUIREMENTS","value":"on"},{"name":"EQUIPMENT_REQUIREMENTS_SITES","value":"WH9"}]' --show-only templates/deployment.yaml)"
 for pair in "EQUIPMENT_REQUIREMENTS:on" "EQUIPMENT_REQUIREMENTS_SITES:WH9"; do
