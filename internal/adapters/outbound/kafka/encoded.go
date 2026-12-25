@@ -93,7 +93,10 @@ func (s *RelaySink) Send(ctx context.Context, msgs ...Encoded) error {
 		km.Topic = m.Topic
 		out = append(out, km)
 	}
-	if err := s.Writer.WriteMessages(ctx, out...); err != nil {
+	spans := startPublishSpans(ctx, out)
+	err := s.Writer.WriteMessages(ctx, out...)
+	endPublishSpans(spans, err)
+	if err != nil {
 		return fmt.Errorf("kafka: relay %d message(s): %w", len(out), err)
 	}
 	return nil

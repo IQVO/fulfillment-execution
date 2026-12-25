@@ -160,7 +160,7 @@ func (c *FacilityLayoutConsumer) handleUntilDone(ctx context.Context, msg kafkag
 			return false
 		}
 		wait := policy.NextBackOff()
-		c.logger.ErrorContext(ctx, "applying a facility-layout event failed; retrying the same message",
+		c.logger.ErrorContext(spanContextOf(ctx, err), "applying a facility-layout event failed; retrying the same message",
 			"topic", msg.Topic, "partition", msg.Partition, "offset", msg.Offset, "retry_in", wait.String(), "error", sanitizeErr(err))
 		select {
 		case <-ctx.Done():

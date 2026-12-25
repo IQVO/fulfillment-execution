@@ -22,10 +22,62 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"strings"
+	"time"
+
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+
+	"github.com/claudioed/fulfillment-execution/internal/observability"
 )
 
 func main() {
-	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
-	r := runner{client: &http.Client{}, logger: logger, sleep: sleepCtx}
+	logger := newLogger(os.Getenv("LOG_LEVEL"))
+	slog.SetDefault(logger)
+
+	serviceName := os.Getenv("OTEL_SERVICE_NAME")
+	if serviceName == "" {
+		serviceName = "fulfillment-execution-sweep"
+	}
+	shutdown, err := observability.Setup(context.Background(), serviceName, observability.ServiceVersion(), observability.Endpoint())
+	if err != nil {
+		logger.Warn("opentelemetry setup degraded", "error", err)
+	}
+	flush := func() {
+		if shutdown == nil {
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), flushTimeout)
+		defer cancel()
+		if err := shutdown(ctx); err != nil {
+			logger.Warn("opentelemetry shutdown failed", "error", err)
+		}
+	}
+
+	r := runner{client: newClient(), logger: logger, sleep: sleepCtx, flush: flush}
 	os.Exit(r.runMain(context.Background(), os.LookupEnv))
+}
+
+// flushTimeout bounds the final export; it sits inside the Job's deadline.
+const flushTimeout = 3 * time.Second
+
+// newClient traces the sweep POST and propagates its context to the API. The
+// sidecar quit is not traced: it happens after the telemetry flush.
+func newClient() *http.Client {
+	return &http.Client{Transport: otelhttp.NewTransport(http.DefaultTransport,
+		otelhttp.WithFilter(func(r *http.Request) bool { return r.URL.Path != "/quitquitquit" }))}
+}
+
+// newLogger is the JSON logger with trace ids, honouring LOG_LEVEL.
+func newLogger(level string) *slog.Logger {
+	var lvl slog.Level
+	switch strings.ToLower(level) {
+	case "debug":
+		lvl = slog.LevelDebug
+	case "warn", "warning":
+		lvl = slog.LevelWarn
+	case "error":
+		lvl = slog.LevelError
+	}
+	return slog.New(observability.NewSlogHandler(
+		slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: lvl})))
 }

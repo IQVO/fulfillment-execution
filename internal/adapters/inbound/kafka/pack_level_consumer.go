@@ -232,7 +232,7 @@ func (c *PackLevelConsumer) handleUntilDone(ctx context.Context, msg kafkago.Mes
 			return false
 		}
 		wait := policy.NextBackOff()
-		c.logger.ErrorContext(ctx, "applying a pack-level event failed; retrying the same message",
+		c.logger.ErrorContext(spanContextOf(ctx, err), "applying a pack-level event failed; retrying the same message",
 			"topic", msg.Topic, "partition", msg.Partition, "offset", msg.Offset, "retry_in", wait.String(), "error", sanitizeErr(err))
 		select {
 		case <-ctx.Done():
@@ -265,7 +265,7 @@ func decodePackLevel(raw []byte) (usecases.PackLevelRequest, bool, error) {
 	switch e.Type() {
 	case TypeProductPackLevelDeclared:
 		var data ProductPackLevelDeclaredData
-		if err := e.DataAs(&data); err != nil {
+		if err := cloudevents.DataAs(e, &data); err != nil {
 			return usecases.PackLevelRequest{}, false, fmt.Errorf("%w: event %s: %w", ErrInvalidPackLevel, e.ID(), err)
 		}
 		rec, err := declaredRecord(data)
@@ -275,7 +275,7 @@ func decodePackLevel(raw []byte) (usecases.PackLevelRequest, bool, error) {
 		return usecases.PackLevelRequest{EventId: e.ID(), Record: rec}, true, nil
 	case TypeProductPackLevelRetired:
 		var data ProductPackLevelRetiredData
-		if err := e.DataAs(&data); err != nil {
+		if err := cloudevents.DataAs(e, &data); err != nil {
 			return usecases.PackLevelRequest{}, false, fmt.Errorf("%w: event %s: %w", ErrInvalidPackLevel, e.ID(), err)
 		}
 		g, err := gs1.ParseGTIN(data.GTIN)
@@ -303,7 +303,7 @@ func declaredRecord(data ProductPackLevelDeclaredData) (ports.PackRecord, error)
 	switch level {
 	case task.PackLevelEach, task.PackLevelInner, task.PackLevelCase, task.PackLevelPallet:
 	default:
-		return ports.PackRecord{}, fmt.Errorf("unknown level %q", data.Level)
+		return ports.PackRecord{}, errors.New("unknown level")
 	}
 	g, err := gs1.ParseGTIN(data.GTIN)
 	if err != nil {

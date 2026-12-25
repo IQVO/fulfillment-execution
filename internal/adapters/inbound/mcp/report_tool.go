@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"time"
 
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -75,7 +77,7 @@ type ReportsRESTClient struct {
 // at baseURL. A nil httpClient falls back to a client with a sane timeout.
 func NewReportsRESTClient(baseURL string, httpClient *http.Client) *ReportsRESTClient {
 	if httpClient == nil {
-		httpClient = &http.Client{Timeout: 10 * time.Second}
+		httpClient = &http.Client{Timeout: 10 * time.Second, Transport: otelhttp.NewTransport(http.DefaultTransport)}
 	}
 	return &ReportsRESTClient{baseURL: baseURL, http: httpClient}
 }

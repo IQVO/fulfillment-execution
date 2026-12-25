@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+
 	"github.com/claudioed/fulfillment-execution/internal/application/ports"
 )
 
@@ -45,7 +47,7 @@ type Client struct {
 // DefaultTimeout.
 func NewClient(baseURL string, doer HTTPDoer) *Client {
 	if doer == nil {
-		doer = &http.Client{Timeout: DefaultTimeout}
+		doer = &http.Client{Timeout: DefaultTimeout, Transport: otelhttp.NewTransport(http.DefaultTransport)}
 	}
 	return &Client{baseURL: strings.TrimRight(baseURL, "/"), doer: doer}
 }

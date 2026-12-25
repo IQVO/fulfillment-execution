@@ -66,17 +66,22 @@ type completeTaskArgs struct {
 // skill run is exactly one request mapped to one answer (ADR-0059).
 func answer(deps Deps, ctx context.Context, ec *a2asrv.ExecutorContext) a2a.Event {
 	req, problem := parseSkillRequest(ec)
+	// The skill id is client-chosen: only a known one reaches the span.
+	skill := "unknown"
+	if req.Skill == skillBacklogStatus || req.Skill == skillCompleteTask {
+		skill = req.Skill
+	}
+	ctx, span := otel.Tracer(tracerName).Start(ctx, "a2a.skill "+skill)
+	defer span.End()
+	span.SetAttributes(attribute.String("a2a.skill", skill))
 	if problem != nil {
+		span.SetStatus(codes.Error, problem.Title)
 		return reply(ec, envelope{Skill: "", Problem: problem}, problem.summary())
 	}
 
-	ctx, span := otel.Tracer(tracerName).Start(ctx, "a2a.skill "+req.Skill)
-	defer span.End()
-	span.SetAttributes(attribute.String("a2a.skill", req.Skill))
-
 	dto, problem := run(deps, ctx, req)
 	if problem != nil {
-		span.SetStatus(codes.Error, problem.Detail)
+		span.SetStatus(codes.Error, problem.Title)
 		return reply(ec, envelope{Skill: req.Skill, Problem: problem}, problem.summary())
 	}
 	return reply(ec, envelope{Skill: req.Skill, Data: dto}, dto.Summary())

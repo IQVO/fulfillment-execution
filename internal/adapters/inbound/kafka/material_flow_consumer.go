@@ -145,6 +145,7 @@ func (c *MaterialFlowConsumer) settle(ctx context.Context, msg kafkago.Message) 
 		if err = c.Handle(ctx, msg); err == nil {
 			return true
 		}
+		ctx := spanContextOf(ctx, err)
 		if isPoison(err) {
 			break
 		}
@@ -162,7 +163,7 @@ func (c *MaterialFlowConsumer) settle(ctx context.Context, msg kafkago.Message) 
 	if ctx.Err() != nil {
 		return false
 	}
-	c.deadLetter(ctx, msg, err)
+	c.deadLetter(spanContextOf(ctx, err), msg, err)
 	return true
 }
 
