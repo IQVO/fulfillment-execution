@@ -21,6 +21,7 @@ code on `develop` and from the consumers' own code, not from intent.
 | Consume (opt-in) | `warehouse.material-flow-control.events` | `TransportAccepted`, `TransportRejected`, `ContainerArrivedAtStation`, `TransportCompleted`, `TransportFailed` (only these five) | `internal/adapters/inbound/kafka/material_flow_consumer.go` | `MATERIAL_FLOW_CONTROL_CONSUMER_GROUP` (default `fulfillment-execution.material-flow-control-events`), only with `MATERIAL_FLOW_CONTROL_MODE=http`; DLQ `warehouse.material-flow-control.events.dlq` |
 | Consume (opt-in) | `warehouse.task-interleaving.events` | `InterleavingHintIssued` | `internal/adapters/inbound/kafka/interleaving_hint_consumer.go`, only when `TASK_INTERLEAVING_MODE=kafka` | `TASK_INTERLEAVING_CONSUMER_GROUP` (no default; required) |
 | Consume (opt-in) | `warehouse.facility.events` | `AisleAccessProfileDeclared`, `LocationSlotRegistered`, `LocationSlotHandlingUnitDeclared`, `LocationSlotDecommissioned` (only these four) | `internal/adapters/inbound/kafka/facility_layout_consumer.go`, only while `EQUIPMENT_REQUIREMENTS` is `shadow` or `on` | `FACILITY_LAYOUT_CONSUMER_GROUP` (no default in the binary; required then); a new group starts at the **earliest** offset |
+| Consume (opt-in) | `warehouse.equipment-management.events` | `EquipmentSignedOn`, `EquipmentSignedOff`, `EquipmentAvailabilityChanged` (only these three) | `internal/adapters/inbound/kafka/equipment_consumer.go`, only while `EQUIPMENT_REQUIREMENTS` is `shadow` or `on` | `EQUIPMENT_CONSUMER_GROUP` (no default in the binary; required then); a new group starts at the **earliest** offset |
 | Consume (opt-in) | `warehouse.process-path-management.events` | process-path catalogue events | `internal/adapters/outbound/kafkacatalog`, only when `PATH_CATALOGUE_SOURCE=kafka` | a fresh group per process: full replay on every boot |
 | Publish | `warehouse.fulfillment.events` | `TaskAvailable`, `TaskClaimed`, `TaskCompleted`, `TaskCPTMissed`, `PackageManifested`, `PackageDiverted`, `WeightDiscrepancyDetected` ([ADR-0053](../adr/0053-promote-package-exception-facts-to-integration-topic.md)), `TransferPicked`, `TransferDispatched`, `TransferArrived` | `internal/adapters/outbound/kafka/publisher.go` | – |
 | Publish | `warehouse.work-planning.events.dlq` | failed / poison `WorkReleased` | `consumer.go` (`DeadLetterTopic`), only when `EVENT_PUBLISHER=kafka` | – |
@@ -135,6 +136,25 @@ Published Language. `com.warehouse.wms.facility-layout.aisle.AisleAccessProfileD
 copy already holds for its aisle or slot is ignored, never an error. A payload that breaks the pinned
 contract is logged and committed past; any other failure retries the same message with backoff (200ms
 to 5s) until it succeeds. The copy is read when a task is created to derive the equipment the task needs
+([ADR-0072](../adr/0072-tasks-need-equipment-derived-at-creation-matched-at-claim.md)).
+
+## Inbound: equipment-management's sessions and unit status
+
+Only while `EQUIPMENT_REQUIREMENTS` is `shadow` or `on`
+([ADR-0074](../adr/0074-equipment-sessions-and-unit-status-are-copied-locally-to-grant-station-capabilities.md));
+`off` starts no consumer. The consumer reads `warehouse.equipment-management.events` under
+`EQUIPMENT_CONSUMER_GROUP` and dispatches on the full type, applying exactly three of the six types the
+producer publishes. `com.warehouse.wms.equipment-management.session.EquipmentSignedOn` (key and `subject` =
+the unit id) stores an open session of `equipment_session_copy` (keyed by `session_id`, with the
+capability snapshot, the station and the opaque associate) and the unit status it carries;
+`...session.EquipmentSignedOff` ends the session, whatever the reason; `...equipmentunit.EquipmentAvailabilityChanged`
+stores the unit status. The unit status of `equipment_unit_copy` is replaced only by an equal or higher
+`version` (the events of one command share their version); a session is never reopened by a late
+sign-on. The producer spells a capability lower case with hyphens (`access:lift-high`); the decoder
+turns an access value into this service's class token (`access:LIFT_HIGH`) and keeps `hu:` and `equip:`
+values as published. A payload that breaks the pinned contract is logged and committed past; any other
+failure retries the same message with backoff (200ms to 5s) until it succeeds. The copy is read at claim
+time through `ports.EquipmentGrants`
 ([ADR-0072](../adr/0072-tasks-need-equipment-derived-at-creation-matched-at-claim.md)).
 
 Every message on every one of these topics is a **CloudEvents 1.0** event in
