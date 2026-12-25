@@ -9,7 +9,7 @@ package architecture
 //     may import internal/adapters/outbound/memory (or anything below it), nor
 //     the log/buffered/multi publishers of internal/adapters/outbound/events,
 //     nor reference the in-memory / permissive copies that live inside the
-//     productclassificationcopy, interleavinghintcopy and layoutcopy adapter packages.
+//     productclassificationcopy, interleavinghintcopy, layoutcopy and equipmentcopy adapter packages.
 //     Without this rule a cmd can fall back to them when DATABASE_URL is
 //     unset, start no relay without KAFKA_BROKERS and leave every consumer off
 //     by default, so a misconfigured deployment comes up "healthy" and
@@ -48,6 +48,7 @@ var forbiddenCopySymbols = map[string][]string{
 	"/internal/adapters/outbound/productclassificationcopy": {"NewMemoryStore", "MemoryStore", "NewPermissiveLookup", "PermissiveLookup"},
 	"/internal/adapters/outbound/interleavinghintcopy":      {"NewMemoryStore", "MemoryStore"},
 	"/internal/adapters/outbound/layoutcopy":                {"NewMemoryStore", "MemoryStore"},
+	"/internal/adapters/outbound/equipmentcopy":             {"NewMemoryStore", "MemoryStore"},
 }
 
 // isTestDoubleImport reports whether path is the memory adapter package (or a
@@ -173,15 +174,20 @@ var _ = interleavinghintcopy.NewMemoryStore()`, 1},
 		{"an in-memory layout copy is flagged", `package main
 import "example.com/svc/internal/adapters/outbound/layoutcopy"
 var _ = layoutcopy.NewMemoryStore()`, 1},
+		{"an in-memory equipment copy is flagged", `package main
+import "example.com/svc/internal/adapters/outbound/equipmentcopy"
+var _ = equipmentcopy.NewMemoryStore()`, 1},
 		{"the Postgres copies pass", `package main
 import (
+	"example.com/svc/internal/adapters/outbound/equipmentcopy"
 	"example.com/svc/internal/adapters/outbound/interleavinghintcopy"
 	"example.com/svc/internal/adapters/outbound/layoutcopy"
 	"example.com/svc/internal/adapters/outbound/productclassificationcopy"
 )
 var _ = productclassificationcopy.NewPostgresStore
 var _ = interleavinghintcopy.NewPostgresStore
-var _ = layoutcopy.NewPostgresStore`, 0},
+var _ = layoutcopy.NewPostgresStore
+var _ = equipmentcopy.NewPostgresStore`, 0},
 		{"the production adapters pass", `package main
 import (
 	"example.com/svc/internal/adapters/outbound/postgres"
