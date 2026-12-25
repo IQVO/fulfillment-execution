@@ -236,6 +236,12 @@ config:
   # always renders it so flipping the mode is one value. A new group starts at
   # the earliest offset (the copy receives the whole history). extraEnv wins.
   facilityLayoutConsumerGroup: "fulfillment-execution-facility-layout"
+  # EQUIPMENT_CONSUMER_GROUP (ADR 0074): the stable group of the consumer of
+  # warehouse.equipment-management.events that fills the equipment copy (unit
+  # status, sessions). The binary requires it while equipmentRequirements is
+  # shadow or on and ignores it in off; the chart always renders it so flipping
+  # the mode is one value. A new group starts at the earliest offset. extraEnv wins.
+  equipmentConsumerGroup: "fulfillment-execution-equipment"
   materialFlowControlMode: "off"
   materialFlowControlBaseUrl: "http://material-flow-control.warehouse-systems.svc.cluster.local"
   materialFlowControlConsumerGroup: "fulfillment-execution.material-flow-control-events"

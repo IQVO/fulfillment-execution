@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/claudioed/fulfillment-execution/internal/adapters/outbound/system"
+	"github.com/claudioed/fulfillment-execution/internal/application/usecases"
 )
 
 // CLAIM_REQUIRES_CHECKIN (ADR 0071) is a rule switch, not a tuning knob: a
@@ -70,7 +71,7 @@ func TestBuildHandlers_ClaimRequiresCheckInReachesBothClaimPaths(t *testing.T) {
 				t.Fatal(err)
 			}
 			h := buildHandlers(rig.deps.storage, rig.deps.publisher, system.Clock{}, nil, nil, nil, nil,
-				newCreateTask(rig.deps.storage, rig.deps.publisher, w.request), nil, quietLogger(), nil, w.request)
+				newCreateTask(rig.deps.storage, rig.deps.publisher, w.request), nil, quietLogger(), nil, w.request, usecases.EquipmentClaims{})
 			if h.ClaimNext.RequireCheckIn != tc.want || h.FormWorkBatch.RequireCheckIn != tc.want {
 				t.Fatalf("CLAIM_REQUIRES_CHECKIN=%q (unset %v): claim=%v batch=%v, want %v",
 					tc.env, tc.unset, h.ClaimNext.RequireCheckIn, h.FormWorkBatch.RequireCheckIn, tc.want)
