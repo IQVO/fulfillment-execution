@@ -105,16 +105,13 @@ func specSchema(t *testing.T, doc *pinnedAsyncAPI, schema string, path ...string
 	return node
 }
 
-// ownCaps is the expectation, written independently of the decoder: a capability
-// of the producer's vocabulary in this context's.
-func ownCaps(raw ...any) shared.CapabilitySet {
+// asCaps is the expectation, written independently of the decoder: the grants
+// of the wire, as published (the producer follows the vocabulary owner, so
+// nothing is rewritten).
+func asCaps(raw ...any) shared.CapabilitySet {
 	out := shared.NewCapabilitySet()
 	for _, v := range raw {
-		c := v.(string)
-		if value, ok := strings.CutPrefix(c, "access:"); ok {
-			c = "access:" + strings.ToUpper(strings.ReplaceAll(value, "-", "_"))
-		}
-		out[shared.Capability(c)] = struct{}{}
+		out[shared.Capability(v.(string))] = struct{}{}
 	}
 	return out
 }
@@ -157,14 +154,26 @@ func TestPinnedAsyncAPICoversSubscriptions_EquipmentEvents(t *testing.T) {
 	}
 }
 
-// The producer pins the shape of a capability; the decoder's translation
-// assumes it. A producer that widens the pattern turns this red before it
-// turns a claim wrong.
-func TestPinnedAsyncAPI_CapabilityPatternIsTheOneTheDecoderAssumes(t *testing.T) {
+// The producer's spec no longer pins a pattern on `capabilities` (its schema
+// gate cannot add one): the grammar is stated in words and enforced by the
+// producer, so this consumer validates it itself. This test holds the spec to
+// both halves: no pattern is pinned (a producer that pins one again, in a
+// grammar this decoder does not check, must be looked at), and the description
+// still states the grammar the decoder implements. It also pins the shape of
+// the version.
+func TestPinnedAsyncAPI_CapabilityGrammarIsStatedInWordsAndPinnedNowhere(t *testing.T) {
 	doc := loadPinnedAsyncAPI(t, pinnedEquipmentSpec)
+	field := specSchema(t, doc, "EquipmentSignedOnData", "capabilities")
 	items := specSchema(t, doc, "EquipmentSignedOnData", "capabilities", "items")
-	if items["pattern"] != "^(access|hu|equip):[a-z0-9-]{1,40}$" {
-		t.Errorf("the spec's capability pattern is %v, the decoder expects ^(access|hu|equip):[a-z0-9-]{1,40}$", items["pattern"])
+	if _, pinned := items["pattern"]; pinned {
+		t.Errorf("the spec pins a pattern %v on a capability again: review the decoder's grammar against it", items["pattern"])
+	}
+	text, _ := field["description"].(string)
+	itemText, _ := items["description"].(string)
+	for _, want := range []string{"access:<CLASS>", "upper-case", "LIFT_HIGH", "hu:<unit>", "equip:<type code>", "lower case", "a-z 0-9 and hyphen"} {
+		if !strings.Contains(text+" "+itemText, want) {
+			t.Errorf("the spec's description of a capability no longer says %q: the decoder's grammar may have drifted", want)
+		}
 	}
 	for _, schema := range []string{"EquipmentSignedOnData", "EquipmentSignedOffData", "EquipmentAvailabilityChangedData"} {
 		v := specSchema(t, doc, schema, "version")
@@ -193,7 +202,7 @@ func TestGoldenEventsDecode_EquipmentSignedOn(t *testing.T) {
 			stationId, hasStation := data["station_id"].(string)
 			got, _ := store.GrantsFor(context.Background(), shared.StationId(stationId), station.OccupantId(data["associate_id"].(string)), start.Add(time.Second))
 			if hasStation {
-				if want := ownCaps(data["capabilities"].([]any)...); len(got) != len(want) || !got.HasAll(want) {
+				if want := asCaps(data["capabilities"].([]any)...); len(got) != len(want) || !got.HasAll(want) {
 					t.Fatalf("the occupant holds %v, the wire says %v", got, want)
 				}
 			} else if len(got) != 0 {

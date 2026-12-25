@@ -35,7 +35,7 @@ func signOnData() map[string]any {
 	return map[string]any{
 		"session_id": "sess-1", "unit_id": "unit-1", "site": "WH1", "unit_code": "RT-01", "type_code": "reach-truck",
 		"associate_id": "A-100", "station_id": "S-12",
-		"capabilities": []any{"access:lift-high", "equip:reach-truck", "hu:pallet"},
+		"capabilities": []any{"access:LIFT_HIGH", "equip:reach-truck", "hu:pallet"},
 		"limits":       map[string]any{"positions": 2, "max_load_kg": 1600},
 		"started_at":   equipAt.Format(time.RFC3339), "licence_checked": false, "inspection_checked": false,
 		"unit_status": "IN_USE", "version": 3,
@@ -173,8 +173,14 @@ func TestDecodeEquipment_InvalidPayloads(t *testing.T) {
 		"on: no site":                 {on, signOnData, del("site")},
 		"on: no associate":            {on, signOnData, del("associate_id")},
 		"on: no capabilities":         {on, signOnData, del("capabilities")},
-		"on: capabilities not a list": {on, signOnData, set("capabilities", "access:lift-high")},
-		"on: capability upper case":   {on, signOnData, set("capabilities", []any{"access:LIFT_HIGH"})},
+		"on: capabilities not a list": {on, signOnData, set("capabilities", "access:LIFT_HIGH")},
+		"on: access lower case":       {on, signOnData, set("capabilities", []any{"access:lift-high"})},
+		"on: access with a hyphen":    {on, signOnData, set("capabilities", []any{"access:LIFT-HIGH"})},
+		"on: access with a digit":     {on, signOnData, set("capabilities", []any{"access:LIFT2"})},
+		"on: access class too long":   {on, signOnData, set("capabilities", []any{"access:A" + strings.Repeat("B", 40)})},
+		"on: hu upper case":           {on, signOnData, set("capabilities", []any{"hu:PALLET"})},
+		"on: equip upper case":        {on, signOnData, set("capabilities", []any{"equip:Reach-Truck"})},
+		"on: one bad among good":      {on, signOnData, set("capabilities", []any{"access:LIFT_HIGH", "hu:pallet", "access:lift-high"})},
 		"on: capability no namespace": {on, signOnData, set("capabilities", []any{"lift-high"})},
 		"on: capability unknown ns":   {on, signOnData, set("capabilities", []any{"role:picker"})},
 		"on: capability empty value":  {on, signOnData, set("capabilities", []any{"hu:"})},
@@ -232,44 +238,46 @@ func TestDecodeEquipment_ANewStatusTokenIsStored(t *testing.T) {
 	}
 }
 
-func TestOwnCapability_Translation(t *testing.T) {
-	cases := map[string]shared.Capability{
-		"access:lift-high": "access:LIFT_HIGH", "access:lift-low": "access:LIFT_LOW", "access:vna": "access:VNA",
-		"access:step": "access:STEP", "access:floor": "access:FLOOR", "access:a1-b2": "access:A1_B2",
-		"hu:pallet": "hu:pallet", "hu:case": "hu:case", "equip:reach-truck": "equip:reach-truck", "equip:scanner": "equip:scanner",
-	}
-	for in, want := range cases {
-		got, ok := ownCapability(in)
-		if !ok || got != want {
-			t.Errorf("ownCapability(%q) = %q, %v; want %q", in, got, ok, want)
+func TestParseCapability_GrammarPerNamespace(t *testing.T) {
+	for _, in := range []string{
+		"access:LIFT_HIGH", "access:LIFT_LOW", "access:VNA", "access:STEP", "access:FLOOR", "access:X", "access:" + "A" + strings.Repeat("B", 39),
+		"hu:pallet", "hu:case", "hu:a-1", "equip:reach-truck", "equip:scanner", "hu:" + strings.Repeat("a", 40),
+	} {
+		got, ok := parseCapability(in)
+		if !ok || string(got) != in {
+			t.Errorf("parseCapability(%q) = %q, %v; want it kept as published", in, got, ok)
 		}
 	}
-	for _, in := range []string{"", "access:", "access:LIFT_HIGH", "access:lift_high", "hu:Pallet", "Equip:scanner", "access: lift-high", "access:lift-high ", "x:y"} {
-		if got, ok := ownCapability(in); ok {
-			t.Errorf("ownCapability(%q) = %q, want refused", in, got)
+	for _, in := range []string{
+		"", "access:", "access:lift-high", "access:lift_high", "access:Lift_High", "access:LIFT-HIGH", "access:LIFT2", "access:_LIFT", "access:LIFT HIGH",
+		"access:A" + strings.Repeat("B", 40), "hu:Pallet", "hu:", "hu:a_b", "Equip:scanner", "equip:Reach", "access: LIFT_HIGH", "access:LIFT_HIGH ", "x:y", "LIFT_HIGH",
+		"hu:" + strings.Repeat("a", 41), "access:LIFT_HIGH\n",
+	} {
+		if got, ok := parseCapability(in); ok {
+			t.Errorf("parseCapability(%q) = %q, want refused: a grant is exactly the vocabulary owner's grammar, never translated", in, got)
 		}
 	}
 }
 
-// Property: every capability the producer's own pattern allows is accepted,
-// keeps its namespace, and an access class round-trips through the class
-// token facility-layout publishes (upper case, underscores).
-func TestOwnCapability_AnyPublishedCapabilityIsAcceptedAndStaysInItsNamespace(t *testing.T) {
+// Property: a capability inside the grammar is accepted exactly as published
+// (never rewritten), and anything with a letter out of its namespace's case is
+// refused.
+func TestParseCapability_AnyCapabilityInTheGrammarIsKeptAsPublished(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
-		ns := rapid.SampledFrom([]string{"access", "hu", "equip"}).Draw(t, "namespace")
-		value := rapid.StringMatching(`[a-z0-9-]{1,40}`).Draw(t, "value")
-		got, ok := ownCapability(ns + ":" + value)
-		if !ok {
-			t.Fatalf("%s:%s was refused", ns, value)
+		valid := rapid.OneOf(
+			rapid.StringMatching(`access:[A-Z][A-Z_]{0,39}`),
+			rapid.StringMatching(`hu:[a-z0-9-]{1,40}`),
+			rapid.StringMatching(`equip:[a-z0-9-]{1,40}`),
+		).Draw(t, "valid")
+		if got, ok := parseCapability(valid); !ok || string(got) != valid || !got.IsEquipmentNeed() {
+			t.Fatalf("%q = %q, %v; want it accepted unchanged", valid, got, ok)
 		}
-		if !got.IsEquipmentNeed() || !strings.HasPrefix(string(got), ns+":") {
-			t.Fatalf("%s:%s became %q", ns, value, got)
-		}
-		if ns == "access" && strings.Contains(string(got), "-") {
-			t.Fatalf("access class %q keeps a hyphen", got)
-		}
-		if ns != "access" && string(got) != ns+":"+value {
-			t.Fatalf("%s:%s changed to %q, only access is translated", ns, value, got)
+		wrongCase := rapid.OneOf(
+			rapid.StringMatching(`access:[a-z][a-zA-Z_-]{0,10}`),
+			rapid.StringMatching(`(hu|equip):[a-z0-9-]{0,5}[A-Z][a-z0-9-]{0,5}`),
+		).Draw(t, "wrongCase")
+		if got, ok := parseCapability(wrongCase); ok {
+			t.Fatalf("%q was accepted as %q", wrongCase, got)
 		}
 	})
 }

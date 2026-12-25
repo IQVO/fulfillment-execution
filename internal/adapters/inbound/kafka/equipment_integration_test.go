@@ -133,6 +133,6 @@ func TestEquipmentCopy_FromKafkaToTheCopy(t *testing.T) {
 		t.Fatalf("claims for ce-on-1 = %d, %v after the restart redelivery; want exactly 1", claims, err)
 	}
 	if got, _ := store.GrantsFor(ctx, "S-12", "A-100", at.Add(4*time.Hour+time.Minute)); len(got) != 3 || !got.Contains("access:LIFT_HIGH") {
-		t.Fatalf("after tomorrow's sign-on the occupant holds %v, want the 3 capabilities (access:LIFT_HIGH translated)", got)
+		t.Fatalf("after tomorrow's sign-on the occupant holds %v, want the 3 capabilities (access:LIFT_HIGH as published)", got)
 	}
 }

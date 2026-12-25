@@ -37,10 +37,12 @@ const (
 var ErrInvalidEquipment = errors.New("kafka: invalid equipment payload")
 
 var (
-	// producerCapability is equipment-management's own pattern for a
-	// capability (its pinned spec): a namespace and a lower case, digit and
-	// hyphen value of at most 40 characters.
-	producerCapability = regexp.MustCompile(`^(access|hu|equip):[a-z0-9-]{1,40}$`)
+	// capabilityGrammar is the grammar of a grant, per namespace. The pinned
+	// spec states it in words and pins no pattern (the producer enforces it),
+	// so this consumer validates it itself, the vocabulary owner's way (ADR
+	// 0074 decision 8): access: one upper-case class, hu: and equip: lower case
+	// letters, digits and hyphens. Anything else is an invalid message.
+	capabilityGrammar = regexp.MustCompile(`^(access:[A-Z][A-Z_]{0,39}|(hu|equip):[a-z0-9-]{1,40})$`)
 	// statusToken is a unit status: the five documented values and any token
 	// of the same shape the producer adds later (which is stored and, not
 	// being usable, grants nothing).
@@ -157,9 +159,9 @@ func signedOnRequest(d signedOnData) (usecases.EquipmentRequest, error) {
 	}
 	caps := shared.NewCapabilitySet()
 	for _, raw := range *d.Capabilities {
-		c, ok := ownCapability(raw)
+		c, ok := parseCapability(raw)
 		if !ok {
-			return usecases.EquipmentRequest{}, fmt.Errorf("capability %q is not in the producer's pattern", raw)
+			return usecases.EquipmentRequest{}, fmt.Errorf("capability %q is outside the capability grammar", raw)
 		}
 		caps[c] = struct{}{}
 	}
@@ -191,24 +193,16 @@ func availabilityRequest(d availabilityChangedData, at time.Time) (usecases.Equi
 	return usecases.EquipmentRequest{Change: usecases.EquipmentUnitStatusChanged, Unit: unit}, nil
 }
 
-// ownCapability translates one capability of the producer's vocabulary into
-// this context's (ADR 0074 decision 8). hu: and equip: values are kept as
-// published; an access: value is the class token facility-layout publishes and
-// the derivation uses (upper case, underscores), where the producer spells it
-// lower case with hyphens. ok is false for anything outside the producer's own
-// pattern.
-func ownCapability(raw string) (shared.Capability, bool) {
-	if !producerCapability.MatchString(raw) {
+// parseCapability validates one grant of a sign-on against the capability
+// grammar and returns it exactly as published: there is no mapping between the
+// producer's vocabulary and this context's, they are the vocabulary owner's one
+// (ADR 0074 decision 8). ok is false for anything outside the grammar, which
+// makes the whole message invalid.
+func parseCapability(raw string) (shared.Capability, bool) {
+	if !capabilityGrammar.MatchString(raw) {
 		return "", false
 	}
-	if value, ok := strings.CutPrefix(raw, shared.CapabilityAccessPrefix); ok {
-		return shared.AccessNeed(strings.ToUpper(strings.ReplaceAll(value, "-", "_"))), true
-	}
-	if value, ok := strings.CutPrefix(raw, shared.CapabilityHandlingPrefix); ok {
-		return shared.HandlingNeed(value), true
-	}
-	value, _ := strings.CutPrefix(raw, shared.CapabilityEquipPrefix)
-	return shared.EquipNeed(value), true
+	return shared.Capability(raw), true
 }
 
 // equipmentSpec is how the consumer decodes and applies its topic.

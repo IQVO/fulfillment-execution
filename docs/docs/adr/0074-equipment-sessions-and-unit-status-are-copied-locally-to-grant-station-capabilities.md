@@ -3,7 +3,7 @@ id: 0074-equipment-sessions-and-unit-status-are-copied-locally-to-grant-station-
 slug: /adr/0074-equipment-sessions-and-unit-status-are-copied-locally-to-grant-station-capabilities
 title: 74. Equipment sessions and unit status are copied locally to grant station capabilities
 sidebar_label: "74. Equipment copy for grants"
-description: "ADR 0074 — a consumer of equipment-management's warehouse.equipment-management.events keeps two local tables (unit status with its version, sessions keyed by session id) that implement ports.EquipmentGrants for the claim rule of ADR 0072; it applies exactly three pinned types, takes the producer's own names, is atomic and idempotent per CloudEvents id, keeps the highest unit version, and exists only while EQUIPMENT_REQUIREMENTS is shadow or on."
+description: "ADR 0074 — a consumer of equipment-management's warehouse.equipment-management.events keeps two local tables (unit status with its version, sessions keyed by session id) that implement ports.EquipmentGrants for the claim rule of ADR 0072; it applies exactly three pinned types, takes the producer's own names, validates the capability grammar itself, is atomic and idempotent per CloudEvents id, keeps the highest unit version, and exists only while EQUIPMENT_REQUIREMENTS is shadow or on."
 ---
 
 # 74. Equipment sessions and unit status are copied locally to grant station capabilities
@@ -47,10 +47,14 @@ its pinned specification is the truth. What it publishes, and where that differs
   keep the highest `version` per `unit_id`, treat an equal version as a duplicate-safe fact, treat a unit
   never announced as unknown, compare codes exactly as published. A parked event an operator re-arms can
   arrive after newer events of its unit.
-- The capability vocabulary of the producer is lower case: `^(access|hu|equip):[a-z0-9-]{1,40}$`, for
-  example `access:lift-high`, `hu:pallet`, `equip:reach-truck`. This service derives the access need from
-  facility-layout's class token, which is upper case with underscores (`access:LIFT_HIGH`,
-  [ADR 0073](./0073-facility-layout-facts-are-copied-locally-to-derive-equipment-needs.md) decision 6).
+- The capability vocabulary belongs to process-path-management (its ADR 0047), and the producer follows it.
+  A grant is `access:<CLASS>` with one upper-case class of 1 to 40 letters and underscores (`access:LIFT_HIGH`),
+  or `hu:<unit>` or `equip:<type code>` in lower case, 1 to 40 characters of a-z, 0-9 and hyphen
+  (`hu:pallet`, `equip:reach-truck`). That is the very string this service derives as a need from
+  facility-layout's class token ([ADR 0073](./0073-facility-layout-facts-are-copied-locally-to-derive-equipment-needs.md)
+  decision 6), so a published grant satisfies a derived need by exact match. The producer's AsyncAPI states
+  the grammar in the descriptions and pins no pattern on `capabilities` (its schema gate cannot add one); the
+  producer enforces it.
 
 ## Decision
 
@@ -97,14 +101,18 @@ its pinned specification is the truth. What it publishes, and where that differs
    checks in at the same station, because check-in and check-out publish no event. An occupant with no
    session gets an empty set and no error; a failure to read is an error, which the claim answers by
    falling back to the registered capabilities (ADR 0072 decision 6).
-8. **The capability vocabulary is translated at the door.** The decoder keeps `hu:` and `equip:` capabilities
-   exactly as published and turns `access:<token>` into this context's class token: upper case, hyphens as
-   underscores (`access:lift-high` becomes `access:LIFT_HIGH`). Without it a published grant could never
-   satisfy a derived need, because the two sides spell the access class differently. The mapping lives only
-   in the decoder, the one place this context names the producer's vocabulary, so no equipment-management
-   term reaches the claim, the task or the station. A capability that does not match the producer's own
-   pattern makes the event invalid (decision 9). This difference is for the owners of the two vocabularies to
-   settle; until they do, the translation is the contract of this consumer.
+8. **The decoder validates the capability grammar; nothing is translated.** A capability is stored exactly as
+   published, and there is no mapping between the producer's vocabulary and this context's: they are the
+   vocabulary owner's one. Because the spec pins no pattern, the decoder checks the grammar itself, per
+   namespace: `access:` followed by one upper-case class (a letter, then letters and underscores, at most 40
+   characters), `hu:` and `equip:` followed by 1 to 40 of a-z, 0-9 and hyphen. A capability outside it (an
+   access class in lower case or with a hyphen or a digit, an upper-case `hu:` value, an unknown namespace,
+   an over-long value, a value that is not a string) makes the whole message invalid (decision 9): it is
+   logged at WARN and committed past, never partly applied and never fatal. This is the one place this
+   context names the producer's vocabulary, so no equipment-management term reaches the claim, the task or
+   the station. A contract test holds the pinned spec to the two facts the decoder relies on: it pins no
+   pattern (a producer that adds one must be reviewed against the decoder) and its descriptions still state
+   the grammar.
 9. **Atomic, idempotent, tolerant.** The processed-event claim and the writes of one message run in one unit
    of work (`usecases.ApplyEquipmentEvent`): a failed write rolls the claim back, the redelivery re-applies
    it, and a redelivered CloudEvents id has no second effect. The sign-on writes the session and the status in
@@ -146,7 +154,9 @@ its pinned specification is the truth. What it publishes, and where that differs
   usable hides the grants of its unit's sessions without ending them, and a later usable status restores them
   only for sessions that were not ended.
 - **Coupling.** The consumed shape is the producer's own and pinned byte for byte; a producer change that is
-  not additive turns the pinned-contract gate red here before it reaches a deployment. The capability
-  translation of decision 8 is the one place this consumer is stricter than the producer's text.
+  not additive turns the pinned-contract gate red here before it reaches a deployment. The capability grammar
+  is stated in words by the producer and checked by this decoder (decision 8), so a producer that widens it
+  in prose makes this consumer skip the messages that use the new shape until the decoder is changed; the
+  contract test on the descriptions is the signal.
 - **Not decided here.** Releasing the leases a unit's sign-off or removal leaves behind, the stall fact for a
   task nobody can serve, a read of a station's effective capabilities, and any use of the other three types.

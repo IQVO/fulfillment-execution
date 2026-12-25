@@ -113,7 +113,7 @@ components:
             name: Reach truck
             class: POWERED_TRUCK
             capabilities:
-            - access:lift-high
+            - access:LIFT_HIGH
             - equip:reach-truck
             - hu:pallet
             requires_pre_use_check: true
@@ -285,7 +285,7 @@ components:
             associate_id: A-100
             station_id: S-12
             capabilities:
-            - access:lift-high
+            - access:LIFT_HIGH
             - equip:reach-truck
             - hu:pallet
             limits:
@@ -314,7 +314,7 @@ components:
             type_code: reach-truck
             associate_id: A-101
             capabilities:
-            - access:lift-high
+            - access:LIFT_HIGH
             - equip:reach-truck
             - hu:pallet
             limits:
@@ -699,9 +699,10 @@ components:
           - DEVICE
         capabilities: &id007
           type: array
+          description: 'The sorted, distinct grants the unit holds, always including `equip:<type code>`. The grammar is per namespace and follows the capability vocabulary owner: `access:<CLASS>` carries one upper-case access class such as `LIFT_HIGH` (the owner names the classes, its ADR 0047); `hu:<unit>` and `equip:<type code>` are lower case, 1 to 40 characters of a-z 0-9 and hyphen. Match a grant as an exact string. The schema pins no pattern on purpose: the producer enforces the exact grammar and a consumer validates what it needs itself.'
           items:
             type: string
-            pattern: ^(access|hu|equip):[a-z0-9-]{1,40}$
+            description: 'One grant: `access:<CLASS>` with one upper-case class such as `LIFT_HIGH`, or `hu:<unit>` or `equip:<type code>` in lower case, 1 to 40 characters of a-z 0-9 and hyphen.'
           uniqueItems: true
         requires_pre_use_check:
           type: boolean

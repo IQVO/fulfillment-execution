@@ -150,9 +150,10 @@ capability snapshot, the station and the opaque associate) and the unit status i
 `...session.EquipmentSignedOff` ends the session, whatever the reason; `...equipmentunit.EquipmentAvailabilityChanged`
 stores the unit status. The unit status of `equipment_unit_copy` is replaced only by an equal or higher
 `version` (the events of one command share their version); a session is never reopened by a late
-sign-on. The producer spells a capability lower case with hyphens (`access:lift-high`); the decoder
-turns an access value into this service's class token (`access:LIFT_HIGH`) and keeps `hu:` and `equip:`
-values as published. A payload that breaks the pinned contract is logged and committed past; any other
+sign-on. A grant is stored exactly as published and is the string a task derives as a need
+(`access:LIFT_HIGH`, `hu:pallet`, `equip:reach-truck`); the producer's spec pins no pattern, so the decoder
+validates the grammar (access: one upper-case class; hu: and equip: lower case) and skips a message with a
+grant outside it. A payload that breaks the pinned contract is logged and committed past; any other
 failure retries the same message with backoff (200ms to 5s) until it succeeds. The copy is read at claim
 time through `ports.EquipmentGrants`
 ([ADR-0072](../adr/0072-tasks-need-equipment-derived-at-creation-matched-at-claim.md)).

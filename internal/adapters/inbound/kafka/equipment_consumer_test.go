@@ -31,7 +31,7 @@ func equipEvent(id, typ, name string, at time.Time, data map[string]any) []byte 
 func signOnCE(id, session string, version int, at time.Time) []byte {
 	return equipEvent(id, kafka.TypeEquipmentSignedOn, "EquipmentSignedOn", at, map[string]any{
 		"session_id": session, "unit_id": equipUnit, "site": "WH1", "unit_code": "RT-01", "type_code": "reach-truck",
-		"associate_id": "A-100", "station_id": "S-12", "capabilities": []any{"access:lift-high", "equip:reach-truck", "hu:pallet"},
+		"associate_id": "A-100", "station_id": "S-12", "capabilities": []any{"access:LIFT_HIGH", "equip:reach-truck", "hu:pallet"},
 		"started_at": at.Format(time.RFC3339), "licence_checked": false, "inspection_checked": false, "unit_status": "IN_USE", "version": version,
 	})
 }
@@ -122,7 +122,7 @@ func TestEquipmentConsumer_AppliesEveryAppliedTypeAndCommits(t *testing.T) {
 	runEquipmentUntilCommitted(t, newEquipmentConsumer(r, store), r, 4)
 
 	if got := holdsNow(t, store, equipT.Add(30*time.Minute)); len(got) != 3 || !got.Contains("access:LIFT_HIGH") {
-		t.Fatalf("inside the session the occupant holds %v, want the 3 capabilities in this context's vocabulary", got)
+		t.Fatalf("inside the session the occupant holds %v, want the 3 capabilities as published", got)
 	}
 	if got := holdsNow(t, store, equipT.Add(2*time.Hour)); len(got) != 0 {
 		t.Fatalf("after the sign-off the occupant holds %v, want nothing", got)
@@ -171,7 +171,7 @@ func TestEquipmentConsumer_OtherTypesIgnoredAndCommitted(t *testing.T) {
 	store := equipmentcopy.NewMemoryStore()
 	r := &fakeFetchReader{msgs: []kafkago.Message{
 		msgAt(7, equipEvent("ce-t", "com.warehouse.wms.equipment-management.equipmenttype.EquipmentTypeDefined", "EquipmentTypeDefined", equipT,
-			map[string]any{"type_code": "reach-truck", "capabilities": []any{"access:lift-high"}, "version": 1})),
+			map[string]any{"type_code": "reach-truck", "capabilities": []any{"access:LIFT_HIGH"}, "version": 1})),
 		msgAt(8, equipEvent("ce-r", "com.warehouse.wms.equipment-management.equipmentunit.EquipmentUnitRegistered", "EquipmentUnitRegistered", equipT,
 			map[string]any{"unit_id": equipUnit, "site": "WH1", "status": "OUT_OF_SERVICE", "version": 1})),
 		msgAt(9, equipEvent("ce-i", "com.warehouse.wms.equipment-management.inspection.PreUseInspectionRecorded", "PreUseInspectionRecorded", equipT,
@@ -200,7 +200,7 @@ func TestEquipmentConsumer_InvalidMessagesSkippedAndCommitted(t *testing.T) {
 		msgAt(0, []byte(`{"unit_id":"u","status":"IN_USE","version":3}`)), // a flat message, not a CloudEvent
 		msgAt(1, []byte(`not json`)),
 		msgAt(2, bad("ce-nosess", func(d map[string]any) { delete(d, "session_id") })),
-		msgAt(3, bad("ce-cap", func(d map[string]any) { d["capabilities"] = []any{"access:LIFT_HIGH"} })),
+		msgAt(3, bad("ce-cap", func(d map[string]any) { d["capabilities"] = []any{"access:lift-high"} })),
 		msgAt(4, bad("ce-ver", func(d map[string]any) { d["version"] = 0 })),
 		msgAt(5, signOnCE("ce-ok", "sess-1", 3, equipT)),
 	}}
@@ -280,5 +280,28 @@ func TestNewEquipmentConsumer_RequiresGroup(t *testing.T) {
 	}
 	if err := c.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
+	}
+}
+
+// The spec pins no capability pattern any more: the consumer validates the
+// grammar itself. A sign-on still spelling an access class the old way
+// (access:lift-high) is an invalid message: skipped with a WARN, committed
+// past, nothing stored, and the next valid message is applied.
+func TestEquipmentConsumer_ALowerCaseAccessCapabilityIsSkippedAsInvalid(t *testing.T) {
+	store := equipmentcopy.NewMemoryStore()
+	old := equipEvent("ce-old", kafka.TypeEquipmentSignedOn, "EquipmentSignedOn", equipT, map[string]any{
+		"session_id": "sess-old", "unit_id": equipUnit, "site": "WH1", "associate_id": "A-100", "station_id": "S-12",
+		"capabilities": []any{"access:lift-high", "hu:pallet"}, "started_at": equipT.Format(time.RFC3339), "unit_status": "IN_USE", "version": 3,
+	})
+	r := &fakeFetchReader{msgs: []kafkago.Message{msgAt(0, old), msgAt(1, signOnCE("ce-ok", "sess-1", 4, equipT.Add(time.Minute)))}}
+	runEquipmentUntilCommitted(t, newEquipmentConsumer(r, store), r, 2)
+	if st, v, ok, _ := store.UnitStatusOf(context.Background(), equipUnit); !ok || v != 4 || st != "IN_USE" {
+		t.Fatalf("unit = %q v%d ok=%v; the invalid message must change nothing (version 3 never stored)", st, v, ok)
+	}
+	if got := holdsNow(t, store, equipT.Add(30*time.Second)); len(got) != 0 {
+		t.Fatalf("holds %v before the valid session started: the skipped message leaked a session", got)
+	}
+	if got := holdsNow(t, store, equipT.Add(2*time.Minute)); len(got) != 3 || !got.Contains("access:LIFT_HIGH") {
+		t.Fatalf("holds %v, want the valid message applied", got)
 	}
 }

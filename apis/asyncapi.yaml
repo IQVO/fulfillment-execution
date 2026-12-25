@@ -3323,8 +3323,7 @@ components:
                   uniqueItems: true
                   items:
                     type: string
-                    pattern: ^(access|hu|equip):[a-z0-9-]{1,40}$
-                  description: The snapshot the unit held at sign-on, in the producer's vocabulary (`access:lift-high`, `hu:pallet`, `equip:reach-truck`). The decoder keeps hu and equip values and turns an access value into this service's class token (`access:LIFT_HIGH`, ADR 0074).
+                  description: The snapshot the unit held at sign-on, as published (`access:LIFT_HIGH`, `hu:pallet`, `equip:reach-truck`). The grammar is the capability vocabulary owner's and is not pinned by a pattern in the producer's spec, so the decoder validates it (ADR 0074 decision 8) - access takes one upper-case class, hu and equip are lower case of a-z 0-9 and hyphen - and skips a message with a grant outside it. Nothing is translated.
                 started_at:
                   type: string
                   format: date-time
@@ -3357,7 +3356,7 @@ components:
             associate_id: A-100
             station_id: S-12
             capabilities:
-            - access:lift-high
+            - access:LIFT_HIGH
             - equip:reach-truck
             - hu:pallet
             started_at: '2026-12-23T10:00:07Z'
