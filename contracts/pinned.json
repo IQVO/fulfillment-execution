@@ -38,6 +38,12 @@
       "ref": "develop"
     },
     {
+      "local": "internal/adapters/inbound/kafka/testdata/equipment-management.asyncapi.yaml",
+      "repo": "IQVO/equipment-management",
+      "path": "apis/asyncapi.yaml",
+      "ref": "develop"
+    },
+    {
       "local": "internal/adapters/inbound/kafka/testdata/task-interleaving.asyncapi.yaml",
       "repo": "IQVO/task-interleaving",
       "path": "apis/asyncapi.yaml",

@@ -190,3 +190,12 @@ func unitChange(code, unit string, at time.Time) (usecases.FacilityLayoutRequest
 func slotChange(change usecases.FacilityLayoutChange, code, unit string, at time.Time) usecases.FacilityLayoutRequest {
 	return usecases.FacilityLayoutRequest{Change: change, Slot: ports.SlotHandlingUnitRecord{LocationCode: code, HandlingUnit: unit, At: at}}
 }
+
+// facilityLayoutSpec is how the consumer decodes and applies its topic.
+func facilityLayoutSpec(apply *usecases.ApplyFacilityLayoutEvent) copySpec[usecases.FacilityLayoutRequest] {
+	return copySpec[usecases.FacilityLayoutRequest]{
+		decode: decodeFacilityLayout, apply: apply.Execute, idOf: func(r usecases.FacilityLayoutRequest) string { return r.EventId },
+		invalid: ErrInvalidFacilityLayout, invalidWarn: "skipping a facility-layout event with an invalid payload",
+		what: "facility-layout event", failure: "applying a facility-layout event failed; retrying the same message",
+	}
+}

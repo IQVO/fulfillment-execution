@@ -29,6 +29,7 @@ const (
 	pinnedOwnAnalyticsSpec        = "testdata/fulfillment-execution.asyncapi.yaml"
 	pinnedMaterialFlowControlSpec = "testdata/material-flow-control.asyncapi.yaml"
 	pinnedFacilityLayoutSpec      = "testdata/facility-layout.asyncapi.yaml"
+	pinnedEquipmentSpec           = "testdata/equipment-management.asyncapi.yaml"
 )
 
 // pinnedAsyncAPI is the minimal slice of AsyncAPI 2.6 the contract tests

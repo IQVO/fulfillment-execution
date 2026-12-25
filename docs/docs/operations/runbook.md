@@ -316,10 +316,11 @@ fresh database).
 ([ADR-0072](../adr/0072-tasks-need-equipment-derived-at-creation-matched-at-claim.md)); a task's needs are
 derived once, when it is created, and never change afterwards.
 
-1. Set `FACILITY_LAYOUT_CONSUMER_GROUP` and flip `EQUIPMENT_REQUIREMENTS=shadow`. Optionally list the
-   sites with `EQUIPMENT_REQUIREMENTS_SITES` (empty means every site). The facility-layout consumer starts
-   and a brand-new group replays the whole topic.
-2. Wait until the consumer group's lag on `warehouse.facility.events` is 0: only then is the copy warm. A
+1. Set `FACILITY_LAYOUT_CONSUMER_GROUP` and `EQUIPMENT_CONSUMER_GROUP` and flip `EQUIPMENT_REQUIREMENTS=shadow`. Optionally list the
+   sites with `EQUIPMENT_REQUIREMENTS_SITES` (empty means every site). The facility-layout consumer and the
+   equipment-management consumer start and a brand-new group replays its whole topic.
+2. Wait until the lag of both consumer groups (`warehouse.facility.events` and
+   `warehouse.equipment-management.events`) is 0: only then are the copies warm. A
    task created before that is derived from a partial copy.
 3. Watch `fulfillment.equipment.needs_derived` (by task type and need) for what `on` would stamp, and
    `fulfillment.equipment.needs_read_failures` (it must stay 0). Nothing is stamped and no creation fails
@@ -331,3 +332,13 @@ derived once, when it is created, and never change afterwards.
    the retries run out, dead-lettered (see replaying a dead-lettered `WorkReleased`, cause `derive equipment
    needs`); fix the database, then replay it. Flipping back to `off` stops all derivation; tasks already
    stamped keep their needs.
+6. At claim ([ADR-0074](../adr/0074-equipment-sessions-and-unit-status-are-copied-locally-to-grant-station-capabilities.md)),
+   `shadow` answers exactly as `off` and counts what `on` would refuse
+   (`fulfillment.equipment.claim_would_refuse` by task type); read it together with the equipment consumer's
+   lag. In `on`, a claim made just after a person signed on to a unit can be refused with
+   `409 equipment-required` until the sign-on event is applied; it is RETRYABLE, so the same request under
+   the same key succeeds once the lag is 0. A persistent refusal for someone who did sign on means the
+   unit is not `AVAILABLE` or `IN_USE` in `equipment_unit_copy`, the session was ended, or the associate id
+   or the station on the sign-on is not the one checked in at the station.
+7. `fulfillment.equipment.grants_read_failures` must stay 0. A failed read of the copy falls back to the
+   registered capabilities (a WARN names it): equipment work is not claimable then and everything else is.

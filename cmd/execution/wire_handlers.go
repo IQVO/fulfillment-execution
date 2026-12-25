@@ -87,10 +87,10 @@ func wireWorkReleasedConsumer(brokers []string, consumerGroup string, apply *use
 // buildHandlers wires every use case into its inbound HTTP handler.
 // createTask is built by the caller (the WorkReleased consumer shares it)
 // and passed in; everything else is constructed here.
-func buildHandlers(storage storageAdapters, publisher ports.EventPublisher, clock system.Clock, metrics *observability.Metrics, classificationLookup ports.ProductClassificationLookup, locationRoleLookup ports.LocationRoleLookup, hintLookup ports.InterleavingHintLookup, createTask *usecases.CreateTask, readiness *inboundhttp.Readiness, logger *slog.Logger, planning ports.WorkPlanning, transport *usecases.RequestTransport) *inboundhttp.Handlers {
+func buildHandlers(storage storageAdapters, publisher ports.EventPublisher, clock system.Clock, metrics *observability.Metrics, classificationLookup ports.ProductClassificationLookup, locationRoleLookup ports.LocationRoleLookup, hintLookup ports.InterleavingHintLookup, createTask *usecases.CreateTask, readiness *inboundhttp.Readiness, logger *slog.Logger, planning ports.WorkPlanning, transport *usecases.RequestTransport, equipment usecases.EquipmentClaims) *inboundhttp.Handlers {
 	return &inboundhttp.Handlers{
 		CreateTask:         createTask,
-		ClaimNext:          &usecases.ClaimNext{Tasks: storage.taskRepo, Stations: storage.stationRepo, Publisher: publisher, Clock: clock, Metrics: metricsPort(metrics), UnitOfWork: storage.uow, Hints: hintLookup, Logger: logger, RequireCheckIn: claimRequiresCheckIn(logger)},
+		ClaimNext:          &usecases.ClaimNext{Tasks: storage.taskRepo, Stations: storage.stationRepo, Publisher: publisher, Clock: clock, Metrics: metricsPort(metrics), UnitOfWork: storage.uow, Hints: hintLookup, Logger: logger, RequireCheckIn: claimRequiresCheckIn(logger), Equipment: equipment},
 		RenewLease:         &usecases.RenewLease{Tasks: storage.taskRepo, Clock: clock},
 		CompleteTask:       &usecases.CompleteTask{Tasks: storage.taskRepo, Publisher: publisher, Clock: clock, Metrics: metricsPort(metrics), UnitOfWork: storage.uow, Transport: transport},
 		SealPackage:        &usecases.SealPackage{Tasks: storage.taskRepo, Packages: storage.packageRepo, Publisher: publisher, Clock: clock, NewId: newPackageId, ClassificationLookup: classificationLookup, UnitOfWork: storage.uow},
@@ -137,6 +137,7 @@ func buildHandlers(storage storageAdapters, publisher ports.EventPublisher, cloc
 			UnitOfWork:     storage.uow,
 			Logger:         logger,
 			RequireCheckIn: claimRequiresCheckIn(logger),
+			Equipment:      equipment,
 		},
 		RenewWorkBatchLease: &usecases.RenewWorkBatchLease{Tasks: storage.taskRepo, Batches: storage.workBatchRepo, Clock: clock},
 		GetWorkBatch:        &usecases.GetWorkBatch{Batches: storage.workBatchRepo},

@@ -180,6 +180,8 @@ var equipmentNeedFiles = []string{
 	"domain/task/needs.go",
 	"domain/task/lease_release.go",
 	"application/ports/equipment_grants.go",
+	"application/ports/equipment_copy.go",
+	"application/usecases/apply_equipment_event.go",
 	"application/usecases/claim_equipment.go",
 	"application/usecases/needs_deriver.go",
 	"observability/equipment_metrics.go",

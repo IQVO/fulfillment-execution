@@ -196,7 +196,7 @@ func TestLoadBootConfig_EquipmentRequirementsLeaveTheRestAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	on, err := loadBootConfig(validEnv(map[string]string{"EQUIPMENT_REQUIREMENTS": "on", "EQUIPMENT_REQUIREMENTS_SITES": "WH1, WH2", "FACILITY_LAYOUT_CONSUMER_GROUP": "g-layout"}))
+	on, err := loadBootConfig(validEnv(map[string]string{"EQUIPMENT_REQUIREMENTS": "on", "EQUIPMENT_REQUIREMENTS_SITES": "WH1, WH2", "FACILITY_LAYOUT_CONSUMER_GROUP": "g-layout", "EQUIPMENT_CONSUMER_GROUP": "g-equip"}))
 	if err != nil {
 		t.Fatal(err)
 	}
