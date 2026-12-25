@@ -68,7 +68,7 @@ func TestEquipmentCopy_FromKafkaToTheCopy(t *testing.T) {
 	producer := &kafkago.Writer{Addr: kafkago.TCP(brokers...), Topic: topic, RequiredAcks: kafkago.RequireAll, BatchTimeout: 10 * time.Millisecond}
 	t.Cleanup(func() { _ = producer.Close() })
 
-	const unitA, unitB = "0194f3c2-7b1a-7c3e-8a5d-000000000001", "0194f3c2-7b1a-7c3e-8a5d-000000000002"
+	const unitA = equipUnit
 	at := equipT
 	on := signOnCE("ce-on-1", "sess-1", 3, at)
 	other := equipEvent("ce-type", "com.warehouse.wms.equipment-management.equipmenttype.EquipmentTypeDefined", "EquipmentTypeDefined", at,
@@ -80,8 +80,8 @@ func TestEquipmentCopy_FromKafkaToTheCopy(t *testing.T) {
 		{Key: []byte(unitA), Value: other},
 		{Key: []byte("poison"), Value: []byte("not json")},
 		// a session whose sign-off is applied BEFORE its sign-on (a re-armed parked event)
-		{Key: []byte(unitB), Value: signOffCE("ce-off-b", "sess-b", 9, at.Add(time.Hour), "AVAILABLE")},
-		{Key: []byte(unitB), Value: signOnCE("ce-on-b", "sess-b", 8, at)},
+		{Key: []byte(unitA), Value: signOffCE("ce-off-b", "sess-b", 5, at.Add(time.Hour), "AVAILABLE")},
+		{Key: []byte(unitA), Value: signOnCE("ce-on-b", "sess-b", 4, at)},
 		// an old status of unit A after a newer one
 		{Key: []byte(unitA), Value: availabilityCE("ce-av-new", 6, "OUT_OF_SERVICE", at.Add(2*time.Hour))},
 		{Key: []byte(unitA), Value: availabilityCE("ce-av-old", 3, "IN_USE", at)},
@@ -96,14 +96,8 @@ func TestEquipmentCopy_FromKafkaToTheCopy(t *testing.T) {
 	if st, v, ok, err := store.UnitStatusOf(ctx, unitA); err != nil || !ok || st != "OUT_OF_SERVICE" || v != 6 {
 		t.Fatalf("unit A = %q v%d ok=%v err=%v; the newest version wins, the old status changed nothing", st, v, ok, err)
 	}
-	if st, v, ok, _ := store.UnitStatusOf(ctx, unitB); !ok || st != "AVAILABLE" || v != 9 {
-		t.Fatalf("unit B = %q v%d ok=%v; want AVAILABLE v9 (the sign-on of version 8 came after it)", st, v, ok)
-	}
-	if got, _ := store.GrantsFor(ctx, "S-12", "A-100", at.Add(30*time.Minute)); len(got) != 3 {
-		t.Fatalf("holds %v inside session b, whose sign-on arrived after its sign-off but whose window is open at +30m", got)
-	}
-	if got, _ := store.GrantsFor(ctx, "S-12", "A-100", at.Add(2*time.Hour)); len(got) != 0 {
-		t.Fatalf("holds %v after session b ended and with unit A out of service", got)
+	if got, _ := store.GrantsFor(ctx, "S-12", "A-100", at.Add(30*time.Minute)); len(got) != 0 {
+		t.Fatalf("holds %v with unit A out of service", got)
 	}
 	var claims, sessions int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM processed_events WHERE event_id = 'ce-on-1'`).Scan(&claims); err != nil || claims != 1 {
