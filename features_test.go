@@ -52,6 +52,7 @@ type world struct {
 
 	tasksByOrder  map[string]string
 	equipGrants   *memory.EquipmentGrants // wired by steps_claim_equipment_test.go
+	equipment     *equipmentFeed          // the equipment copy and its producer, steps_equipment_copy_test.go
 	claimedTaskId string
 	claimBody     []byte
 	packageId     string
@@ -135,6 +136,8 @@ func (w *world) reset() {
 	w.sealBody = nil
 	w.transport = nil
 	w.needs = nil
+	w.equipGrants = nil
+	w.equipment = nil
 }
 
 // call issues a real HTTP request against the running server and returns the

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/claudioed/fulfillment-execution/internal/adapters/outbound/memory"
+	"github.com/claudioed/fulfillment-execution/internal/application/ports"
 	"github.com/claudioed/fulfillment-execution/internal/application/usecases"
 	"github.com/claudioed/fulfillment-execution/internal/domain/shared"
 	"github.com/claudioed/fulfillment-execution/internal/domain/station"
@@ -25,7 +26,11 @@ func (w *world) equipmentRequirementsAre(mode string) error {
 	if w.equipGrants == nil {
 		w.equipGrants = memory.NewEquipmentGrants()
 	}
-	eq := usecases.EquipmentClaims{Policy: usecases.EquipmentPolicy{Mode: usecases.EquipmentMode(mode)}, Grants: w.equipGrants}
+	var grants ports.EquipmentGrants = w.equipGrants
+	if w.equipment != nil {
+		grants = w.equipment.store // the copy fed by equipment-management events
+	}
+	eq := usecases.EquipmentClaims{Policy: usecases.EquipmentPolicy{Mode: usecases.EquipmentMode(mode)}, Grants: grants}
 	w.handlers.ClaimNext.Equipment = eq
 	if w.handlers.FormWorkBatch != nil {
 		w.handlers.FormWorkBatch.Equipment = eq
@@ -86,5 +91,6 @@ func (w *world) registerClaimEquipmentSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^equipment requirements are "(off|shadow|on)"$`, w.equipmentRequirementsAre)
 	sc.Step(`^an? "([^"]*)" Task for order "([^"]*)" at site "([^"]*)" with a CPT (\d+) minutes from now requiring capabilities "([^"]*)"$`, w.aTaskAtSite)
 	sc.Step(`^worker "([^"]*)" signs on to a unit granting "([^"]*)" at Station "([^"]*)"$`, w.workerSignsOn)
+	w.registerEquipmentCopySteps(sc)
 	sc.Step(`^the problem detail names "([^"]*)"$`, w.theProblemDetailNames)
 }
