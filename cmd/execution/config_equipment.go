@@ -32,6 +32,10 @@ type equipmentBootConfig struct {
 	// shadow or on (the consumer that fills the layout copy runs under it),
 	// unused in off (ADR 0073).
 	layoutGroup string
+	// equipmentGroup is EQUIPMENT_CONSUMER_GROUP: required once the mode is
+	// shadow or on (the consumer that fills the equipment copy runs under
+	// it), unused in off (ADR 0074).
+	equipmentGroup string
 }
 
 // parseEquipmentBootConfig validates EQUIPMENT_REQUIREMENTS (off|shadow|on;
@@ -63,16 +67,18 @@ func parseEquipmentBootConfig(rawMode, rawSites string) (equipmentBootConfig, er
 	return cfg, nil
 }
 
-// loadEquipmentBootConfig reads the three equipment variables. The consumer
-// group is checked on its own, from the raw mode, so it is reported together
-// with a typo in the other two instead of hiding behind it.
+// loadEquipmentBootConfig reads the four equipment variables. The consumer
+// groups are checked on their own, from the raw mode, so they are reported
+// together with a typo in the other two instead of hiding behind it.
 func loadEquipmentBootConfig(env func(string) string) (equipmentBootConfig, error) {
 	cfg, err := parseEquipmentBootConfig(env("EQUIPMENT_REQUIREMENTS"), env("EQUIPMENT_REQUIREMENTS_SITES"))
-	group, groupErr := parseLayoutConsumerGroup(equipmentMode(env("EQUIPMENT_REQUIREMENTS")), env("FACILITY_LAYOUT_CONSUMER_GROUP"))
-	if err := errors.Join(err, groupErr); err != nil {
+	rawMode := equipmentMode(env("EQUIPMENT_REQUIREMENTS"))
+	layoutGroup, layoutErr := parseLayoutConsumerGroup(rawMode, env("FACILITY_LAYOUT_CONSUMER_GROUP"))
+	equipmentGroup, equipmentErr := parseEquipmentConsumerGroup(rawMode, env("EQUIPMENT_CONSUMER_GROUP"))
+	if err := errors.Join(err, layoutErr, equipmentErr); err != nil {
 		return equipmentBootConfig{}, err
 	}
-	cfg.layoutGroup = group
+	cfg.layoutGroup, cfg.equipmentGroup = layoutGroup, equipmentGroup
 	return cfg, nil
 }
 

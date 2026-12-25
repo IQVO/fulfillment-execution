@@ -147,6 +147,18 @@ layout_over="$(render --set config.facilityLayoutConsumerGroup=g-values \
   --set-json 'extraEnv=[{"name":"FACILITY_LAYOUT_CONSUMER_GROUP","value":"g-extra"}]' --show-only templates/deployment.yaml)"
 [[ "$(env_value "$layout_over" FACILITY_LAYOUT_CONSUMER_GROUP)" == "g-extra" ]] || fail "extraEnv must win for FACILITY_LAYOUT_CONSUMER_GROUP"
 [[ "$(grep -cE "^ {12}- name: FACILITY_LAYOUT_CONSUMER_GROUP\$" <<<"$layout_over")" == "1" ]] || fail "extraEnv override of FACILITY_LAYOUT_CONSUMER_GROUP must not duplicate the env entry"
+# ADR 0074: the equipment consumer's group renders by default (the binary needs it
+# only in shadow or on), comes from values, and extraEnv wins without a duplicate.
+[[ "$(env_value "$api_deployment" EQUIPMENT_CONSUMER_GROUP)" == "fulfillment-execution-equipment" ]] \
+  || fail "EQUIPMENT_CONSUMER_GROUP must render by default (ADR 0074)"
+[[ "$(env_value "$tuned_equipment" EQUIPMENT_CONSUMER_GROUP)" == "fulfillment-execution-equipment" ]] \
+  || fail "EQUIPMENT_CONSUMER_GROUP must render with the policy shadow"
+tuned_equipment_group="$(render --set config.equipmentConsumerGroup=g-equip --show-only templates/deployment.yaml)"
+[[ "$(env_value "$tuned_equipment_group" EQUIPMENT_CONSUMER_GROUP)" == "g-equip" ]] || fail "config.equipmentConsumerGroup is not rendered"
+equipment_group_over="$(render --set config.equipmentConsumerGroup=g-values \
+  --set-json 'extraEnv=[{"name":"EQUIPMENT_CONSUMER_GROUP","value":"g-extra"}]' --show-only templates/deployment.yaml)"
+[[ "$(env_value "$equipment_group_over" EQUIPMENT_CONSUMER_GROUP)" == "g-extra" ]] || fail "extraEnv must win for EQUIPMENT_CONSUMER_GROUP"
+[[ "$(grep -cE "^ {12}- name: EQUIPMENT_CONSUMER_GROUP\$" <<<"$equipment_group_over")" == "1" ]] || fail "extraEnv override of EQUIPMENT_CONSUMER_GROUP must not duplicate the env entry"
 equipment_over="$(render --set config.equipmentRequirements=shadow --set-string config.equipmentRequirementsSites='WH1' \
   --set-json 'extraEnv=[{"name":"EQUIPMENT_REQUIREMENTS","value":"on"},{"name":"EQUIPMENT_REQUIREMENTS_SITES","value":"WH9"}]' --show-only templates/deployment.yaml)"
 for pair in "EQUIPMENT_REQUIREMENTS:on" "EQUIPMENT_REQUIREMENTS_SITES:WH9"; do
