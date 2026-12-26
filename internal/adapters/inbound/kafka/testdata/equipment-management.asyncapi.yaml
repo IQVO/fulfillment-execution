@@ -177,7 +177,7 @@ components:
             type_code: reach-truck
             status: AVAILABLE
             version: 1
-      x-no-consumer-reason: 'pending: fulfillment-execution is the intended consumer (ADR 0006): it derives the effective capabilities of a station from the equipment its occupant holds and declares this type in its own asyncapi when its consumer lands, and this reason is deleted then'
+      x-no-consumer-reason: 'not consumed by fulfillment-execution, which reads the capability snapshot carried by sign-on instead (its ADR 0074); published so that whoever measures or audits equipment can derive the fleet from the topic (ADR 0001, ADR 0006), and this reason is deleted when a context consumes it'
     EquipmentAvailabilityChanged:
       name: EquipmentAvailabilityChanged
       title: EquipmentAvailabilityChanged
@@ -249,7 +249,6 @@ components:
             previous_status: IN_USE
             reason_code: DEFECT_REPORTED
             version: 6
-      x-no-consumer-reason: 'pending: fulfillment-execution is the intended consumer (ADR 0006): it derives the effective capabilities of a station from the equipment its occupant holds and declares this type in its own asyncapi when its consumer lands, and this reason is deleted then'
     EquipmentSignedOn:
       name: EquipmentSignedOn
       title: EquipmentSignedOn
@@ -325,7 +324,6 @@ components:
             inspection_checked: false
             unit_status: IN_USE
             version: 5
-      x-no-consumer-reason: 'pending: fulfillment-execution is the intended consumer (ADR 0006): it derives the effective capabilities of a station from the equipment its occupant holds and declares this type in its own asyncapi when its consumer lands, and this reason is deleted then'
     EquipmentSignedOff:
       name: EquipmentSignedOff
       title: EquipmentSignedOff
@@ -385,7 +383,6 @@ components:
             reason_code: UNIT_OUT_OF_SERVICE
             unit_status: OUT_OF_SERVICE
             version: 6
-      x-no-consumer-reason: 'pending: fulfillment-execution is the intended consumer (ADR 0006): it derives the effective capabilities of a station from the equipment its occupant holds and declares this type in its own asyncapi when its consumer lands, and this reason is deleted then'
     PreUseInspectionRecorded:
       name: PreUseInspectionRecorded
       title: PreUseInspectionRecorded
