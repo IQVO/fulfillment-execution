@@ -10,11 +10,16 @@ paths:
 
 # API Surface & Cross-Service Integration
 
-## REST API (inbound adapter) — 19 operations in `apis/openapi.yaml`, 19 routes on the router
+## REST API (inbound adapter) — 20 operations in `apis/openapi.yaml`, 20 routes on the router
 
 - POST /tasks                                 -> CreateTask
 - GET  /tasks?orderRef=                       -> GetTasksByOrderRef
 - POST /stations                              -> RegisterStation (optional `locationCode`, ADR-0024)
+- GET  /stations/{stationId}/equipment        -> GetStationEquipment (ADR-0078). 200 `{stationId,
+  occupantId?, policy, registered[], granted[], effective[]}` read from the local equipment copy only
+  (REST only, level L1, `Cache-Control: no-store`; no MCP tool, no A2A skill). `off` answers empty lists
+  and reads nothing from the copy; an unknown station is 404 `station-not-found`; an unreadable copy is
+  500, never a smaller answer. `effective` is computed by the claim's own function.
 - POST /stations/{stationId}/task-claims       -> ClaimNext (pull dispatch; keyed)
 - POST /stations/{stationId}/check-ins         -> CheckInStation (keyed)
 - POST /stations/{stationId}/check-outs        -> CheckOutStation (keyed)

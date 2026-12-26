@@ -113,6 +113,7 @@ func (w *world) reset() {
 		CheckInStation:        &usecases.CheckInStation{Stations: stations},
 		CheckOutStation:       &usecases.CheckOutStation{Stations: stations},
 		GetInstalledCapacity:  &usecases.GetInstalledCapacity{Stations: stations},
+		GetStationEquipment:   &usecases.GetStationEquipment{Stations: stations, Clock: clock},
 		SweepCPTMisses:        &usecases.SweepCPTMisses{Tasks: tasks, Publisher: publisher, Clock: clock},
 		GetPackage:            &usecases.GetPackage{Packages: packages},
 		GetPackagesByOrderRef: &usecases.GetPackagesByOrderRef{Packages: packages},

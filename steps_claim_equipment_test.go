@@ -32,6 +32,12 @@ func (w *world) equipmentRequirementsAre(mode string) error {
 	}
 	eq := usecases.EquipmentClaims{Policy: usecases.EquipmentPolicy{Mode: usecases.EquipmentMode(mode)}, Grants: grants}
 	w.handlers.ClaimNext.Equipment = eq
+	// The station equipment read (ADR 0078) runs the same rule over the same copy.
+	readEq := eq
+	if w.equipment != nil {
+		readEq.Sessions = w.equipment.store
+	}
+	w.handlers.GetStationEquipment.Equipment = readEq
 	if w.equipment != nil {
 		w.equipment.release.Policy = eq.Policy // the lease release follows the same mode
 	}
@@ -95,6 +101,7 @@ func (w *world) registerClaimEquipmentSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^an? "([^"]*)" Task for order "([^"]*)" at site "([^"]*)" with a CPT (\d+) minutes from now requiring capabilities "([^"]*)"$`, w.aTaskAtSite)
 	sc.Step(`^worker "([^"]*)" signs on to a unit granting "([^"]*)" at Station "([^"]*)"$`, w.workerSignsOn)
 	w.registerEquipmentCopySteps(sc)
+	w.registerStationEquipmentSteps(sc)
 	w.registerLeaseReleaseSteps(sc)
 	sc.Step(`^the problem detail names "([^"]*)"$`, w.theProblemDetailNames)
 }

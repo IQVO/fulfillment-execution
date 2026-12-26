@@ -34,6 +34,7 @@ Cross-checked against `internal/adapters/inbound/http/router.go`:
 | `POST` | `/tasks` | `CreateTask` (every `POST` requires an `Idempotency-Key` header when Postgres is wired, [ADR-0028](../adr/0028-idempotency-key-middleware.md)) | Yes |
 | `GET` | `/tasks?orderRef=&limit=&cursor=` | `GetTasksByOrderRef` (paged, [ADR-0013](../adr/0013-fulfillment-mfe-console-adoption.md)) | Yes |
 | `POST` | `/stations` | `RegisterStation` (optional `locationCode`, [ADR-0024](../adr/0024-station-location-code-and-workcenter-role-check.md)) | Yes |
+| `GET` | `/stations/{stationId}/equipment` | `GetStationEquipment` ([ADR-0078](../adr/0078-a-stations-equipment-is-readable-from-the-local-copies.md)) | Yes |
 | `POST` | `/stations/{stationId}/task-claims` | `ClaimNext` | Yes |
 | `POST` | `/stations/{stationId}/check-ins` | `CheckInStation` | Yes |
 | `POST` | `/stations/{stationId}/check-outs` | `CheckOutStation` | Yes |
