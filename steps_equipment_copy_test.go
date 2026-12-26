@@ -21,6 +21,7 @@ import (
 	"github.com/claudioed/fulfillment-execution/internal/adapters/outbound/equipmentcopy"
 	"github.com/claudioed/fulfillment-execution/internal/adapters/outbound/memory"
 	"github.com/claudioed/fulfillment-execution/internal/application/usecases"
+	"github.com/claudioed/fulfillment-execution/internal/domain/task"
 )
 
 // equipmentFeed is the producer's side of a scenario: it numbers the CloudEvents
@@ -31,16 +32,38 @@ type equipmentFeed struct {
 	consumer *inboundkafka.EquipmentConsumer
 	versions map[string]int
 	events   int
+	// release is the lease release the real apply carries (ADR 0076), over the
+	// world's own repositories; its policy follows the scenario's mode.
+	release *usecases.ReleaseLeasesWithoutEquipment
+	obs     *releaseCounter
+	// last keeps the raw message of the latest event of each CloudEvents name,
+	// so a step can deliver it again.
+	last map[string][]byte
 }
+
+// releaseCounter counts what the release did, like the production counters do.
+type releaseCounter struct{ released, wouldApply int }
+
+func (c *releaseCounter) LeaseReleased(context.Context, task.Type, string)     { c.released++ }
+func (c *releaseCounter) ReleaseWouldApply(context.Context, task.Type, string) { c.wouldApply++ }
 
 func (w *world) equipmentCopyIsFed() error {
 	store := equipmentcopy.NewMemoryStore()
-	apply := &usecases.ApplyEquipmentEvent{Processed: memory.NewProcessedEventsRepo(), Copy: store}
+	obs := &releaseCounter{}
+	release := &usecases.ReleaseLeasesWithoutEquipment{
+		Tasks: w.handlers.ClaimNext.Tasks, Stations: w.handlers.ClaimNext.Stations, Sessions: store, Grants: store,
+		Publisher: w.publisher, Clock: w.clock, Observer: obs, // policy off until a step sets the mode
+	}
+	if w.handlers.FormWorkBatch != nil {
+		release.Batches = w.handlers.FormWorkBatch.Batches
+	}
+	apply := &usecases.ApplyEquipmentEvent{Processed: memory.NewProcessedEventsRepo(), Copy: store, Release: release}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	w.equipment = &equipmentFeed{
 		store:    store,
 		consumer: inboundkafka.NewEquipmentConsumerFromReader(nil, inboundkafka.EquipmentTopic, apply, logger),
 		versions: map[string]int{},
+		release:  release, obs: obs, last: map[string][]byte{},
 	}
 	return nil
 }
@@ -60,6 +83,7 @@ func (f *equipmentFeed) publish(typ, name, unit string, at time.Time, data map[s
 	if err != nil {
 		return err
 	}
+	f.last[name] = raw
 	return f.publishRaw(raw)
 }
 

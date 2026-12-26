@@ -218,6 +218,24 @@ func (r *TaskRepo) FindAllClaimed(ctx context.Context) ([]*task.Task, error) {
 	return scanTasks(rows)
 }
 
+// FindClaimedByStation returns the tasks the station holds a lease on,
+// expired or not, in ascending id order (COLLATE "C", the order Go sorts
+// strings in). A plain read with no lock: the lease release locks the tasks it
+// keeps afterwards, in this order, through FindById. The partial index
+// idx_tasks_lease_station (migration 0032) serves it.
+func (r *TaskRepo) FindClaimedByStation(ctx context.Context, stationId shared.StationId) ([]*task.Task, error) {
+	rows, err := querierFrom(ctx, r.pool).Query(ctx, `
+		SELECT `+taskColumns+`
+		FROM tasks WHERE status = 'CLAIMED' AND lease_station_id = $1
+		ORDER BY id COLLATE "C"
+	`, string(stationId))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanTasks(rows)
+}
+
 // FindOpenPastCPT returns every Pending, Claimed or AwaitingContainer task
 // whose cpt is at or before now, for the CPT-missed sweep (ADR-0025). A
 // Completed task is never returned regardless of its CPT — mirrors

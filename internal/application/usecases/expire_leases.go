@@ -2,12 +2,9 @@ package usecases
 
 import (
 	"context"
-	"time"
 
 	"github.com/claudioed/fulfillment-execution/internal/application/ports"
 	"github.com/claudioed/fulfillment-execution/internal/domain/shared"
-	"github.com/claudioed/fulfillment-execution/internal/domain/task"
-	"github.com/claudioed/fulfillment-execution/internal/domain/workbatch"
 )
 
 // ExpireLeases is the Clock-driven sweep that frees tasks whose lease has
@@ -44,15 +41,11 @@ func (uc *ExpireLeases) Execute(ctx context.Context) (int, error) {
 		if !t.ExpireLeaseIfDue(now) {
 			continue
 		}
-		var batchEvents []shared.DomainEvent
-		if uc.Batches != nil {
-			evts, err := uc.detachBatchMember(ctx, t, now)
-			if err != nil {
-				return freed, err
-			}
-			batchEvents = evts
+		batchEvents, err := detachBatchMember(ctx, uc.Batches, t.Id(), now)
+		if err != nil {
+			return freed, err
 		}
-		err := atomically(ctx, uc.UnitOfWork, func(ctx context.Context) error {
+		err = atomically(ctx, uc.UnitOfWork, func(ctx context.Context) error {
 			if err := uc.Tasks.Save(ctx, t); err != nil {
 				return err
 			}
@@ -69,27 +62,4 @@ func (uc *ExpireLeases) Execute(ctx context.Context) (int, error) {
 		freed++
 	}
 	return freed, nil
-}
-
-// detachBatchMember records that the freed task left its open work batch
-// (ADR 0063) and returns the events that raised: nothing when the task is
-// in no open batch, WorkBatchAbandoned when it was the last open member.
-// DetachMember is idempotent, so a re-fired sweep tick changes nothing.
-func (uc *ExpireLeases) detachBatchMember(ctx context.Context, t *task.Task, now time.Time) ([]shared.DomainEvent, error) {
-	b, err := uc.Batches.FindOpenByTaskId(ctx, t.Id())
-	if err != nil || b == nil {
-		return nil, err
-	}
-	if err := b.DetachMember(t.Id(), now); err != nil {
-		// ErrBatchNotOpen cannot happen (FindOpenByTaskId returned OPEN);
-		// ErrMemberNotInBatch is the batch having moved on. Both quiet.
-		return nil, nil
-	}
-	if err := uc.Batches.Save(ctx, b); err != nil {
-		return nil, err
-	}
-	if b.Status() == workbatch.StatusAbandoned {
-		return []shared.DomainEvent{shared.NewWorkBatchAbandoned(b.Id(), b.StationId(), len(b.Members()), b.Version(), now)}, nil
-	}
-	return nil, nil
 }

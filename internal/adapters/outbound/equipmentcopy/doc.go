@@ -14,12 +14,13 @@ package equipmentcopy
 import (
 	"slices"
 
+	"github.com/claudioed/fulfillment-execution/internal/application/ports"
 	"github.com/claudioed/fulfillment-execution/internal/domain/shared"
 )
 
 // usableStatus reports whether a unit of that status lends its sessions'
 // capabilities: only AVAILABLE and IN_USE do (ADR 0074 decision 7).
-func usableStatus(status string) bool { return status == "AVAILABLE" || status == "IN_USE" }
+func usableStatus(status string) bool { return ports.EquipmentStatusGrants(status) }
 
 // sortedCapabilities is the stored form of a capability set: sorted, so the
 // same set is always the same array.
