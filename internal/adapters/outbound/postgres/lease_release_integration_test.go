@@ -367,6 +367,74 @@ func TestLeaseRelease_Postgres_ACompletionRacingAReleaseHasOneWinner(t *testing.
 	t.Logf("completion won %d rounds, release won %d", completedRounds, releasedRounds)
 }
 
+// openBatch forms an OPEN batch of the station over the (already leased) tasks,
+// first stop first.
+func (s *releaseStack) openBatch(t *testing.T, id string, taskIds ...string) {
+	t.Helper()
+	members := make([]workbatch.Member, 0, len(taskIds))
+	for i, tid := range taskIds {
+		members = append(members, workbatch.Member{TaskId: shared.TaskId(tid), Cpt: s.clock.t.Add(time.Hour), FromBin: "WH1-A-01-01-01-06-01", Rank: i + 1})
+	}
+	b, err := workbatch.Form(shared.BatchId(id), lrStation, 8, s.clock.t.Add(time.Hour), members, s.clock.t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.batches.Save(context.Background(), b); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Releasing one member of a work batch detaches it and leaves the batch open
+// with the members that keep their lease; the batch is abandoned, with its fact
+// on both topics, only when the last open member goes.
+func TestLeaseRelease_Postgres_ABatchKeepsItsOtherMembersUntilTheLastOneGoes(t *testing.T) {
+	const typeAbandoned = "com.warehouse.wes.fulfillment-execution.workbatch.WorkBatchAbandoned"
+	s := newReleaseStack(t)
+	s.signOn(t, "sess-1", lrUnit, "access:LIFT_HIGH")
+	s.leased(t, "t-1", "access:LIFT_HIGH")
+	s.leased(t, "t-2") // needs nothing: keeps its lease
+	s.openBatch(t, "b-1", "t-1", "t-2")
+
+	if err := s.apply.Execute(context.Background(), s.signOffRequest("off-1", "sess-1", lrUnit)); err != nil {
+		t.Fatal(err)
+	}
+	open, err := s.batches.FindOpenByStation(context.Background(), lrStation)
+	if err != nil || open == nil {
+		t.Fatalf("the batch must stay open for the member that kept its lease: %v %v", open, err)
+	}
+	states := map[shared.TaskId]workbatch.MemberState{}
+	for _, m := range open.Members() {
+		states[m.TaskId] = m.State
+	}
+	if states["t-1"] != workbatch.MemberDetached || states["t-2"] != workbatch.MemberOpen {
+		t.Fatalf("member states = %v, want t-1 detached and t-2 open", states)
+	}
+	if n := s.rows(t, outboundkafka.Topic, typeAbandoned); n != 0 {
+		t.Fatalf("WorkBatchAbandoned rows = %d, want 0 while a member is open", n)
+	}
+}
+
+func TestLeaseRelease_Postgres_ABatchWhoseLastOpenMemberIsReleasedIsAbandoned(t *testing.T) {
+	const typeAbandoned = "com.warehouse.wes.fulfillment-execution.workbatch.WorkBatchAbandoned"
+	s := newReleaseStack(t)
+	s.signOn(t, "sess-1", lrUnit, "access:LIFT_HIGH")
+	s.leased(t, "t-1", "access:LIFT_HIGH")
+	s.leased(t, "t-2", "access:LIFT_HIGH")
+	s.openBatch(t, "b-1", "t-1", "t-2")
+
+	if err := s.apply.Execute(context.Background(), s.signOffRequest("off-1", "sess-1", lrUnit)); err != nil {
+		t.Fatal(err)
+	}
+	if open, err := s.batches.FindOpenByStation(context.Background(), lrStation); err != nil || open != nil {
+		t.Fatalf("the station must not stay blocked by an open batch: %v %v", open, err)
+	}
+	for _, topic := range []string{outboundkafka.Topic, outboundkafka.AnalyticsTopic} {
+		if n := s.rows(t, topic, typeAbandoned); n != 1 {
+			t.Fatalf("%s WorkBatchAbandoned rows = %d, want 1", topic, n)
+		}
+	}
+}
+
 // hookTasks runs afterLock once the row lock of a task is held.
 type lockHook struct {
 	ports.TaskRepo
@@ -477,8 +545,8 @@ func TestLeaseRelease_Postgres_AnAbortedReleaseIsRetriedToSuccessByTheConsumer(t
 	}
 }
 
-// The window itself, for real: a release holds T1 and wants T2 while a
-// CompleteTask on T2 (whose batch's next member is T1) holds T2 and wants T1.
+// The window itself, for real: a release holds one task and wants a second while a
+// CompleteTask on the second (whose batch's next member is the first) holds it and wants the first.
 // Postgres aborts one of them. The release is retried by the consumer, the
 // completion by its client; nothing is half applied, no deadlock error survives
 // and the facts match the final states.
@@ -504,7 +572,9 @@ func TestLeaseRelease_Postgres_TheDeadlockWindowWithACompletionResolvesBothWays(
 	noteDeadlock := func() { mu.Lock(); deadlocks++; mu.Unlock() }
 	t1Held := make(chan struct{})
 	goOn := make(chan struct{})
-	var once sync.Once
+	var once, openGate sync.Once
+	openTheGate := func() { openGate.Do(func() { close(goOn) }) }
+	t.Cleanup(openTheGate) // a failed run must not leave the release blocked on its gate
 	s.release.Tasks = lockHook{TaskRepo: s.tasks, afterLock: func(id shared.TaskId, err error) error {
 		if isDeadlock(err) {
 			noteDeadlock()
@@ -532,8 +602,14 @@ func TestLeaseRelease_Postgres_TheDeadlockWindowWithACompletionResolvesBothWays(
 			noteDeadlock()
 		}
 	}()
-	waitForLockWaiter(t, s.pool) // the completion holds t-2 and waits for t-1
-	close(goOn)                  // the release now asks for t-2: the cycle closes
+	select { // the completion holds t-2 and waits for t-1, unless it ended early
+	case <-completed:
+		t.Fatalf("the completion ended before it waited on the release: %v", completeErr)
+	case <-lockWaiter(t, s.pool):
+	case <-time.After(30 * time.Second):
+		t.Fatal("no backend ever waited on a row lock")
+	}
+	openTheGate() // the release now asks for t-2: the cycle closes
 
 	select {
 	case <-completed:
@@ -570,19 +646,20 @@ func checkWindowOutcome(t *testing.T, s *releaseStack, completeErr error) {
 	}
 }
 
-// waitForLockWaiter blocks until some backend waits on a row lock.
-func waitForLockWaiter(t *testing.T, pool *pgxpool.Pool) {
+// lockWaiter returns a channel closed once some backend waits on a row lock.
+func lockWaiter(t *testing.T, pool *pgxpool.Pool) <-chan struct{} {
 	t.Helper()
-	deadline := time.Now().Add(20 * time.Second)
-	for time.Now().Before(deadline) {
-		var n int
-		if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'`).Scan(&n); err != nil {
-			t.Fatal(err)
+	ready := make(chan struct{})
+	go func() {
+		deadline := time.Now().Add(20 * time.Second)
+		for time.Now().Before(deadline) {
+			var n int
+			if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'`).Scan(&n); err == nil && n > 0 {
+				close(ready)
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
 		}
-		if n > 0 {
-			return
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	t.Fatal("no backend ever waited on a lock")
+	}()
+	return ready
 }

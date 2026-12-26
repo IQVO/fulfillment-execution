@@ -88,13 +88,22 @@ func (r *WorkBatchRepo) FindOpenByStation(ctx context.Context, stationId shared.
 	return scanBatch(rows)
 }
 
+// FindOpenByTaskId finds the OPEN batch in which the task is a still-open member
+// and loads EVERY member of it: the completion hook reads the next open member
+// and the release and expiry hooks decide "no member remains" off the whole
+// batch, so a batch cut down to the one member asked for would complete or
+// abandon it too early (ADR 0075).
 func (r *WorkBatchRepo) FindOpenByTaskId(ctx context.Context, taskId shared.TaskId) (*workbatch.WorkBatch, error) {
 	rows, err := querierFrom(ctx, r.pool).Query(ctx, `
 		SELECT b.id, b.station_id, b.cpt, b.status, b.version, b.formed_at, b.completed_at, b.abandoned_at,
 		       m.task_id, m.cpt, m.from_bin, m.hazard_class, m.hint_rank, m.stop_seq, m.compartment, m.state
 		FROM work_batches b
 		JOIN work_batch_members m ON m.batch_id = b.id
-		WHERE b.status = 'OPEN' AND m.task_id = $1 AND m.state = 'OPEN'
+		WHERE b.id = (
+			SELECT b2.id FROM work_batches b2
+			JOIN work_batch_members m2 ON m2.batch_id = b2.id
+			WHERE b2.status = 'OPEN' AND m2.task_id = $1 AND m2.state = 'OPEN'
+			LIMIT 1)
 		ORDER BY m.stop_seq
 	`, string(taskId))
 	if err != nil {

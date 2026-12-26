@@ -42,6 +42,12 @@ What the code looks like at this step, checked against `develop`:
   lock two tasks; it is the first to lock many and the first to lock them in a defined order.
 - `tasks.lease_station_id` has no index, and the copy has no read of which stations hold an open session on a
   unit.
+- The Postgres read of a task's open batch, `WorkBatchRepo.FindOpenByTaskId`, returned a batch holding ONLY the
+  member asked for: its join filtered the member rows by task id. The in-memory double returns the whole batch,
+  so every use case test passed while a real database would have completed or abandoned a batch as soon as the
+  one member it was shown completed or left. The completion hook never saw a next member either, so the lock
+  window of decision 5 only exists once the read is right. The release depends on this read for the rule "abandon
+  the batch when no member remains", so this change fixes it (decision 6).
 
 ## Decision
 
@@ -79,8 +85,8 @@ What the code looks like at this step, checked against `develop`:
    `FindById`, because `CompleteTask` legitimately locks in stop order and would trip it. Two concurrent
    releases over overlapping task sets therefore cannot deadlock each other, which a test runs against
    Postgres.
-5. **The window that remains, and what happens in it.** A release that holds task T1 and wants T2 can meet a
-   `CompleteTask(T2)` whose batch's next member is T1: each holds what the other wants. Postgres aborts one
+5. **The window that remains, and what happens in it.** A release that holds task A and wants task B can meet a
+   `CompleteTask` on task B whose batch's next member is task A: each holds what the other wants. Postgres aborts one
    with a deadlock error. If the release is aborted, its unit of work rolls back and the consumer retries the
    event until it applies (a test proves an aborted release is retried to success); if the complete is
    aborted, the client retries it like any other server error. Nothing is half applied either way. Making
@@ -89,7 +95,8 @@ What the code looks like at this step, checked against `develop`:
 6. **Same effect as the lease sweep, and the batch is kept in step.** The task goes to Pending through
    `Task.ReleaseLease` (the very state change `ExpireLeaseIfDue` makes), and a member of an open work batch
    is detached by the same code the sweep uses (one helper now shared by both, not a copy): the batch is
-   abandoned and `WorkBatchAbandoned` raised when no member remains, so a station is never left blocked by an
+   abandoned and `WorkBatchAbandoned` raised when no member remains (which needs `FindOpenByTaskId` to load every member
+   of the batch, fixed here and pinned by a Postgres test), so a station is never left blocked by an
    open batch of tasks it can no longer do. The release does not lock the batch row, exactly as the sweep does
    not; a batch row read-modify-write is a hazard that predates this change and is not widened beyond what a
    sweep already does.
