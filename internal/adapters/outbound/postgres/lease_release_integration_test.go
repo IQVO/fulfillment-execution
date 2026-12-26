@@ -463,7 +463,7 @@ func applyUntilDone(t *testing.T, apply *usecases.ApplyEquipmentEvent, req useca
 	return 0
 }
 
-// A release aborted by the database (the deadlock window of ADR 0076) rolls the
+// A release aborted by the database rolls the
 // event back, and applying the same event again (what the consumer does until it works) succeeds:
 // one release, one fact per topic, the mark present at the end.
 func TestLeaseRelease_Postgres_AnAbortedReleaseIsRetriedToSuccess(t *testing.T) {

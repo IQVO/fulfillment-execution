@@ -2,6 +2,7 @@ package usecases_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -151,4 +152,36 @@ func ascendingLocks(ids []string) []string {
 		out[i] = "lock " + id
 	}
 	return out
+}
+
+// firstReadBlind answers the first unlocked batch read with "no batch", as when
+// the batch forms right after the read.
+type firstReadBlind struct {
+	ports.WorkBatchRepo
+	reads int
+}
+
+func (r *firstReadBlind) FindOpenByTaskId(ctx context.Context, id shared.TaskId) (*workbatch.WorkBatch, error) {
+	r.reads++
+	if r.reads == 1 {
+		return nil, nil
+	}
+	return r.WorkBatchRepo.FindOpenByTaskId(ctx, id)
+}
+
+// The one race left: the batch forms between the unlocked read and the locks,
+// and its next member has a LOWER id than the task already locked. The guard
+// refuses the lock before it is asked for (a refusal, not a wait, so no
+// deadlock), nothing is saved, nothing is published, and the lease is intact.
+func TestCompleteTask_ABatchFormedAfterTheReadIsRefusedNotWaitedFor(t *testing.T) {
+	f, uc, _ := completeLockFixture(t, "t-2", "t-1")
+	uc.Batches = &firstReadBlind{WorkBatchRepo: f.batches}
+
+	err := uc.Execute(f.ctx, "t-2", rlStation)
+	if !errors.Is(err, usecases.ErrLockOrder) {
+		t.Fatalf("err = %v, want ErrLockOrder", err)
+	}
+	f.wantLeased(t, "t-2")
+	f.wantLeased(t, "t-1")
+	f.wantNames(t)
 }
