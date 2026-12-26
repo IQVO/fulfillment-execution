@@ -182,7 +182,7 @@ func (c *Consumer) SendToDeadLetter(ctx context.Context, msg kafkago.Message, ca
 	}
 	headers := append([]kafkago.Header{}, msg.Headers...)
 	headers = append(headers,
-		kafkago.Header{Key: "x-dlq-error", Value: []byte(cause.Error())},
+		kafkago.Header{Key: "x-dlq-error", Value: []byte(deadLetterReason(cause))},
 		kafkago.Header{Key: "x-dlq-original-topic", Value: []byte(msg.Topic)},
 		kafkago.Header{Key: "x-dlq-original-partition", Value: []byte(strconv.Itoa(msg.Partition))},
 		kafkago.Header{Key: "x-dlq-original-offset", Value: []byte(strconv.FormatInt(msg.Offset, 10))},

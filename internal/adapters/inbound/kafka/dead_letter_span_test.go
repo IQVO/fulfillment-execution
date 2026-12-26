@@ -42,7 +42,7 @@ func (s *captureSink) WriteMessages(_ context.Context, msgs ...kafkago.Message) 
 }
 
 // A poison WorkReleased: the failure line and the dead letter stay on the
-// consume trace, and only x-dlq-error keeps the payload-quoting cause.
+// consume trace, and x-dlq-error keeps the cause without quoted values.
 func TestSettle_PoisonMessageKeepsTraceAndHidesPayload(t *testing.T) {
 	rec := recordConsumerSpans(t)
 	var logs bytes.Buffer

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"go.opentelemetry.io/otel/codes"
@@ -11,8 +12,8 @@ import (
 )
 
 // errPayloadContract is the fixed reason logged and spanned for a WorkReleased
-// block that breaks the contract: the cause quotes payload values, so it is
-// kept only in the x-dlq-error header.
+// block that breaks the contract: the cause quotes payload values, so it
+// never reaches a log or a span, and x-dlq-error redacts the quoted values.
 var errPayloadContract = errors.New("invalid WorkReleased payload block")
 
 type contractError struct{ cause error }
@@ -33,6 +34,19 @@ func describe(err error) string {
 	default:
 		return err.Error()
 	}
+}
+
+var quoted = regexp.MustCompile(`"(?:[^"\\]|\\.)*"`)
+
+// deadLetterReason is the x-dlq-error text: the cause's wording, which the
+// runbook matches on, with every quoted payload value redacted. A database
+// error is reduced as for logs.
+func deadLetterReason(err error) string {
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) {
+		return describe(err)
+	}
+	return sanitizeLog(quoted.ReplaceAllString(err.Error(), `"redacted"`))
 }
 
 // spanError carries the consume span's context out of Handle, so the failure

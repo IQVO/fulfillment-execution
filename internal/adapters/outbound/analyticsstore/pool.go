@@ -7,6 +7,8 @@ import (
 	"github.com/exaring/otelpgx"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/claudioed/fulfillment-execution/internal/adapters/outbound/pgtrace"
 )
 
 // MaxConns is the analytics writer's (cmd/fulfillment-projector) per-process
@@ -73,7 +75,7 @@ func newPoolWithLimits(ctx context.Context, databaseURL string, maxConns int32, 
 	}
 	// Trimmed SQL in span names (e.g. "query SELECT ...") is now otelpgx's
 	// default behavior as of v0.12.0; no option needed.
-	cfg.ConnConfig.Tracer = otelpgx.NewTracer()
+	cfg.ConnConfig.Tracer = pgtrace.New()
 	cfg.MaxConns = maxConns
 	if readOnly {
 		if cfg.ConnConfig.RuntimeParams == nil {
