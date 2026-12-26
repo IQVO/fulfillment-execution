@@ -96,6 +96,7 @@ func NewRouter(h *Handlers, logger *slog.Logger, opts ...RouterOption) *chi.Mux 
 	r.Get("/capacity/{capability}", h.GetInstalledCapacityHandler)
 	post("/task-lease-expirations", h.PostExpireLeases)
 	post("/cpt-miss-sweeps", h.PostSweepCPTMisses)
+	post("/equipment-wait-sweeps", h.PostSweepEquipmentWaits)
 	post("/rebin/arrivals", h.PostArriveAtRebin)
 	// A2A delegation to Work Planning (ADR-0058): execution PULLS the next
 	// unit for a path; the fact returns as WorkReleased on Kafka. Keyed: a

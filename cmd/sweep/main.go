@@ -1,5 +1,5 @@
-// Command sweep is the entrypoint of the two sweep CronJobs (expire-leases,
-// sweep-cpt-misses; ADR-0003, ADR-0025, ADR-0037). It POSTs the sweep
+// Command sweep is the entrypoint of the three sweep CronJobs (expire-leases,
+// sweep-cpt-misses, equipment-waits; ADR-0003, ADR-0025, ADR-0037, ADR-0077). It POSTs the sweep
 // endpoint of this release's own Service with a per-attempt timeout and a
 // bounded, backed-off retry, exits non-zero when it gives up, and asks the
 // Istio sidecar to quit on EVERY exit path, so an unavailable or rolling API

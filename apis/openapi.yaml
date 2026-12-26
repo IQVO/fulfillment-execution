@@ -1980,6 +1980,53 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /equipment-wait-sweeps:
+    post:
+      operationId: sweepEquipmentWaits
+      tags: [Tasks]
+      summary: Sweep the Pending tasks waiting for equipment nobody at their site holds and report each once
+      description: >
+        The Clock-driven stall fact of the equipment rule (this service's own
+        ADR 0077, on top of ADR 0072): scans the Pending tasks that need
+        equipment (`access:`, `hu:` or `equip:` capabilities) and publishes
+        `TaskWaitingForEquipment`, on `warehouse.fulfillment.events` and
+        `warehouse.fulfillment.analytics`, for each one whose needs are NOT
+        met by the union of the capabilities of every usable open session at
+        the task's site, once the sweep has seen it that way for at least the
+        grace period (`EQUIPMENT_WAIT_GRACE`, five minutes by default; the
+        clock starts at the first pass that finds the task uncovered). Once
+        per wait episode: the episode ends when the task is claimed, released
+        or its lease expires, so a task that stays Pending is reported once.
+        Unlike `/cpt-miss-sweeps` it does write: it stamps the task's wait
+        episode (never its lifecycle state) and writes at most a bounded
+        number of tasks per pass, one task at a time. A collection-level
+        action on the `tasks` resource, mirroring `/task-lease-expirations`.
+        With `EQUIPMENT_REQUIREMENTS=off` it reads nothing and answers `200`
+        with `reported: 0`; with `shadow` it only counts and answers 0; with
+        `on` it stamps and reports. A failed read of the site's sessions
+        fails the pass (`500`), because reporting a stall on a failed read
+        would be a false fact. Takes no request body.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          headers:
+            Idempotency-Replayed:
+              $ref: "#/components/headers/IdempotencyReplayed"
+          description: Sweep completed; body reports how many tasks were reported as waiting for equipment by this pass.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EquipmentWaitSweepResponse"
+              example:
+                reported: 1
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/IdempotencyKeyReused"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /rebin/arrivals:
     post:
       operationId: arriveAtRebin
@@ -3011,6 +3058,16 @@ components:
           type: integer
           format: int32
           description: Count of tasks reported as CPT-missed (TaskCPTMissed raised) by this sweep pass.
+          example: 1
+
+    EquipmentWaitSweepResponse:
+      type: object
+      required: [reported]
+      properties:
+        reported:
+          type: integer
+          format: int32
+          description: Count of tasks reported as waiting for equipment (TaskWaitingForEquipment raised) by this sweep pass.
           example: 1
 
     RegisterStationRequest:

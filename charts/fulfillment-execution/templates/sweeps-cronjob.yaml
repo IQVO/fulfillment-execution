@@ -1,7 +1,7 @@
 {{- /*
-Scheduler for the two REST-triggered sweeps (ADR-0003, ADR-0025, ADR-0037):
-nothing in this service calls POST /task-lease-expirations or
-POST /cpt-miss-sweeps on a timer, by design -- a Kubernetes CronJob is
+Scheduler for the three REST-triggered sweeps (ADR-0003, ADR-0025, ADR-0037,
+ADR-0077): nothing in this service calls POST /task-lease-expirations,
+POST /cpt-miss-sweeps or POST /equipment-wait-sweeps on a timer, by design -- a Kubernetes CronJob is
 the external scheduler ADR-0003 names. ON by default (sweeps.enabled=true,
 ADR-0037); set it false when an external caller drives the endpoints. No
 in-process ticker is added (ADR-0025 rejected one).
@@ -26,8 +26,8 @@ activeDeadlineSeconds, so a values change can not reintroduce the hang.
 {{- if ge (int $budget) (int $s.activeDeadlineSeconds) }}
 {{- fail (printf "sweeps: worst-case retry budget %ds (maxAttempts x requestTimeoutSeconds + (maxAttempts-1) x maxBackoffSeconds) must be below activeDeadlineSeconds %ds (ADR 0048)" (int $budget) (int $s.activeDeadlineSeconds)) }}
 {{- end }}
-{{- $jobs := dict "expire-leases" .Values.sweeps.expireLeases "sweep-cpt-misses" .Values.sweeps.cptMisses }}
-{{- $paths := dict "expire-leases" "task-lease-expirations" "sweep-cpt-misses" "cpt-miss-sweeps" }}
+{{- $jobs := dict "expire-leases" .Values.sweeps.expireLeases "sweep-cpt-misses" .Values.sweeps.cptMisses "equipment-waits" .Values.sweeps.equipmentWaits }}
+{{- $paths := dict "expire-leases" "task-lease-expirations" "sweep-cpt-misses" "cpt-miss-sweeps" "equipment-waits" "equipment-wait-sweeps" }}
 {{- range $name, $job := $jobs }}
 {{- if $job.enabled }}
 ---
@@ -42,7 +42,9 @@ spec:
   schedule: {{ $job.schedule | quote }}
   # Never overlap two passes of the same sweep: they are idempotent, but a
   # second concurrent pass would only repeat the work (and, for
-  # sweep-cpt-misses, re-publish TaskCPTMissed for the same tasks).
+  # sweep-cpt-misses, re-publish TaskCPTMissed for the same tasks). The
+  # equipment-waits pass is idempotent by state (one report per episode) but
+  # two overlapping passes would only contend for the same task locks.
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: {{ $root.Values.sweeps.startingDeadlineSeconds }}
   successfulJobsHistoryLimit: {{ $root.Values.sweeps.successfulJobsHistoryLimit }}
