@@ -20,6 +20,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/claudioed/fulfillment-execution/internal/application/errdesc"
+
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
 	"github.com/a2aproject/a2a-go/v2/a2a"
@@ -135,11 +137,11 @@ func mapProblem(p *struct {
 }) error {
 	switch p.Status {
 	case 404:
-		return fmt.Errorf("%w: %s", ports.ErrUnknownWorkPlanningPath, p.Detail)
+		return fmt.Errorf("%w: %w", ports.ErrUnknownWorkPlanningPath, errdesc.Upstream(p.Detail))
 	case 409:
-		return fmt.Errorf("%w: %s", ports.ErrNoPendingWork, p.Detail)
+		return fmt.Errorf("%w: %w", ports.ErrNoPendingWork, errdesc.Upstream(p.Detail))
 	default:
-		return fmt.Errorf("%w: agent problem %d %s: %s", ports.ErrWorkPlanningUnreachable, p.Status, p.Title, p.Detail)
+		return fmt.Errorf("%w: agent problem %d %s: %w", ports.ErrWorkPlanningUnreachable, p.Status, p.Title, errdesc.Upstream(p.Detail))
 	}
 }
 

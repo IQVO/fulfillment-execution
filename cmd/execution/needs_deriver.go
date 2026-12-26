@@ -4,6 +4,8 @@ import (
 	"errors"
 	"log/slog"
 
+	"github.com/claudioed/fulfillment-execution/internal/application/errdesc"
+
 	"github.com/claudioed/fulfillment-execution/internal/application/ports"
 	"github.com/claudioed/fulfillment-execution/internal/application/usecases"
 	"github.com/claudioed/fulfillment-execution/internal/observability"
@@ -34,7 +36,7 @@ func buildNeedsDeriver(cfg equipmentBootConfig, layout layoutCopyWiring, logger 
 	}
 	metrics, err := observability.NewEquipmentMetrics()
 	if err != nil {
-		logger.Error("equipment metrics unavailable; derived needs will not be counted", "error", err)
+		logger.Error("equipment metrics unavailable; derived needs will not be counted", "error", errdesc.Safe(err))
 	} else {
 		d.Observer = metrics
 	}

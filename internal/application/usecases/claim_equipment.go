@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/claudioed/fulfillment-execution/internal/application/errdesc"
+
 	"github.com/claudioed/fulfillment-execution/internal/application/ports"
 	"github.com/claudioed/fulfillment-execution/internal/domain/shared"
 	"github.com/claudioed/fulfillment-execution/internal/domain/station"
@@ -154,7 +156,7 @@ func (c *claimer) effectiveWithGrants(ctx context.Context, v *equipmentView, reg
 	grants, err := c.Equipment.Grants.GrantsFor(ctx, v.station, *v.occupant, v.now)
 	if err != nil {
 		c.logger().WarnContext(ctx, "equipment grants lookup failed; claiming with the registered capabilities only",
-			"station_id", logSafe(string(v.station)), "error", logSafe(err.Error()))
+			"station_id", logSafe(string(v.station)), "error", logSafe(errdesc.Safe(err)))
 		if c.Equipment.Observer != nil {
 			c.Equipment.Observer.GrantsReadFailed(ctx)
 		}

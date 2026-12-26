@@ -25,6 +25,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/claudioed/fulfillment-execution/internal/application/errdesc"
+
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
 	"github.com/claudioed/fulfillment-execution/internal/observability"
@@ -40,7 +42,7 @@ func main() {
 	}
 	shutdown, err := observability.Setup(context.Background(), serviceName, observability.ServiceVersion(), observability.Endpoint())
 	if err != nil {
-		logger.Warn("opentelemetry setup degraded", "error", err)
+		logger.Warn("opentelemetry setup degraded", "error", errdesc.Safe(err))
 	}
 	flush := func() {
 		if shutdown == nil {
@@ -49,7 +51,7 @@ func main() {
 		ctx, cancel := context.WithTimeout(context.Background(), flushTimeout)
 		defer cancel()
 		if err := shutdown(ctx); err != nil {
-			logger.Warn("opentelemetry shutdown failed", "error", err)
+			logger.Warn("opentelemetry shutdown failed", "error", errdesc.Safe(err))
 		}
 	}
 
