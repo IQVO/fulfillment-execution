@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/claudioed/fulfillment-execution/internal/application/errdesc"
+
 	inboundkafka "github.com/claudioed/fulfillment-execution/internal/adapters/inbound/kafka"
 	"github.com/claudioed/fulfillment-execution/internal/adapters/outbound/equipmentcopy"
 	"github.com/claudioed/fulfillment-execution/internal/application/ports"
@@ -89,7 +91,7 @@ func (w equipmentCopyWiring) claims(cfg equipmentBootConfig, logger *slog.Logger
 	}
 	metrics, err := observability.NewEquipmentMetrics()
 	if err != nil {
-		logger.Error("equipment metrics unavailable; claim refusals will not be counted", "error", err)
+		logger.Error("equipment metrics unavailable; claim refusals will not be counted", "error", errdesc.Safe(err))
 	} else {
 		claims.Observer = metrics
 	}
@@ -110,7 +112,7 @@ func startEquipmentConsumer(w equipmentCopyWiring, ctx context.Context, logger *
 		defer close(done)
 		logger.Info("equipment consumer starting", "topic", inboundkafka.EquipmentTopic)
 		if err := w.consumer.Run(ctx); err != nil {
-			logger.Error("equipment consumer stopped", "error", err)
+			logger.Error("equipment consumer stopped", "error", errdesc.Safe(err))
 		}
 	}()
 	return done

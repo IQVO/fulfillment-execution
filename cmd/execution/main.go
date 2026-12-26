@@ -68,6 +68,8 @@ import (
 	"os"
 	"time"
 
+	"github.com/claudioed/fulfillment-execution/internal/application/errdesc"
+
 	inboundhttp "github.com/claudioed/fulfillment-execution/internal/adapters/inbound/http"
 	outboundkafka "github.com/claudioed/fulfillment-execution/internal/adapters/outbound/kafka"
 	"github.com/claudioed/fulfillment-execution/internal/adapters/outbound/kafkacatalog"
@@ -84,7 +86,7 @@ const workReleasedTopic = "warehouse.work-planning.events"
 
 func main() {
 	if err := run(context.Background()); err != nil {
-		slog.Error("service exited with error", "error", err)
+		slog.Error("service exited with error", "error", errdesc.Safe(err))
 		os.Exit(1)
 	}
 }
@@ -340,7 +342,7 @@ func newHTTPServer(storage storageAdapters, publisher ports.EventPublisher, cloc
 func serveHTTP(srv *http.Server, logger *slog.Logger, addr string) {
 	logger.Info("http server listening", "addr", addr)
 	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-		logger.Error("http server failed", "error", err)
+		logger.Error("http server failed", "error", errdesc.Safe(err))
 	}
 }
 

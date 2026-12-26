@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/claudioed/fulfillment-execution/internal/application/errdesc"
+
 	"github.com/claudioed/fulfillment-execution/internal/observability"
 )
 
@@ -15,7 +17,7 @@ import (
 func buildMetrics(logger *slog.Logger) *observability.Metrics {
 	metrics, err := observability.NewMetrics()
 	if err != nil {
-		logger.Error("task metrics unavailable", "error", err)
+		logger.Error("task metrics unavailable", "error", errdesc.Safe(err))
 		return nil
 	}
 	return metrics
@@ -28,7 +30,7 @@ func setupTelemetry(rootCtx context.Context, logger *slog.Logger) func(context.C
 	serviceName := observability.ServiceName()
 	otelShutdown, err := observability.Setup(rootCtx, serviceName, observability.ServiceVersion(), observability.Endpoint())
 	if err != nil {
-		logger.Error("opentelemetry setup degraded", "error", err)
+		logger.Error("opentelemetry setup degraded", "error", errdesc.Safe(err))
 	}
 	if otelShutdown == nil {
 		logger.Warn("opentelemetry disabled; traces and metrics will not be exported")
@@ -51,7 +53,7 @@ func telemetryCloser(otelShutdown func(context.Context) error, logger *slog.Logg
 		flushCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		if err := otelShutdown(flushCtx); err != nil {
-			logger.Error("opentelemetry shutdown failed", "error", err)
+			logger.Error("opentelemetry shutdown failed", "error", errdesc.Safe(err))
 		}
 	}
 }

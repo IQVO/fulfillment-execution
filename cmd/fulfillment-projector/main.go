@@ -17,6 +17,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/claudioed/fulfillment-execution/internal/application/errdesc"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	inboundkafka "github.com/claudioed/fulfillment-execution/internal/adapters/inbound/kafka"
@@ -51,7 +53,7 @@ func parseBrokers(raw string) []string {
 
 func main() {
 	if err := run(); err != nil {
-		slog.Error("fulfillment-projector exited with error", "error", err)
+		slog.Error("fulfillment-projector exited with error", "error", errdesc.Safe(err))
 		os.Exit(1)
 	}
 }
@@ -104,7 +106,7 @@ func setupTelemetry(rootCtx context.Context, logger *slog.Logger) func() {
 	serviceName := getenv("OTEL_SERVICE_NAME", "fulfillment-projector")
 	otelShutdown, err := observability.Setup(rootCtx, serviceName, observability.ServiceVersion(), observability.Endpoint())
 	if err != nil {
-		logger.Error("opentelemetry setup degraded", "error", err)
+		logger.Error("opentelemetry setup degraded", "error", errdesc.Safe(err))
 	}
 	if otelShutdown == nil {
 		logger.Warn("opentelemetry disabled; traces and metrics will not be exported")
@@ -114,7 +116,7 @@ func setupTelemetry(rootCtx context.Context, logger *slog.Logger) func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		if err := otelShutdown(ctx); err != nil {
-			logger.Error("opentelemetry shutdown failed", "error", err)
+			logger.Error("opentelemetry shutdown failed", "error", errdesc.Safe(err))
 		}
 	}
 }
@@ -151,7 +153,7 @@ func openAnalyticsPool(rootCtx context.Context, logger *slog.Logger, analyticsUR
 		return nil, err
 	}
 	if err := postgres.RecordPoolStats(pool); err != nil {
-		logger.Error("analytics pgxpool metrics unavailable", "error", err)
+		logger.Error("analytics pgxpool metrics unavailable", "error", errdesc.Safe(err))
 	}
 	return pool, nil
 }
@@ -170,7 +172,7 @@ func startAdminServer(logger *slog.Logger, adminAddr string) *http.Server {
 	go func() {
 		logger.Info("projector admin server listening", "addr", adminAddr)
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			logger.Error("projector admin server failed", "error", err)
+			logger.Error("projector admin server failed", "error", errdesc.Safe(err))
 		}
 	}()
 	return srv
@@ -182,7 +184,7 @@ func startAdminServer(logger *slog.Logger, adminAddr string) *http.Server {
 func consumeAnalytics(consumer *inboundkafka.AnalyticsConsumer, ctx context.Context, logger *slog.Logger, brokers []string) {
 	logger.Info("analytics consumer starting", "topic", outboundkafka.AnalyticsTopic, "group", inboundkafka.AnalyticsConsumerGroup, "brokers", brokers)
 	if err := consumer.Run(ctx); err != nil {
-		logger.Error("analytics consumer stopped", "error", err)
+		logger.Error("analytics consumer stopped", "error", errdesc.Safe(err))
 	}
 }
 
