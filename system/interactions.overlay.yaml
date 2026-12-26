@@ -514,6 +514,23 @@ interactions:
       criticality: best-effort
       onFailure: "outbox-retry"
   # --- ReleaseLeasesWithoutEquipment (ADR-0076): runs inside the equipment copy apply, only with EQUIPMENT_REQUIREMENTS=on
+  # --- ReportPickShortage (ADR-0080)
+  - id: report-pick-shortage-publish-pick-short-reported
+    technology: event.publish
+    operation:
+      asset: fulfillment-execution/asyncapi
+      id: consumeFulfillmentIntegrationEvents
+      effect: write
+      event: { channel: warehouse.fulfillment.events, type: com.warehouse.wes.fulfillment-execution.task.PickShortReported }
+    business:
+      capability: execution.task-execution
+      process: picking
+      useCase: ReportPickShortage
+      triggers:
+        - { kind: api, via: rest, ref: reportPickShortage, actor: "human:picker" }
+      purpose: "Announce that a PICK task could not be picked in full; no context acts on it yet."
+      criticality: best-effort
+      onFailure: "outbox-retry"
   - id: release-leases-publish-task-lease-released
     technology: event.publish
     operation:

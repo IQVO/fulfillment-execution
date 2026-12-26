@@ -33,7 +33,7 @@ const taskInsertSQL = `
 	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19,
 	        $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37,
 	        $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48, $49,
-	        $50, $51, $52, $53, $54, $55, $56)
+	        $50, $51, $52, $53, $54, $55, $56, $57, $58, $59, $60)
 	ON CONFLICT (id) DO UPDATE SET
 		task_type = EXCLUDED.task_type,
 		status = EXCLUDED.status,
@@ -89,7 +89,11 @@ const taskInsertSQL = `
 		transport_order_id = EXCLUDED.transport_order_id,
 		transport_state = EXCLUDED.transport_state,
 		transport_refusal = EXCLUDED.transport_refusal,
-		transport_leg_base = EXCLUDED.transport_leg_base
+		transport_leg_base = EXCLUDED.transport_leg_base,
+		shortage_reason = EXCLUDED.shortage_reason,
+		shortage_picked_quantity = EXCLUDED.shortage_picked_quantity,
+		shortage_bin = EXCLUDED.shortage_bin,
+		shortage_sku = EXCLUDED.shortage_sku
 `
 
 // taskInsertArgs builds taskInsertSQL's arguments in taskColumns' order: the
@@ -126,6 +130,7 @@ func taskInsertArgs(t *task.Task) []any {
 	args = append(args, replenishmentColumnsOf(t).values()...)
 	args = append(args, pickColumnsOf(t).values()...)
 	args = append(args, t.WorkStartedAt(), nullableString(t.OrderSiteId()))
+	args = append(args, shortageColumnsOf(t).values()...)
 	return append(args, transportColumnsOf(t).values()...)
 }
 
@@ -140,7 +145,8 @@ func (r *TaskRepo) Save(ctx context.Context, t *task.Task) error {
 // 0020, ADR 0050) and the pick_* / break_* columns (migration 0023, ADR
 // 0054; pick_site_id added by migration 0025, ADR 0062) and work_started_at
 // (migration 0026, ADR 0064) and order_site_id (migration 0028, ADR 0065)
-// and the transport block (migration 0029, plan 05b) come last.
+// and the shortage block (migration 0034, ADR 0080) and the transport block
+// (migration 0029, plan 05b) come last.
 const taskColumns = `id, task_type, status, cpt, order_ref, required_capabilities, lease_station_id, lease_expiry, fragile, gift_wrap, claimed_at, ` +
 	`transfer_ref, demand_id, work_kind, site_id, sku, quantity, source_order_id, source_line_no, ` +
 	`relocation_plan_id, relocation_move_seq, relocation_kind, relocation_sku, relocation_from_bin, relocation_to_bin, ` +
@@ -148,6 +154,7 @@ const taskColumns = `id, task_type, status, cpt, order_ref, required_capabilitie
 	`replenishment_request_id, replenishment_sku, replenishment_from_bin, replenishment_to_bin, replenishment_quantity, replenishment_priority, ` +
 	`replenished_quantity, replenished_from_bin, replenished_to_bin, ` +
 	`pick_sku, pick_quantity, pick_unit, pick_from_bin, pick_site_id, picked_eaches, break_lpn, break_sku, break_loose_bin, break_pick_task_id, work_started_at, order_site_id, ` +
+	`shortage_reason, shortage_picked_quantity, shortage_bin, shortage_sku, ` +
 	`container_id, transport_attempt, transport_request_id, transport_order_id, transport_state, transport_refusal, transport_leg_base`
 
 // FindById reads one task WITH a row lock (FOR UPDATE). Inside a unit of

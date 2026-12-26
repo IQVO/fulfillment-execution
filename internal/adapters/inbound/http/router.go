@@ -87,6 +87,7 @@ func NewRouter(h *Handlers, logger *slog.Logger, opts ...RouterOption) *chi.Mux 
 	// response (the floor client's outbox resends with the SAME key) must
 	// replay the stored answer instead of counting the scan twice (ADR 0055).
 	post("/tasks/{id}/scans", h.PostPickScan)
+	post("/tasks/{id}/pick-shortages", h.PostPickShortage)
 	post("/tasks/{id}/case-breaks", h.PostBreakCase)
 	post("/tasks/{id}/package-seals", h.PostSealPackage)
 	r.Get("/packages", h.GetPackagesHandler)

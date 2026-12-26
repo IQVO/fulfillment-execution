@@ -35,6 +35,8 @@ const (
 	// is not claimable until the ContainerArrivedAtStation fact lands;
 	// the CPT clock keeps running, exactly as for Pending.
 	AwaitingContainer Status = "AwaitingContainer"
+	// Shorted: a PICK the picker reported short (ADR 0080). Terminal.
+	Shorted Status = "SHORTED"
 )
 
 // ErrUnknownType is returned by ParseType for a string that is not one of
@@ -121,7 +123,7 @@ func ParseType(value string) (Type, error) {
 // ParseStatus validates the persisted string form of a Status.
 func ParseStatus(value string) (Status, error) {
 	switch Status(value) {
-	case Pending, Claimed, Completed, AwaitingContainer:
+	case Pending, Claimed, Completed, AwaitingContainer, Shorted:
 		return Status(value), nil
 	default:
 		return "", ErrUnknownStatus
@@ -230,6 +232,9 @@ type Task struct {
 	// work never engages the transport path — including every task
 	// created before this field existed.
 	transport Transport
+	// shortage is the accepted short-pick report of a SHORTED task (ADR
+	// 0080); nil for every other task.
+	shortage *PickShortage
 }
 
 // New creates a task in the Pending state, ready for the pool. fragile is a
