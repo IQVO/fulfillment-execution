@@ -463,7 +463,7 @@ func applyUntilDone(t *testing.T, apply *usecases.ApplyEquipmentEvent, req useca
 	return 0
 }
 
-// A release aborted by the database (the deadlock window of ADR 0076) rolls the
+// A release aborted by the database rolls the
 // event back, and applying the same event again (what the consumer does until it works) succeeds:
 // one release, one fact per topic, the mark present at the end.
 func TestLeaseRelease_Postgres_AnAbortedReleaseIsRetriedToSuccess(t *testing.T) {
@@ -499,12 +499,13 @@ func TestLeaseRelease_Postgres_AnAbortedReleaseIsRetriedToSuccess(t *testing.T) 
 	}
 }
 
-// The window itself, for real: a release holds one task and wants a second while a
-// CompleteTask on the second (whose batch's next member is the first) holds it and wants the first.
-// Postgres aborts one of them. The release is applied again (as the consumer does), the
-// completion is retried by its client; nothing is half applied, no deadlock error survives
-// and the facts match the final states.
-func TestLeaseRelease_Postgres_TheDeadlockWindowWithACompletionResolvesBothWays(t *testing.T) {
+// The window that used to exist, interleaved on purpose: a release holds t-1 and
+// is about to ask for t-2 while a CompleteTask on t-2 (whose batch's next member
+// is t-1, the LOWER id) arrives. The completion now takes t-1 before t-2, in the
+// release's own ascending order, so it waits for the release instead of holding
+// what the release wants: Postgres aborts nobody, the release commits, and the
+// completion then finds its lease gone (the release won both tasks).
+func TestLeaseRelease_Postgres_ACompletionWhoseNextMemberIsLowerWaitsForTheReleaseInsteadOfDeadlocking(t *testing.T) {
 	s := newReleaseStack(t)
 	s.signOn(t, "sess-1", lrUnit, "access:LIFT_HIGH")
 	s.leased(t, "t-1", "access:LIFT_HIGH")
@@ -556,14 +557,14 @@ func TestLeaseRelease_Postgres_TheDeadlockWindowWithACompletionResolvesBothWays(
 			noteDeadlock()
 		}
 	}()
-	select { // the completion holds t-2 and waits for t-1, unless it ended early
+	select { // the completion holds nothing and waits for t-1, unless it ended early
 	case <-completed:
 		t.Fatalf("the completion ended before it waited on the release: %v", completeErr)
 	case <-lockWaiter(t, s.pool):
 	case <-time.After(30 * time.Second):
 		t.Fatal("no backend ever waited on a row lock")
 	}
-	openTheGate() // the release now asks for t-2: the cycle closes
+	openTheGate() // the release now asks for t-2, which the completion does not hold
 
 	select {
 	case <-completed:
@@ -571,10 +572,9 @@ func TestLeaseRelease_Postgres_TheDeadlockWindowWithACompletionResolvesBothWays(
 		t.Fatal("the completion never finished")
 	}
 	<-done
-	if deadlocks == 0 {
-		t.Fatal("the interleaving must make Postgres abort one side (deadlock window of ADR 0076)")
+	if deadlocks != 0 {
+		t.Fatalf("deadlock aborts = %d, want 0: the completion must lock in ascending id order (ADR 0076 decision 5)", deadlocks)
 	}
-	t.Logf("deadlocks observed and retried: %d, completion answered: %v", deadlocks, completeErr)
 
 	checkWindowOutcome(t, s, completeErr)
 }

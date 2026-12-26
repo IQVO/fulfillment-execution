@@ -18,6 +18,7 @@ type EquipmentStore interface {
 	ports.EquipmentGrants
 	ports.EquipmentUnitLookup
 	ports.EquipmentSessions
+	ports.EquipmentActiveSessions
 }
 
 var equipBase = time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
@@ -84,6 +85,7 @@ func RunEquipmentCopy(t *testing.T, fresh func(t *testing.T) EquipmentStore) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) { c.run(t, fresh(t)) })
 	}
+	RunEquipmentActiveSessions(t, fresh)
 }
 
 func noSession(t *testing.T, s EquipmentStore) {

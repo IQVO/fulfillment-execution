@@ -1,0 +1,71 @@
+---
+id: get-station-equipment
+title: "Read the equipment the person at a station holds (read model)"
+description: "What the person checked in at this station can claim with, answered from this service's local copy of equipment-management facts alone (ADR 0078): nothing is requested from another service, nothing is written and nothing is published. `registered` lists the units the occupant signed on to at this station and is still signed on to; `granted` lists those whose unit is usable (anything but AVAILABLE or IN_USE lends nothing, so a unit out of service is registered but not granted); `effective` is the equipment capabilities (`access:`, `hu:`, `equip:`, sorted) of the union the claim matches against, the station's registered capabilities plus the occupant's grants, computed by the very function `POST /stations/{stationId}/task-claims` runs. Another occupant of the same station sees none of the first one's units. `policy` is `EQUIPMENT_REQUIREMENTS` as configured: `off` answers empty lists and reads nothing from the copy; `shadow` shows what `on` would use (the claim itself still matches the registered capabilities only); `on` is exactly what the claim uses. The answer changes when an equipment event is applied, so it is sent with `Cache-Control: no-store`. A copy that cannot be read is a `500`, never a smaller answer. Ids are opaque; the unit's type is not part of the answer because the copy does not keep it. Read-only, level L1; REST only (no MCP tool, no A2A skill)."
+sidebar_label: "Read the equipment the person at a station holds (read model)"
+hide_title: true
+hide_table_of_contents: true
+api: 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
+sidebar_class_name: "get api-method"
+info_path: docs/api-reference/rest/fulfillment-execution-api
+custom_edit_url: null
+hide_send_button: true
+---
+
+import MethodEndpoint from "@theme/ApiExplorer/MethodEndpoint";
+import ParamsDetails from "@theme/ParamsDetails";
+import RequestSchema from "@theme/RequestSchema";
+import StatusCodes from "@theme/StatusCodes";
+import OperationTabs from "@theme/OperationTabs";
+import TabItem from "@theme/TabItem";
+import Heading from "@theme/Heading";
+import Translate from "@docusaurus/Translate";
+
+<Heading
+  as={"h1"}
+  className={"openapi__heading"}
+  children={"Read the equipment the person at a station holds (read model)"}
+>
+</Heading>
+
+<MethodEndpoint
+  method={"get"}
+  path={"/stations/{stationId}/equipment"}
+  context={"endpoint"}
+>
+  
+</MethodEndpoint>
+
+
+
+What the person checked in at this station can claim with, answered from this service's local copy of equipment-management facts alone (ADR 0078): nothing is requested from another service, nothing is written and nothing is published. `registered` lists the units the occupant signed on to at this station and is still signed on to; `granted` lists those whose unit is usable (anything but AVAILABLE or IN_USE lends nothing, so a unit out of service is registered but not granted); `effective` is the equipment capabilities (`access:`, `hu:`, `equip:`, sorted) of the union the claim matches against, the station's registered capabilities plus the occupant's grants, computed by the very function `POST /stations/{stationId}/task-claims` runs. Another occupant of the same station sees none of the first one's units. `policy` is `EQUIPMENT_REQUIREMENTS` as configured: `off` answers empty lists and reads nothing from the copy; `shadow` shows what `on` would use (the claim itself still matches the registered capabilities only); `on` is exactly what the claim uses. The answer changes when an equipment event is applied, so it is sent with `Cache-Control: no-store`. A copy that cannot be read is a `500`, never a smaller answer. Ids are opaque; the unit's type is not part of the answer because the copy does not keep it. Read-only, level L1; REST only (no MCP tool, no A2A skill).
+
+
+<Heading
+  id={"request"}
+  as={"h2"}
+  className={"openapi-tabs__heading"}
+>
+  <Translate id="theme.openapi.request.title">Request</Translate>
+</Heading>
+
+<ParamsDetails
+  {...require("./get-station-equipment.ParamsDetails.json")}
+>
+  
+</ParamsDetails>
+
+<RequestSchema
+  {...require("./get-station-equipment.RequestSchema.json")}
+>
+  
+</RequestSchema>
+
+<StatusCodes
+  {...require("./get-station-equipment.StatusCodes.json")}
+>
+  
+</StatusCodes>
+
+
+      
