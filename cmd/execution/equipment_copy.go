@@ -93,7 +93,7 @@ func buildLeaseRelease(cfg equipmentBootConfig, storage storageAdapters, store *
 		Policy: usecases.EquipmentPolicy{Mode: usecases.EquipmentMode(cfg.mode), Sites: cfg.sites}, Logger: logger,
 	}
 	if metrics, err := observability.NewEquipmentMetrics(); err != nil {
-		logger.Error("equipment metrics unavailable; lease releases will not be counted", "error", err)
+		logger.Error("equipment metrics unavailable; lease releases will not be counted", "error", errdesc.Safe(err))
 	} else {
 		uc.Observer = metrics
 	}
