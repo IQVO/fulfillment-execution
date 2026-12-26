@@ -6,6 +6,8 @@ import (
 	"sort"
 	"time"
 
+	"github.com/claudioed/fulfillment-execution/internal/application/errdesc"
+
 	"github.com/claudioed/fulfillment-execution/internal/application/ports"
 	"github.com/claudioed/fulfillment-execution/internal/domain/shared"
 	"github.com/claudioed/fulfillment-execution/internal/domain/task"
@@ -148,7 +150,7 @@ func (c *claimer) orderWithHint(ctx context.Context, stationId shared.StationId,
 	hint, err := c.Hints.ActiveForStation(ctx, stationId, now)
 	if err != nil {
 		c.logger().WarnContext(ctx, "interleaving hint lookup failed; claiming without it (fail-open)",
-			"station_id", logSafe(string(stationId)), "error", logSafe(err.Error()))
+			"station_id", logSafe(string(stationId)), "error", logSafe(errdesc.Safe(err)))
 		return candidates
 	}
 	if hint == nil || !hint.ExpiresAt.After(now) || len(hint.Candidates) == 0 {

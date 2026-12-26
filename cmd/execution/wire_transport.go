@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/claudioed/fulfillment-execution/internal/application/errdesc"
+
 	kafkago "github.com/segmentio/kafka-go"
 
 	inboundkafka "github.com/claudioed/fulfillment-execution/internal/adapters/inbound/kafka"
@@ -120,7 +122,7 @@ func jitterTenPercent(d time.Duration) time.Duration {
 func newMaterialFlowPort(baseURL string) ports.EquipmentCommandPort {
 	recorder, err := observability.NewCircuitBreakerMetrics()
 	if err != nil {
-		slog.Warn("circuit breaker metrics unavailable; the material-flow-control breaker runs without its gauge", "error", err)
+		slog.Warn("circuit breaker metrics unavailable; the material-flow-control breaker runs without its gauge", "error", errdesc.Safe(err))
 		return materialflow.NewBreakerClient(materialflow.NewClient(baseURL, nil), nil)
 	}
 	return materialflow.NewBreakerClient(materialflow.NewClient(baseURL, nil), recorder)
@@ -149,7 +151,7 @@ func (w transportWiring) start(consumerCtx context.Context, logger *slog.Logger)
 		defer close(consDone)
 		logger.Info("kafka consumer starting", "topic", inboundkafka.MaterialFlowControlTopic)
 		if err := w.consumer.Run(consumerCtx); err != nil {
-			logger.Error("material-flow-control consumer stopped", "error", err)
+			logger.Error("material-flow-control consumer stopped", "error", errdesc.Safe(err))
 		}
 	}()
 	return transportRuntime{stopDispatcher: stop, dispatcherDone: dispDone, consumerDone: consDone}

@@ -207,8 +207,16 @@ func sealedEvent(p *pack.Package, at time.Time) shared.PackageSealed {
 	if oc == nil {
 		return shared.NewPackageSealed(p.Id(), at)
 	}
-	return shared.NewPackageSealedInOwnContainer(p.Id(), shared.OwnContainerFact{
+	return shared.NewPackageSealedInOwnContainer(p.Id(), *containerFact(oc), at)
+}
+
+// containerFact is oc as the events carry it; nil for an ordinary carton.
+func containerFact(oc *pack.OwnContainer) *shared.OwnContainerFact {
+	if oc == nil {
+		return nil
+	}
+	return &shared.OwnContainerFact{
 		Source: string(oc.Source), GTIN: oc.GTIN,
 		LengthMM: oc.Dims.LengthMM, WidthMM: oc.Dims.WidthMM, HeightMM: oc.Dims.HeightMM, WeightG: oc.Dims.WeightG,
-	}, at)
+	}
 }

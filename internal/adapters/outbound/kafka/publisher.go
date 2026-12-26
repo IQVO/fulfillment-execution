@@ -163,6 +163,9 @@ type PackageManifestedData struct {
 	SourceOrderId string  `json:"source_order_id,omitempty"`
 	Cpt           string  `json:"cpt,omitempty"`
 	WeightG       float64 `json:"weight_g,omitempty"`
+	// What the package holds and its own container (ADR 0077), same rule.
+	Lines     []PackageLineData     `json:"lines,omitempty"`
+	Container *PackageContainerData `json:"container,omitempty"`
 }
 
 // PackageDivertedData is the payload of a published PackageDiverted event:

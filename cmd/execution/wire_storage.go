@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/claudioed/fulfillment-execution/internal/application/errdesc"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 	kafkago "github.com/segmentio/kafka-go"
 
@@ -96,7 +98,7 @@ func openStorage(rootCtx context.Context, logger *slog.Logger, databaseURL, migr
 		return storageAdapters{}, err
 	}
 	if err := postgres.RecordPoolStats(pool); err != nil {
-		logger.Error("pgxpool metrics unavailable", "error", err)
+		logger.Error("pgxpool metrics unavailable", "error", errdesc.Safe(err))
 	}
 	return storageAdapters{
 		taskRepo:          postgres.NewTaskRepo(pool),
@@ -131,7 +133,7 @@ func runRelay(ctx context.Context, done chan<- struct{}, relay *postgres.OutboxR
 	defer close(done)
 	logger.Info("outbox relay running", "topics", []string{outboundkafka.Topic, outboundkafka.AnalyticsTopic})
 	if err := relay.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
-		logger.Error("outbox relay stopped", "error", err)
+		logger.Error("outbox relay stopped", "error", errdesc.Safe(err))
 	}
 }
 

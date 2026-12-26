@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/claudioed/fulfillment-execution/internal/application/errdesc"
+
 	inboundkafka "github.com/claudioed/fulfillment-execution/internal/adapters/inbound/kafka"
 	"github.com/claudioed/fulfillment-execution/internal/adapters/outbound/layoutcopy"
 	"github.com/claudioed/fulfillment-execution/internal/application/ports"
@@ -77,7 +79,7 @@ func startFacilityLayoutConsumer(w layoutCopyWiring, ctx context.Context, logger
 		defer close(done)
 		logger.Info("facility-layout consumer starting", "topic", inboundkafka.FacilityLayoutTopic)
 		if err := w.consumer.Run(ctx); err != nil {
-			logger.Error("facility-layout consumer stopped", "error", err)
+			logger.Error("facility-layout consumer stopped", "error", errdesc.Safe(err))
 		}
 	}()
 	return done

@@ -108,6 +108,9 @@ type OwnContainer struct {
 	Source ContainerSource
 	GTIN   string
 	Dims   Dimensions
+	// UnitsPerPack is the eaches in the case, copied at seal time (ADR 0077).
+	// 0 means unknown: a package sealed before it was kept.
+	UnitsPerPack int
 }
 
 // NewOwnContainerFromCase builds the own container for an order line of
@@ -122,7 +125,7 @@ func NewOwnContainerFromCase(lineQuantity int, c CaseLevel) (OwnContainer, error
 	if c.Dims == nil || !c.Dims.Valid() {
 		return OwnContainer{}, ErrCaseDimensionsUnknown
 	}
-	return OwnContainer{Source: ContainerSourceCase, GTIN: c.GTIN, Dims: *c.Dims}, nil
+	return OwnContainer{Source: ContainerSourceCase, GTIN: c.GTIN, Dims: *c.Dims, UnitsPerPack: c.UnitsPerPack}, nil
 }
 
 // WithOwnContainer records that the package ships in oc. Allowed only while
