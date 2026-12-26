@@ -93,12 +93,13 @@ func (t *Task) EquipmentWaitDue(now time.Time, grace time.Duration) bool {
 // that is not Pending, one never seen waiting and one already reported, and
 // changes nothing when it refuses.
 func (t *Task) ReportEquipmentWait(now time.Time) error {
-	switch {
-	case t.status != Pending:
+	if t.status != Pending {
 		return ErrNotPending
-	case t.wait.since == nil:
+	}
+	if t.wait.since == nil {
 		return ErrEquipmentWaitNotNoted
-	case t.wait.reported != nil:
+	}
+	if t.wait.reported != nil {
 		return ErrEquipmentWaitReported
 	}
 	t.wait.reported = copyTime(&now)
