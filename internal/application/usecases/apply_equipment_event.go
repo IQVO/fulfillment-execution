@@ -54,6 +54,11 @@ type ApplyEquipmentEvent struct {
 	// then undoes the claim through ports.ProcessedEventReleaser so the
 	// retry re-applies.
 	UnitOfWork ports.UnitOfWork
+	// Release, when non-nil, returns to the pool the leases whose equipment
+	// this event took away (ADR 0076). It runs inside the SAME unit of work,
+	// after the copy writes, so a failed release fails and retries the whole
+	// event. Nil (the policy off) releases nothing and reads nothing.
+	Release *ReleaseLeasesWithoutEquipment
 }
 
 // Execute applies req. A nil return means the occurrence is fully handled:
@@ -87,6 +92,7 @@ func (uc *ApplyEquipmentEvent) Execute(ctx context.Context, req EquipmentRequest
 }
 
 func (uc *ApplyEquipmentEvent) write(ctx context.Context, req EquipmentRequest) error {
+	var trig LeaseReleaseTrigger
 	switch req.Change {
 	case EquipmentUnitStatusChanged:
 	case EquipmentSessionStarted:
@@ -94,14 +100,34 @@ func (uc *ApplyEquipmentEvent) write(ctx context.Context, req EquipmentRequest) 
 			return fmt.Errorf("start session %s: %w", req.Start.SessionId, err)
 		}
 	case EquipmentSessionEnded:
-		if _, err := uc.Copy.EndSession(ctx, req.End); err != nil {
+		changed, err := uc.Copy.EndSession(ctx, req.End)
+		if err != nil {
 			return fmt.Errorf("end session %s: %w", req.End.SessionId, err)
+		}
+		if changed {
+			trig.SessionEnded = &req.End
 		}
 	default:
 		return fmt.Errorf("unknown equipment change %d for event %s", req.Change, req.EventId)
 	}
-	if _, err := uc.Copy.RecordUnitStatus(ctx, req.Unit); err != nil {
+	changed, err := uc.Copy.RecordUnitStatus(ctx, req.Unit)
+	if err != nil {
 		return fmt.Errorf("record status of unit %s: %w", req.Unit.UnitId, err)
+	}
+	if changed && !ports.EquipmentStatusGrants(req.Unit.Status) {
+		trig.UnitUnusable = req.Unit.UnitId
+	}
+	return uc.release(ctx, req, trig)
+}
+
+// release runs the lease release for what the writes really changed. A nil
+// Release is the policy off.
+func (uc *ApplyEquipmentEvent) release(ctx context.Context, req EquipmentRequest, trig LeaseReleaseTrigger) error {
+	if uc.Release == nil || trig.none() {
+		return nil
+	}
+	if _, err := uc.Release.Execute(ctx, trig); err != nil {
+		return fmt.Errorf("release leases for event %s: %w", req.EventId, err)
 	}
 	return nil
 }

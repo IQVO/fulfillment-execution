@@ -52,3 +52,15 @@ type EquipmentNeedsObserver interface {
 	// Under shadow the creation went on without it; under on it failed.
 	NeedsReadFailed(ctx context.Context, taskType task.Type)
 }
+
+// EquipmentReleaseObserver records what the lease release did (ADR 0076). Every
+// method is a counter; a nil observer records nothing. The reason is one of the
+// shared.LeaseRelease* constants, a closed vocabulary; no station, unit,
+// occupant or task id is ever passed.
+type EquipmentReleaseObserver interface {
+	// LeaseReleased counts a lease returned to the pool (policy on).
+	LeaseReleased(ctx context.Context, taskType task.Type, reason string)
+	// ReleaseWouldApply counts a lease policy on would have returned
+	// (policy shadow); nothing was changed.
+	ReleaseWouldApply(ctx context.Context, taskType task.Type, reason string)
+}

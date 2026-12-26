@@ -342,3 +342,19 @@ derived once, when it is created, and never change afterwards.
    or the station on the sign-on is not the one checked in at the station.
 7. `fulfillment.equipment.grants_read_failures` must stay 0. A failed read of the copy falls back to the
    registered capabilities (a WARN names it): equipment work is not claimable then and everything else is.
+
+8. A leased task goes back to the pool when its equipment goes away
+   ([ADR-0076](../adr/0076-a-lease-is-released-when-the-equipment-it-needs-goes-away.md)). A sign-off that ended a session, or a unit that
+   left service while someone is signed on to it, releases every task leased at the affected station
+   whose equipment need the station no longer holds; a task that needs nothing in the `access:`, `hu:`
+   and `equip:` namespaces, or whose need another unit of the same person still meets, keeps its lease.
+   `shadow` releases nothing and counts `fulfillment.equipment.releases_would_apply` (by task type and
+   `release.reason`, with a DEBUG line per task); read it before the flip. In `on`, each release is counted in
+   `fulfillment.equipment.lease_releases`, publishes `TaskLeaseReleased` and `TaskAvailable` (and
+   `WorkBatchAbandoned` when it empties a batch), and the person's next renew or complete answers
+   `409 task-not-claimed`.
+9. The release runs inside the apply of the equipment event: if it fails, the whole event rolls back and the
+   consumer retries the same message without end (it never dead-letters), so the equipment copy lags
+   until the cause is fixed. The consumer's ERROR line for the failed apply names the message and the
+   cause. A deadlock error (`40P01`) in it is the one rare window with a concurrent completion of a batch
+   member (the ADR names it) and clears on the next retry; any other cause is the database or a code fault.

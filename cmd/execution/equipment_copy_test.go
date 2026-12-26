@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/claudioed/fulfillment-execution/internal/adapters/outbound/equipmentcopy"
+	"github.com/claudioed/fulfillment-execution/internal/adapters/outbound/events"
 	"github.com/claudioed/fulfillment-execution/internal/adapters/outbound/memory"
 	"github.com/claudioed/fulfillment-execution/internal/adapters/outbound/system"
 	"github.com/claudioed/fulfillment-execution/internal/application/usecases"
@@ -75,7 +76,7 @@ func TestLoadBootConfig_EquipmentConsumerGroup(t *testing.T) {
 // needed (a storage without a pool is not an error: nothing is touched).
 func TestBuildEquipmentCopy_OffBuildsNothing(t *testing.T) {
 	for _, group := range []string{"", "g-ignored"} {
-		w, err := buildEquipmentCopy(equipmentBootConfig{mode: equipmentOff, equipmentGroup: group}, storageAdapters{}, []string{"broker:9092"}, quietLogger())
+		w, err := buildEquipmentCopy(equipmentBootConfig{mode: equipmentOff, equipmentGroup: group}, storageAdapters{}, testRelease(), []string{"broker:9092"}, quietLogger())
 		if err != nil {
 			t.Fatalf("off must never fail: %v", err)
 		}
@@ -88,7 +89,7 @@ func TestBuildEquipmentCopy_OffBuildsNothing(t *testing.T) {
 
 func TestBuildEquipmentCopy_ShadowAndOnBuildThePostgresCopyAndTheConsumer(t *testing.T) {
 	for _, mode := range []equipmentMode{equipmentShadow, equipmentOn} {
-		w, err := buildEquipmentCopy(equipmentBootConfig{mode: mode, equipmentGroup: "g-equip"}, lazyStorage(t), []string{"broker:9092"}, quietLogger())
+		w, err := buildEquipmentCopy(equipmentBootConfig{mode: mode, equipmentGroup: "g-equip"}, lazyStorage(t), testRelease(), []string{"broker:9092"}, quietLogger())
 		if err != nil {
 			t.Fatalf("%s: %v", mode, err)
 		}
@@ -103,7 +104,7 @@ func TestBuildEquipmentCopy_ShadowAndOnBuildThePostgresCopyAndTheConsumer(t *tes
 }
 
 func TestBuildEquipmentCopy_WithoutPostgresIsABootErrorOnceEnabled(t *testing.T) {
-	_, err := buildEquipmentCopy(equipmentBootConfig{mode: equipmentShadow, equipmentGroup: "g"}, storageAdapters{processedEvents: memory.NewProcessedEventsRepo()}, []string{"broker:9092"}, quietLogger())
+	_, err := buildEquipmentCopy(equipmentBootConfig{mode: equipmentShadow, equipmentGroup: "g"}, storageAdapters{processedEvents: memory.NewProcessedEventsRepo()}, testRelease(), []string{"broker:9092"}, quietLogger())
 	if !errors.Is(err, errNoDatabase) {
 		t.Fatalf("err = %v, want errNoDatabase: there is no in-memory equipment copy at runtime", err)
 	}
@@ -194,7 +195,7 @@ func TestLookupSources_EquipmentCopyFollowsThePolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wired, closeAll, err := lookupSources(cfg, lazyStorage(t), quietLogger())
+	wired, closeAll, err := lookupSources(cfg, lazyStorage(t), testRelease(), quietLogger())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +208,7 @@ func TestLookupSources_EquipmentCopyFollowsThePolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wired, closeAll, err = lookupSources(cfg, lazyStorage(t), quietLogger())
+	wired, closeAll, err = lookupSources(cfg, lazyStorage(t), testRelease(), quietLogger())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -257,5 +258,56 @@ func TestBackgroundPlan_EquipmentConsumerJoinsOnlyWhenEnabled(t *testing.T) {
 	}
 	if !reflect.DeepEqual(planNames(offStages), planNames(onStages)) {
 		t.Fatalf("stage order changed: %v vs %v", planNames(offStages), planNames(onStages))
+	}
+}
+
+// testRelease is what run() hands the equipment wiring for the lease release:
+// the publisher and the clock it built earlier.
+func testRelease() releaseDeps {
+	return releaseDeps{publisher: events.NewBufferedPublisher(), clock: memory.NewFixedClock(time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC))}
+}
+
+// The lease release is part of the equipment apply (ADR 0076): off builds none
+// (the consumer does not even exist); shadow and on build it over the same
+// store the grants come from, the storage repositories, the publisher and clock
+// run() built, the policy and a counter.
+func TestBuildEquipmentCopy_TheApplyCarriesTheLeaseReleaseOnlyWhenEnabled(t *testing.T) {
+	off, err := buildEquipmentCopy(equipmentBootConfig{mode: equipmentOff}, storageAdapters{}, testRelease(), []string{"broker:9092"}, quietLogger())
+	if err != nil || off.apply != nil {
+		t.Fatalf("off: apply = %v, err = %v; want nothing built", off.apply, err)
+	}
+	for _, mode := range []equipmentMode{equipmentShadow, equipmentOn} {
+		checkLeaseReleaseWiring(t, mode)
+	}
+}
+
+func checkLeaseReleaseWiring(t *testing.T, mode equipmentMode) {
+	t.Helper()
+	rel := testRelease()
+	storage := lazyStorage(t)
+	storage.taskRepo, storage.stationRepo, storage.workBatchRepo = memory.NewTaskRepo(), memory.NewStationRepo(), memory.NewWorkBatchRepo()
+	w, err := buildEquipmentCopy(equipmentBootConfig{mode: mode, equipmentGroup: "g", sites: []string{"WH1"}}, storage, rel, []string{"broker:9092"}, quietLogger())
+	if err != nil {
+		t.Fatalf("%s: %v", mode, err)
+	}
+	defer w.close()
+	r := w.apply.Release
+	if r == nil {
+		t.Fatalf("%s: the apply has no lease release", mode)
+	}
+	if r.Policy.Mode != usecases.EquipmentMode(mode) || !reflect.DeepEqual(r.Policy.Sites, []string{"WH1"}) {
+		t.Errorf("%s: policy = %+v", mode, r.Policy)
+	}
+	if r.Tasks != storage.taskRepo || r.Stations != storage.stationRepo || r.Batches != storage.workBatchRepo {
+		t.Errorf("%s: the release must use the storage repositories", mode)
+	}
+	if r.Publisher != rel.publisher || r.Clock != rel.clock {
+		t.Errorf("%s: the release must publish through the publisher and the clock run() built", mode)
+	}
+	if any(r.Sessions) != any(w.grants) || any(r.Grants) != any(w.grants) {
+		t.Errorf("%s: the release must read the same copy the claim reads", mode)
+	}
+	if r.Observer == nil {
+		t.Errorf("%s: no observer, releases would go uncounted", mode)
 	}
 }

@@ -123,6 +123,22 @@ func (r *TaskRepo) FindAllClaimed(_ context.Context) ([]*task.Task, error) {
 	return result, nil
 }
 
+// FindClaimedByStation implements ports.TaskRepo: the tasks the station
+// holds a lease on, expired or not, in ascending id order.
+func (r *TaskRepo) FindClaimedByStation(_ context.Context, stationId shared.StationId) ([]*task.Task, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	var result []*task.Task
+	for _, t := range r.tasks {
+		if t.Status() == task.Claimed && t.Lease() != nil && t.Lease().StationId == stationId {
+			result = append(result, cloneTask(t))
+		}
+	}
+	sort.Slice(result, func(i, j int) bool { return result[i].Id() < result[j].Id() })
+	return result, nil
+}
+
 // FindOpenPastCPT returns every Pending or Claimed task whose CPT is at or
 // before now, for the CPT-missed sweep (ADR-0025).
 func (r *TaskRepo) FindOpenPastCPT(_ context.Context, now time.Time) ([]*task.Task, error) {
