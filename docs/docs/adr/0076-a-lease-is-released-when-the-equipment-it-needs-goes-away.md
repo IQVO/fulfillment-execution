@@ -10,7 +10,8 @@ description: "ADR 0076 — when a sign-off ends a session or a unit leaves servi
 
 ## Status
 
-Accepted. Decided 2026-12-25. It is the release half of
+Accepted. Decided 2026-12-25. Decision 5 changed 2026-12-26 (see its note): the deadlock window with
+`CompleteTask` is closed. It is the release half of
 [ADR 0072](./0072-tasks-need-equipment-derived-at-creation-matched-at-claim.md) decisions 8 and 9
 (`Task.ReleaseLease` and the `TaskLeaseReleased` fact), and it hangs off the equipment copy of
 [ADR 0074](./0074-equipment-sessions-and-unit-status-are-copied-locally-to-grant-station-capabilities.md).
@@ -81,17 +82,42 @@ What the code looks like at this step, checked against `develop`:
    id, locks ALL of them first, in ascending id, with the same `FindById` (`FOR UPDATE`) every path uses, and
    only then detaches batches and saves. A guard owned by the release (`ErrLockOrder`, like the one in
    equipment-management) refuses a lock request for an id lower than one the release already holds, and
-   re-reading an id already held is fine. The guard is opt-in and lives in the release: it is NOT a rule of
-   `FindById`, because `CompleteTask` legitimately locks in stop order and would trip it. Two concurrent
+   re-reading an id already held is fine. The guard is opt-in and lives in the use cases that lock several
+   tasks: the release and, since decision 5 changed, `CompleteTask` use it; it is NOT a rule of `FindById`, which
+   every single-task path calls. Two concurrent
    releases over overlapping task sets therefore cannot deadlock each other, which a test runs against
    Postgres.
-5. **The window that remains, and what happens in it.** A release that holds task A and wants task B can meet a
-   `CompleteTask` on task B whose batch's next member is task A: each holds what the other wants. Postgres aborts one
-   with a deadlock error. If the release is aborted, its unit of work rolls back and the consumer retries the
-   event until it applies (a test proves an aborted release is retried to success); if the complete is
-   aborted, the client retries it like any other server error. Nothing is half applied either way. Making
-   `CompleteTask` take its locks in a way that cannot cross a release is a separate change and is not made
-   here.
+5. **`CompleteTask` locks in the release's order, so the two cannot deadlock.** *Changed because* the first version
+   of this decision recorded a window as left open: a release that holds task A and wants task B could meet a
+   `CompleteTask` on B whose batch's next member is A, which holds B and wants A; Postgres aborted one side with a
+   deadlock error (retried, harmless, but real), because `CompleteTask` locked the completed task first, then
+   the batch, then the next member in stop order, and a stop order is not an id order. The window is closed
+   in `CompleteTask`, not tolerated:
+   - **The rule.** Every path that locks more than one task locks them in ascending task id, and takes the batch row
+     after the task rows. The release (decision 4) and `CompleteTask` do. The lease sweep and the batch renewal hold
+     no more than one task lock at a time (each of their statements commits on its own), and batch formation writes
+     the batch only after its claims have committed, so none of them can close a cycle.
+   - **How `CompleteTask` obeys it.** Before any lock it reads the task's open batch without a lock. The members of
+     a batch are fixed when it forms and a member never reopens, so the members open at that read are a superset of
+     whoever can be the next stop once the locks are held. It locks the completed task and every one of those
+     members in one ascending pass through the same guard as the release (`ErrLockOrder`), inside the unit of work.
+     Only then does it read the batch again: a member that was not open at the first read never opens later, so the
+     next member the second read names is always one already held. The batch row is first written afterwards, by
+     the batch save. (The lease sweep detaches a member from its batch before it takes that task's lock; that
+     race predates this change, and the sweep holds no lock while it does it, so it cannot cross a lock order.)
+     The behaviour is otherwise unchanged: the same events, the same refusals, and the next stop's work clock
+     still starts at the completion.
+   - **Why not the alternatives.** Locking the next member before the batch row alone does not help: the next member
+     would still be locked after the completed task, in descending order when its id is lower. A read without a lock
+     and a compare-and-set on the next member's version would add a retry path and a new failure to a completion
+     that has none today. Locking the open members costs at most the batch maximum of row locks (default 4, all
+     leased to the same station) held until commit.
+   - **What can still fail.** A task joins an open batch only when the batch forms, after its claim committed. A
+     completion that read no batch, and whose task then turns out to be in one that formed in the meantime, may need
+     a lock below one it holds: the guard refuses it with `ErrLockOrder` before any statement is sent, the unit of
+     work rolls back and the client retries like any other server error. That is a refusal, never a wait, so it
+     cannot deadlock. A test runs a release and a completion over one batch, in the stop order that used to cross,
+     many times against Postgres and requires zero deadlock aborts.
 6. **Same effect as the lease sweep, and the batch is kept in step.** The task goes to Pending through
    `Task.ReleaseLease` (the very state change `ExpireLeaseIfDue` makes), and a member of an open work batch
    is detached by the same code the sweep uses (one helper now shared by both, not a copy): the batch is
@@ -148,5 +174,5 @@ What the code looks like at this step, checked against `develop`:
   a sign-off or status event for the station arrives.
 - Tasks created before the mode was flipped carry no equipment needs and are never released (legacy by design,
   ADR 0072 decision 3).
-- The deadlock window of decision 5 is real and rare, not removed. The hardening of `CompleteTask` that closes
-  it is recorded as a follow-up.
+- A release and a completion cannot deadlock (decision 5). A deadlock error (`40P01`) from either would mean a new
+  path took task locks out of ascending id order: a defect to fix, not a condition to wait out.
