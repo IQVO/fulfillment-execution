@@ -68,7 +68,8 @@ func Safe(err error) string {
 	if errors.As(err, &urlErr) {
 		msg = strings.ReplaceAll(msg, strconv.Quote(urlErr.URL), strconv.Quote(bareURL(urlErr.URL)))
 	}
-	return msg
+	// Strip line breaks so error text cannot forge a log line (CWE-117).
+	return strings.ReplaceAll(strings.ReplaceAll(msg, "\r", ""), "\n", "")
 }
 
 // JSON describes a decode failure by kind and field or offset, never by value.
