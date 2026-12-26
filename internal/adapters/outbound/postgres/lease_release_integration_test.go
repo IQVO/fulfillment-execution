@@ -13,10 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
-	kafkago "github.com/segmentio/kafka-go"
 
-	inboundkafka "github.com/claudioed/fulfillment-execution/internal/adapters/inbound/kafka"
-	"github.com/claudioed/fulfillment-execution/internal/adapters/kafka/cloudevents"
 	"github.com/claudioed/fulfillment-execution/internal/adapters/outbound/equipmentcopy"
 	outboundkafka "github.com/claudioed/fulfillment-execution/internal/adapters/outbound/kafka"
 	"github.com/claudioed/fulfillment-execution/internal/adapters/outbound/postgres"
@@ -449,69 +446,27 @@ func (h lockHook) FindById(ctx context.Context, id shared.TaskId) (*task.Task, e
 	return tk, err
 }
 
-// oneMessage is a consumer reader that hands out one message and commits it.
-type oneMessage struct {
-	msg       kafkago.Message
-	once      sync.Once
-	committed chan struct{}
-}
-
-func (r *oneMessage) FetchMessage(ctx context.Context) (kafkago.Message, error) {
-	delivered := false
-	r.once.Do(func() { delivered = true })
-	if delivered {
-		return r.msg, nil
-	}
-	<-ctx.Done()
-	return kafkago.Message{}, ctx.Err()
-}
-
-func (r *oneMessage) CommitMessages(context.Context, ...kafkago.Message) error {
-	close(r.committed)
-	return nil
-}
-
-// signOffMessage is the CloudEvent equipment-management publishes for a sign-off.
-func (s *releaseStack) signOffMessage(t *testing.T, eventId, session, unit string, version int) kafkago.Message {
+// applyUntilDone applies the event, and applies it AGAIN on every failure, the
+// way the equipment consumer retries the same message until it succeeds (that
+// loop is pinned by the consumer's own tests). It returns how many attempts it
+// took.
+func applyUntilDone(t *testing.T, apply *usecases.ApplyEquipmentEvent, req usecases.EquipmentRequest) int {
 	t.Helper()
-	raw, err := json.Marshal(map[string]any{
-		"specversion": cloudevents.SpecVersion, "id": eventId, "source": "/warehouse/equipment-management",
-		"type": inboundkafka.TypeEquipmentSignedOff, "subject": unit, "time": s.clock.t.Format(time.RFC3339Nano),
-		"datacontenttype": cloudevents.DataContentType, "dataschema": "urn:warehouse:equipment-management:events:EquipmentSignedOff:v1",
-		"data": map[string]any{
-			"session_id": session, "unit_id": unit, "site": "WH1", "unit_code": unit, "type_code": "reach-truck",
-			"associate_id": string(lrWho), "station_id": string(lrStation), "ended_at": s.clock.t.Format(time.RFC3339Nano),
-			"reason_code": "OPERATOR", "unit_status": "AVAILABLE", "version": version,
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
+	deadline := time.Now().Add(60 * time.Second)
+	for attempt := 1; time.Now().Before(deadline); attempt++ {
+		if err := apply.Execute(context.Background(), req); err == nil {
+			return attempt
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
-	return kafkago.Message{Topic: inboundkafka.EquipmentTopic, Value: raw}
-}
-
-// runConsumer drives one message through the REAL consumer loop and returns once
-// it was committed, the way a failing apply is retried until it applies.
-func runConsumer(t *testing.T, apply *usecases.ApplyEquipmentEvent, msg kafkago.Message) {
-	t.Helper()
-	reader := &oneMessage{msg: msg, committed: make(chan struct{})}
-	consumer := inboundkafka.NewEquipmentConsumerFromReader(reader, inboundkafka.EquipmentTopic, apply, nil).WithRetryIntervals(5*time.Millisecond, 20*time.Millisecond)
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() { defer close(done); _ = consumer.Run(ctx) }()
-	select {
-	case <-reader.committed:
-	case <-time.After(60 * time.Second):
-		t.Fatal("the consumer never committed the message: the apply was not retried to success")
-	}
-	cancel()
-	<-done
+	t.Fatalf("the event %s was never applied: the retries did not succeed", req.EventId)
+	return 0
 }
 
 // A release aborted by the database (the deadlock window of ADR 0075) rolls the
-// event back and the consumer applies the same message again until it works:
+// event back, and applying the same event again (what the consumer does until it works) succeeds:
 // one release, one fact per topic, the mark present at the end.
-func TestLeaseRelease_Postgres_AnAbortedReleaseIsRetriedToSuccessByTheConsumer(t *testing.T) {
+func TestLeaseRelease_Postgres_AnAbortedReleaseIsRetriedToSuccess(t *testing.T) {
 	s := newReleaseStack(t)
 	s.signOn(t, "sess-1", lrUnit, "access:LIFT_HIGH")
 	s.leased(t, "t-1", "access:LIFT_HIGH")
@@ -528,9 +483,8 @@ func TestLeaseRelease_Postgres_AnAbortedReleaseIsRetriedToSuccessByTheConsumer(t
 		return err
 	}}
 
-	runConsumer(t, s.apply, s.signOffMessage(t, "off-1", "sess-1", lrUnit, 5))
-	if aborts != 2 {
-		t.Fatalf("aborts = %d, want the two forced ones", aborts)
+	if attempts := applyUntilDone(t, s.apply, s.signOffRequest("off-1", "sess-1", lrUnit)); attempts != 3 {
+		t.Fatalf("attempts = %d, want the two aborted ones and the one that applies", attempts)
 	}
 	for _, id := range []string{"t-1", "t-2"} {
 		if tk := s.taskState(t, id); tk.Status() != task.Pending {
@@ -547,8 +501,8 @@ func TestLeaseRelease_Postgres_AnAbortedReleaseIsRetriedToSuccessByTheConsumer(t
 
 // The window itself, for real: a release holds one task and wants a second while a
 // CompleteTask on the second (whose batch's next member is the first) holds it and wants the first.
-// Postgres aborts one of them. The release is retried by the consumer, the
-// completion by its client; nothing is half applied, no deadlock error survives
+// Postgres aborts one of them. The release is applied again (as the consumer does), the
+// completion is retried by its client; nothing is half applied, no deadlock error survives
 // and the facts match the final states.
 func TestLeaseRelease_Postgres_TheDeadlockWindowWithACompletionResolvesBothWays(t *testing.T) {
 	s := newReleaseStack(t)
@@ -586,7 +540,7 @@ func TestLeaseRelease_Postgres_TheDeadlockWindowWithACompletionResolvesBothWays(
 	}}
 
 	done := make(chan struct{})
-	go func() { defer close(done); runConsumer(t, s.apply, s.signOffMessage(t, "off-1", "sess-1", lrUnit, 5)) }()
+	go func() { defer close(done); applyUntilDone(t, s.apply, s.signOffRequest("off-1", "sess-1", lrUnit)) }()
 	<-t1Held
 
 	complete := &usecases.CompleteTask{Tasks: s.tasks, Publisher: s.pub, Clock: s.clock, UnitOfWork: s.uow, Batches: s.batches}
