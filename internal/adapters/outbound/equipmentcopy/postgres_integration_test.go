@@ -65,6 +65,17 @@ func TestPostgresStore_EquipmentCopyContract(t *testing.T) {
 	})
 }
 
+// ...and the GrantsAtSite suite the equipment wait sweep reads (ADR 0077).
+func TestPostgresStore_SiteGrantsContract(t *testing.T) {
+	pool := copyDB(t)
+	repotest.RunEquipmentSiteGrants(t, func(t *testing.T) repotest.EquipmentStore {
+		if _, err := pool.Exec(context.Background(), `TRUNCATE equipment_unit_copy, equipment_session_copy`); err != nil {
+			t.Fatalf("truncate: %v", err)
+		}
+		return equipmentcopy.NewPostgresStore(pool)
+	})
+}
+
 var signOnAt = time.Date(2026, 12, 23, 10, 0, 7, 0, time.UTC)
 
 func signOnRequest(id string) usecases.EquipmentRequest {

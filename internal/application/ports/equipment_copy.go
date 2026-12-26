@@ -96,3 +96,17 @@ type EquipmentSessions interface {
 // statuses count as the equipment going away. A unit with no status row is
 // usable and never reaches this function.
 func EquipmentStatusGrants(status string) bool { return status == "AVAILABLE" || status == "IN_USE" }
+
+// EquipmentSiteGrants is the read side of what equipment a SITE holds right now
+// (ADR 0077): the stall sweep asks whether anyone at the site could do a task
+// that needs it, not whether one particular station can.
+type EquipmentSiteGrants interface {
+	// GrantsAtSite returns the union of the capabilities of every session
+	// open at the instant at (started_at <= at, no end or at < ended_at)
+	// on a usable unit whose site is site (case-sensitive; the unit's site,
+	// the session records none), whatever its station or occupant. A usable
+	// unit is one ports.EquipmentStatusGrants accepts. A session whose
+	// unit has no row cannot be placed at a site and is not counted. A site
+	// with no such session is an empty non-nil set, not an error.
+	GrantsAtSite(ctx context.Context, site string, at time.Time) (shared.CapabilitySet, error)
+}

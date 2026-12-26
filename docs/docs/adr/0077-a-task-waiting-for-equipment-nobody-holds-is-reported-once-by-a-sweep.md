@@ -61,14 +61,16 @@ What the code looks like at this step, checked against `develop`:
    subject); it has not been reported in this episode; it has been seen waiting for at least the grace
    period (decision 4); and its needs are NOT covered. `missing_capabilities` is the task's equipment needs
    minus the union of the capabilities of every usable active session at the task's site.
-3. **Coverage.** The union is read from the equipment copy as one read per site per pass:
-   the capabilities of the sessions that are open at the instant of the pass, whose unit's `site` is the
-   task's site and whose unit is usable (`AVAILABLE`, `IN_USE`, or no status row yet; the one definition,
-   `ports.EquipmentStatusGrants`, the claim and the release use). A session with no station still counts: the
-   union answers whether the site holds the equipment at all, not whether some station can claim. Registered
-   station capabilities are not part of the union: a station has no site and no grant, so a site whose only
-   equipment is a station registered with `access:LIFT_HIGH` looks uncovered to the sweep (a known limit, see
-   the consequences; a claim by that station still works and ends the episode).
+3. **Coverage.** The union is read from the equipment copy as one read per site per pass (and again, fresh,
+   for each task the pass writes, under its lock): the capabilities of the sessions that are open at the
+   instant of the pass, whose unit's `site` is the task's site (the site is the unit's; a session records none)
+   and whose unit is usable (`AVAILABLE` or `IN_USE`, the one definition, `ports.EquipmentStatusGrants`, that
+   the claim and the release use). A sign-on writes the unit row in the same unit of work as the session, so a
+   session whose unit has no row cannot be placed at a site and is not counted. A session with no station still
+   counts: the union answers whether the site holds the equipment at all, not whether some station can claim.
+   Registered station capabilities are not part of the union: a station has no site and no grant, so a site
+   whose only equipment is a station registered with `access:LIFT_HIGH` looks uncovered to the sweep (a known
+   limit, see the consequences; a claim by that station still works and ends the episode).
 4. **Grace, and why it is observed.** A task has no Pending-since time, and adding one would touch the
    creation, the expiry, the release and the transport paths for one use. Instead the sweep stamps
    `equipment_wait_since` the first time it finds a task uncovered, and reports once a later pass finds it

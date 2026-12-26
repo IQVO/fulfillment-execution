@@ -23,6 +23,7 @@ type MemoryStore struct {
 }
 
 type unitRow struct {
+	site    string
 	status  string
 	version int64
 }
@@ -58,7 +59,7 @@ func (s *MemoryStore) RecordUnitStatus(_ context.Context, rec ports.EquipmentUni
 	if cur, ok := s.units[rec.UnitId]; ok && cur.version > rec.Version {
 		return false, nil
 	}
-	s.units[rec.UnitId] = unitRow{status: rec.Status, version: rec.Version}
+	s.units[rec.UnitId] = unitRow{site: rec.Site, status: rec.Status, version: rec.Version}
 	return true, nil
 }
 

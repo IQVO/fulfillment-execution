@@ -11,3 +11,8 @@ import (
 func TestMemoryStore_EquipmentCopyContract(t *testing.T) {
 	repotest.RunEquipmentCopy(t, func(*testing.T) repotest.EquipmentStore { return equipmentcopy.NewMemoryStore() })
 }
+
+// ...and the GrantsAtSite suite the equipment wait sweep reads (ADR 0077).
+func TestMemoryStore_SiteGrantsContract(t *testing.T) {
+	repotest.RunEquipmentSiteGrants(t, func(*testing.T) repotest.EquipmentStore { return equipmentcopy.NewMemoryStore() })
+}

@@ -77,6 +77,9 @@ func (fakeTaskRepo) FindPageByOrderRef(context.Context, shared.OrderRef, shared.
 func (fakeTaskRepo) FindClaimedByStation(context.Context, shared.StationId) ([]*task.Task, error) {
 	return nil, nil
 }
+func (fakeTaskRepo) FindEquipmentWaitCandidates(context.Context, shared.TaskId, int) ([]*task.Task, error) {
+	return nil, nil
+}
 func (fakeTaskRepo) FindBySourceOrderId(context.Context, string) ([]*task.Task, error) {
 	return nil, nil
 }

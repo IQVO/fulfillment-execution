@@ -139,6 +139,26 @@ func (r *TaskRepo) FindClaimedByStation(_ context.Context, stationId shared.Stat
 	return result, nil
 }
 
+// FindEquipmentWaitCandidates implements ports.TaskRepo: the Pending tasks with
+// an equipment need and no report in this episode, ascending by id after the
+// given id, at most limit of them (ADR 0077).
+func (r *TaskRepo) FindEquipmentWaitCandidates(_ context.Context, after shared.TaskId, limit int) ([]*task.Task, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	var result []*task.Task
+	for _, t := range r.tasks {
+		if t.Status() == task.Pending && t.Id() > after && t.EquipmentWaitReportedAt() == nil && len(t.EquipmentNeeds()) > 0 {
+			result = append(result, cloneTask(t))
+		}
+	}
+	sort.Slice(result, func(i, j int) bool { return result[i].Id() < result[j].Id() })
+	if limit >= 0 && len(result) > limit {
+		result = result[:limit]
+	}
+	return result, nil
+}
+
 // FindOpenPastCPT returns every Pending or Claimed task whose CPT is at or
 // before now, for the CPT-missed sweep (ADR-0025).
 func (r *TaskRepo) FindOpenPastCPT(_ context.Context, now time.Time) ([]*task.Task, error) {
@@ -243,5 +263,5 @@ func cloneTask(t *task.Task) *task.Task {
 	return task.RehydrateTransfer(t.Id(), t.Type(), t.Status(), t.CPT(), t.OrderRef(), t.RequiredCapabilities(), lease, t.Fragile(), t.GiftWrap(), claimedAt, transfer).WithSourceOrderId(t.SourceOrderId()).WithSourceLineNo(t.SourceLineNo()).
 		WithRelocation(t.Relocation(), t.RelocationResult()).WithReplenishment(t.Replenishment(), t.ReplenishmentResult()).
 		WithPickPlan(t.PickPlan(), t.PickedEaches()).WithCaseBreak(t.CaseBreak()).WithWorkStartedAt(t.WorkStartedAt()).WithOrderSiteId(t.OrderSiteId()).
-		WithTransport(t.Transport())
+		WithTransport(t.Transport()).WithEquipmentWait(t.EquipmentWaitSince(), t.EquipmentWaitReportedAt())
 }

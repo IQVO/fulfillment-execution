@@ -88,6 +88,9 @@ func (projectorTasks) FindPageByOrderRef(context.Context, shared.OrderRef, share
 func (projectorTasks) FindClaimedByStation(context.Context, shared.StationId) ([]*task.Task, error) {
 	return nil, nil
 }
+func (projectorTasks) FindEquipmentWaitCandidates(context.Context, shared.TaskId, int) ([]*task.Task, error) {
+	return nil, nil
+}
 func (projectorTasks) FindBySourceOrderId(context.Context, string) ([]*task.Task, error) {
 	return nil, nil
 }

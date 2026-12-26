@@ -17,3 +17,8 @@ func TestTaskRepo_TransportContract(t *testing.T) {
 func TestTaskRepo_ClaimedByStationContract(t *testing.T) {
 	repotest.RunTaskClaimedByStation(t, func(*testing.T) ports.TaskRepo { return memory.NewTaskRepo() })
 }
+
+// ...and the equipment wait suite the stall sweep reads (ADR 0077).
+func TestTaskRepo_EquipmentWaitContract(t *testing.T) {
+	repotest.RunTaskEquipmentWait(t, func(*testing.T) ports.TaskRepo { return memory.NewTaskRepo() })
+}
