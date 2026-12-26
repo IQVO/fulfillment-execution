@@ -33,10 +33,13 @@ unleash:
   #     (both survivors are CONDITIONALS_BOUNDARY in package/package.go, the
   #      SLAM weight-tolerance comparison)
   #
-  # The floor is set to 90 — at or below BOTH measurements, so it locks in
+  # Raised with the equipment wait episode (ADR 0077, MUTATION.md): both numbers are the lowest measured
+  # value of the whole loop minus 1 (`package` efficacy 93.48%, `task` mutant coverage 96.81%).
+  #
+  # The floor was set to 90 — at or below BOTH measurements, so it locks in
   # today's quality for the fast subset and the exhaustive run alike without
   # either starting red. Same spirit (and same number) as the 90% coverage
   # gate in ci.yml: a regression gate, not an aspiration.
   threshold:
-    efficacy: 90.0
-    mutant-coverage: 90.0
+    efficacy: 92
+    mutant-coverage: 95
