@@ -120,6 +120,12 @@ spec:
             - name: FACILITY_LAYOUT_CONSUMER_GROUP
               value: {{ required "config.facilityLayoutConsumerGroup is required" .Values.config.facilityLayoutConsumerGroup | quote }}
             {{- end }}
+            # The equipment consumer's group (ADR 0074): the binary requires it only
+            # while the policy is shadow or on and ignores it in off.
+            {{- if not (hasKey $extra "EQUIPMENT_CONSUMER_GROUP") }}
+            - name: EQUIPMENT_CONSUMER_GROUP
+              value: {{ required "config.equipmentConsumerGroup is required" .Values.config.equipmentConsumerGroup | quote }}
+            {{- end }}
             # WCS relationship 1 (plan 05b, ADR 0067): the edge to
             # material-flow-control. MATERIAL_FLOW_CONTROL_MODE is off|http and
             # defaults to off (no call, no consumer, no dispatcher: tasks

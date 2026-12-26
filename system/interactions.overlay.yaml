@@ -513,6 +513,92 @@ interactions:
       purpose: "Analytics copy of WorkBatchAbandoned for the throughput read model and the data platform."
       criticality: best-effort
       onFailure: "outbox-retry"
+  # --- ReleaseLeasesWithoutEquipment (ADR-0076): runs inside the equipment copy apply, only with EQUIPMENT_REQUIREMENTS=on
+  - id: release-leases-publish-task-lease-released
+    technology: event.publish
+    operation:
+      asset: fulfillment-execution/asyncapi
+      id: consumeFulfillmentIntegrationEvents
+      effect: write
+      event: { channel: warehouse.fulfillment.events, type: com.warehouse.wes.fulfillment-execution.task.TaskLeaseReleased }
+    business:
+      capability: execution.lease-management
+      process: lease-release
+      useCase: ReleaseLeasesWithoutEquipment
+      triggers:
+        - { kind: event, ref: com.warehouse.wms.equipment-management.session.EquipmentSignedOff, actor: system }
+        - { kind: event, ref: com.warehouse.wms.equipment-management.equipmentunit.EquipmentAvailabilityChanged, actor: system }
+      purpose: "Announce that a leased Task returned to the pool because the equipment it needs went away from its station (the unit left service or the person signed off); no context acts on it yet."
+      criticality: best-effort
+      onFailure: "outbox-retry"
+  - id: release-leases-publish-task-lease-released-analytics
+    technology: event.publish
+    operation:
+      asset: fulfillment-execution/asyncapi
+      id: consumeFulfillmentAnalyticsEvents
+      effect: write
+      event: { channel: warehouse.fulfillment.analytics, type: com.warehouse.wes.fulfillment-execution.task.TaskLeaseReleased }
+    business:
+      capability: execution.lease-management
+      process: lease-release
+      useCase: ReleaseLeasesWithoutEquipment
+      triggers:
+        - { kind: event, ref: com.warehouse.wms.equipment-management.session.EquipmentSignedOff, actor: system }
+        - { kind: event, ref: com.warehouse.wms.equipment-management.equipmentunit.EquipmentAvailabilityChanged, actor: system }
+      purpose: "Analytics copy of TaskLeaseReleased for the throughput read model and the data platform."
+      criticality: best-effort
+      onFailure: "outbox-retry"
+  - id: release-leases-publish-task-available
+    technology: event.publish
+    operation:
+      asset: fulfillment-execution/asyncapi
+      id: consumeFulfillmentIntegrationEvents
+      effect: write
+      event: { channel: warehouse.fulfillment.events, type: com.warehouse.wes.fulfillment-execution.task.TaskAvailable }
+    business:
+      capability: execution.lease-management
+      process: lease-release
+      useCase: ReleaseLeasesWithoutEquipment
+      triggers:
+        - { kind: event, ref: com.warehouse.wms.equipment-management.session.EquipmentSignedOff, actor: system }
+        - { kind: event, ref: com.warehouse.wms.equipment-management.equipmentunit.EquipmentAvailabilityChanged, actor: system }
+      purpose: "Announce that a Task whose lease was released returned to the pool."
+      criticality: best-effort
+      onFailure: "outbox-retry"
+  - id: release-leases-publish-work-batch-abandoned
+    technology: event.publish
+    operation:
+      asset: fulfillment-execution/asyncapi
+      id: consumeFulfillmentIntegrationEvents
+      effect: write
+      event: { channel: warehouse.fulfillment.events, type: com.warehouse.wes.fulfillment-execution.workbatch.WorkBatchAbandoned }
+    business:
+      capability: execution.lease-management
+      process: lease-release
+      useCase: ReleaseLeasesWithoutEquipment
+      triggers:
+        - { kind: event, ref: com.warehouse.wms.equipment-management.session.EquipmentSignedOff, actor: system }
+        - { kind: event, ref: com.warehouse.wms.equipment-management.equipmentunit.EquipmentAvailabilityChanged, actor: system }
+      purpose: "Announce that a pick walk was abandoned because its last open member's lease was released."
+      criticality: best-effort
+      onFailure: "outbox-retry"
+  - id: release-leases-publish-work-batch-abandoned-analytics
+    technology: event.publish
+    operation:
+      asset: fulfillment-execution/asyncapi
+      id: consumeFulfillmentAnalyticsEvents
+      effect: write
+      event: { channel: warehouse.fulfillment.analytics, type: com.warehouse.wes.fulfillment-execution.workbatch.WorkBatchAbandoned }
+    business:
+      capability: execution.lease-management
+      process: lease-release
+      useCase: ReleaseLeasesWithoutEquipment
+      triggers:
+        - { kind: event, ref: com.warehouse.wms.equipment-management.session.EquipmentSignedOff, actor: system }
+        - { kind: event, ref: com.warehouse.wms.equipment-management.equipmentunit.EquipmentAvailabilityChanged, actor: system }
+      purpose: "Analytics copy of WorkBatchAbandoned for the throughput read model and the data platform."
+      criticality: best-effort
+      onFailure: "outbox-retry"
   # --- SweepCPTMisses
   - id: sweep-c-p-t-misses-publish-task-c-p-t-missed
     technology: event.publish
@@ -746,6 +832,22 @@ subscriptions:
       process: task-claiming
       useCases: [ApplyFacilityLayoutEvent]
       purpose: "Keep the local copy of the aisle access profile and the slot handling unit that decides which equipment a task needs; the consumer runs only while EQUIPMENT_REQUIREMENTS is shadow or on (ADR-0073)."
+  - id: consume-equipment-management-session-and-unit-events
+    operation:
+      asset: equipment-management/asyncapi    # pinned: internal/adapters/inbound/kafka/testdata/equipment-management.asyncapi.yaml (3.x: one send operation for the topic; the three types below are the ones this service consumes, ADR-0074 decision 2)
+      id: publishEquipmentManagementEvents
+      consumerOperation: receiveEquipmentEvents   # this repo's apis/asyncapi.yaml
+      event:
+        channel: warehouse.equipment-management.events
+        types:
+          - com.warehouse.wms.equipment-management.session.EquipmentSignedOn
+          - com.warehouse.wms.equipment-management.session.EquipmentSignedOff
+          - com.warehouse.wms.equipment-management.equipmentunit.EquipmentAvailabilityChanged
+    business:
+      capability: execution.task-claiming
+      process: task-claiming
+      useCases: [ApplyEquipmentEvent]
+      purpose: "Keep the local copy of who is signed on to which unit and of each unit's status, so a claim adds the capabilities of the equipment the station's occupant holds; the consumer runs only while EQUIPMENT_REQUIREMENTS is shadow or on (ADR-0074)."
   - id: consume-material-flow-control-transport-facts
     operation:
       asset: material-flow-control/asyncapi    # pinned: internal/adapters/inbound/kafka/testdata/material-flow-control.asyncapi.yaml (3.x: one send operation per fact; the five types below are the ones this service consumes, ADR-0067 D6)

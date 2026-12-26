@@ -188,6 +188,7 @@ const sidebars: SidebarsConfig = {
         'adr/0065-the-orders-site-travels-from-work-released-to-package-manifested',
         'adr/0066-idempotency-replay-classes',
         'adr/0068-agent-authority-levels-on-every-mcp-tool-and-a2a-skill',
+        'adr/0075-fleet-observability-standard-v2',
       ],
     },
   ],

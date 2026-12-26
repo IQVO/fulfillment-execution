@@ -29,8 +29,11 @@
 //	                                       rollout gate (ADR 0072); anything else is a boot error.
 //	                                       off starts nothing new; shadow and on start the
 //	                                       facility-layout consumer that fills the layout copy
-//	                                       (ADR 0073).
-//	FACILITY_LAYOUT_CONSUMER_GROUP         stable group of that consumer (REQUIRED when
+//	                                       (ADR 0073) and the equipment-management consumer that
+//	                                       fills the equipment copy the claim reads (ADR 0074).
+//	FACILITY_LAYOUT_CONSUMER_GROUP         stable group of the layout consumer (REQUIRED when
+//	                                       EQUIPMENT_REQUIREMENTS is shadow or on, unused in off)
+//	EQUIPMENT_CONSUMER_GROUP               stable group of the equipment consumer (REQUIRED when
 //	                                       EQUIPMENT_REQUIREMENTS is shadow or on, unused in off)
 //	EQUIPMENT_REQUIREMENTS_SITES           comma-separated site ids the gate is limited to (empty:
 //	                                       every site in shadow or on); an empty entry is a boot error
@@ -65,6 +68,8 @@ import (
 	"os"
 	"time"
 
+	"github.com/claudioed/fulfillment-execution/internal/application/errdesc"
+
 	inboundhttp "github.com/claudioed/fulfillment-execution/internal/adapters/inbound/http"
 	outboundkafka "github.com/claudioed/fulfillment-execution/internal/adapters/outbound/kafka"
 	"github.com/claudioed/fulfillment-execution/internal/adapters/outbound/kafkacatalog"
@@ -81,7 +86,7 @@ const workReleasedTopic = "warehouse.work-planning.events"
 
 func main() {
 	if err := run(context.Background()); err != nil {
-		slog.Error("service exited with error", "error", err)
+		slog.Error("service exited with error", "error", errdesc.Safe(err))
 		os.Exit(1)
 	}
 }
@@ -150,7 +155,7 @@ func run(ctx context.Context) error {
 	// the flip and stop routing new traffic during the drain window.
 	readiness := newReadiness(storage.pool.Ping, cfg.kafkaBrokers)
 
-	wired, closeLookups, err := lookupSources(cfg, storage, logger)
+	wired, closeLookups, err := lookupSources(cfg, storage, releaseDeps{publisher: publisher, clock: clock}, logger)
 	if err != nil {
 		return err
 	}
@@ -169,7 +174,7 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	srv := newHTTPServer(storage, publisher, clock, metrics, wired.lookups, wired.interleaving.lookup, createTask, readiness, logger, getenv("HTTP_ADDR", ":8080"), buildWorkPlanningClient(logger, os.Getenv("WORK_PLANNING_A2A_URL")), transport.request)
+	srv := newHTTPServer(storage, publisher, clock, metrics, wired.lookups, wired.interleaving.lookup, createTask, readiness, logger, getenv("HTTP_ADDR", ":8080"), buildWorkPlanningClient(logger, os.Getenv("WORK_PLANNING_A2A_URL")), transport.request, wired.claims)
 
 	// ApplyWorkReleased wraps the same CreateTask the HTTP surface uses,
 	// plus the processed-events claim, inside ONE UnitOfWork — the
@@ -195,7 +200,7 @@ func run(ctx context.Context) error {
 		return err
 	}
 	workReleasedDone := startWorkReleasedConsumer(consumer, consumerCtx, logger, cfg.kafkaBrokers)
-	lc := startLookupConsumers(consumerCtx, logger, wired.classification, wired.interleaving, wired.packView, wired.layout)
+	lc := startLookupConsumers(consumerCtx, logger, wired.classification, wired.interleaving, wired.packView, wired.layout, wired.equipment)
 	// The MFC consumer and the transport dispatcher start only in http mode,
 	// after the migrations (storage is open) and the catalogue replay.
 	tr := transport.start(consumerCtx, logger)
@@ -214,12 +219,12 @@ func run(ctx context.Context) error {
 
 // lookupSources wires the Kafka-sourced lookup adapters — classification,
 // pack view, interleaving and, only while the equipment policy is shadow or
-// on, the facility-layout copy — and the outbound lookups they
+// on, the facility-layout and equipment copies — and the outbound lookups they
 // feed. close is LIFO (layout, interleaving, pack view, classification), matching
 // the per-adapter defers this extraction replaces; on error every source
 // built so far is closed before returning (extracted from run for the
 // 80-line function budget).
-func lookupSources(cfg bootConfig, storage storageAdapters, logger *slog.Logger) (lookupWirings, func(), error) {
+func lookupSources(cfg bootConfig, storage storageAdapters, rel releaseDeps, logger *slog.Logger) (lookupWirings, func(), error) {
 	classification, err := buildClassification(cfg.classification, storage, cfg.kafkaBrokers, logger)
 	if err != nil {
 		return lookupWirings{}, nil, err
@@ -242,14 +247,23 @@ func lookupSources(cfg bootConfig, storage storageAdapters, logger *slog.Logger)
 		classification.close()
 		return lookupWirings{}, nil, err
 	}
+	equipment, claims, err := wireEquipmentCopy(cfg.equipment, storage, rel, cfg.kafkaBrokers, logger)
+	if err != nil {
+		layout.close()
+		interleaving.close()
+		packView.close()
+		classification.close()
+		return lookupWirings{}, nil, err
+	}
 	lookups := buildOutboundLookups(classification.lookup, packView.lookup, cfg.inventoryStorageURL, logger)
 	close := func() {
+		equipment.close()
 		layout.close()
 		interleaving.close()
 		packView.close()       // after its loop stopped (LIFO), before the pool
 		classification.close() // after its loop stopped (LIFO), before the pool
 	}
-	return lookupWirings{classification: classification, packView: packView, interleaving: interleaving, layout: layout, lookups: lookups}, close, nil
+	return lookupWirings{classification: classification, packView: packView, interleaving: interleaving, layout: layout, equipment: equipment, claims: claims, lookups: lookups}, close, nil
 }
 
 // lookupWirings bundles what lookupSources builds, so run can hand the
@@ -259,7 +273,11 @@ type lookupWirings struct {
 	packView       packViewWiring
 	interleaving   interleavingWiring
 	layout         layoutCopyWiring
-	lookups        outboundLookups
+	equipment      equipmentCopyWiring
+	// claims is the equipment rule of the claim paths: the zero value (policy
+	// off) unless the policy is shadow or on.
+	claims  usecases.EquipmentClaims
+	lookups outboundLookups
 }
 
 // newReadiness builds the /readyz gate: the drain gate plus a Postgres ping
@@ -305,8 +323,8 @@ func serveWhileWarmingUp(srv *http.Server, readiness *inboundhttp.Readiness, wai
 // newHTTPServer builds the handler set and the HTTP server around it, with
 // the idempotency pool bound (the real runtime always has one; only the unit
 // tests build a server over test doubles without it).
-func newHTTPServer(storage storageAdapters, publisher ports.EventPublisher, clock system.Clock, metrics *observability.Metrics, lookups outboundLookups, hintLookup ports.InterleavingHintLookup, createTask *usecases.CreateTask, readiness *inboundhttp.Readiness, logger *slog.Logger, httpAddr string, planning ports.WorkPlanning, transport *usecases.RequestTransport) *http.Server {
-	handlers := buildHandlers(storage, publisher, clock, metrics, lookups.classification, lookups.locationRole, hintLookup, createTask, readiness, logger, planning, transport)
+func newHTTPServer(storage storageAdapters, publisher ports.EventPublisher, clock system.Clock, metrics *observability.Metrics, lookups outboundLookups, hintLookup ports.InterleavingHintLookup, createTask *usecases.CreateTask, readiness *inboundhttp.Readiness, logger *slog.Logger, httpAddr string, planning ports.WorkPlanning, transport *usecases.RequestTransport, equipment usecases.EquipmentClaims) *http.Server {
+	handlers := buildHandlers(storage, publisher, clock, metrics, lookups.classification, lookups.locationRole, hintLookup, createTask, readiness, logger, planning, transport, equipment)
 	handlers.SealPackage.CaseLevels = lookups.cases
 	if lookups.packs != nil {
 		handlers.ConfirmPickScan = &usecases.ConfirmPickScan{Tasks: storage.taskRepo, Packs: lookups.packs, Publisher: publisher, Clock: clock, UnitOfWork: storage.uow}
@@ -324,7 +342,7 @@ func newHTTPServer(storage storageAdapters, publisher ports.EventPublisher, cloc
 func serveHTTP(srv *http.Server, logger *slog.Logger, addr string) {
 	logger.Info("http server listening", "addr", addr)
 	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-		logger.Error("http server failed", "error", err)
+		logger.Error("http server failed", "error", errdesc.Safe(err))
 	}
 }
 

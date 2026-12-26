@@ -149,7 +149,11 @@ func startAPI(t *testing.T, ctx context.Context, dsn string, brokers []string, d
 	p.done = make(chan struct{})
 	go func() { _ = p.cmd.Wait(); close(p.done) }()
 	t.Cleanup(func() {
-		if p.cmd.ProcessState == nil {
+		// cmd.ProcessState is written by Wait in the goroutine above; only the
+		// done channel orders a read of it, so test the channel, never the field.
+		select {
+		case <-p.done:
+		default:
 			_ = p.cmd.Process.Kill()
 			<-p.done
 		}
@@ -165,8 +169,10 @@ func startAPI(t *testing.T, ctx context.Context, dsn string, brokers []string, d
 // exit code 0.
 func (a *apiProcess) stop(t *testing.T) {
 	t.Helper()
-	if a.cmd.ProcessState != nil {
+	select {
+	case <-a.done:
 		return
+	default:
 	}
 	if err := a.cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatalf("signal api: %v", err)

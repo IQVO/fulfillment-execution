@@ -54,7 +54,7 @@ func TestLoadBootConfig_LayoutConsumerGroup(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "FACILITY_LAYOUT_CONSUMER_GROUP") {
 			t.Fatalf("%s without the group: err = %v, want it to name FACILITY_LAYOUT_CONSUMER_GROUP", mode, err)
 		}
-		cfg, err := loadBootConfig(validEnv(map[string]string{"EQUIPMENT_REQUIREMENTS": mode, "FACILITY_LAYOUT_CONSUMER_GROUP": "g-layout"}))
+		cfg, err := loadBootConfig(validEnv(map[string]string{"EQUIPMENT_REQUIREMENTS": mode, "FACILITY_LAYOUT_CONSUMER_GROUP": "g-layout", "EQUIPMENT_CONSUMER_GROUP": "g-equip"}))
 		if err != nil || cfg.equipment.layoutGroup != "g-layout" || string(cfg.equipment.mode) != mode {
 			t.Fatalf("%s with the group: cfg = %+v, err = %v", mode, cfg.equipment, err)
 		}
@@ -120,7 +120,7 @@ func TestLookupSources_LayoutCopyFollowsThePolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wired, closeAll, err := lookupSources(cfg, lazyStorage(t), quietLogger())
+	wired, closeAll, err := lookupSources(cfg, lazyStorage(t), testRelease(), quietLogger())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,11 +129,11 @@ func TestLookupSources_LayoutCopyFollowsThePolicy(t *testing.T) {
 	}
 	closeAll()
 
-	cfg, err = loadBootConfig(validEnv(map[string]string{"EQUIPMENT_REQUIREMENTS": "shadow", "FACILITY_LAYOUT_CONSUMER_GROUP": "g-layout"}))
+	cfg, err = loadBootConfig(validEnv(map[string]string{"EQUIPMENT_REQUIREMENTS": "shadow", "FACILITY_LAYOUT_CONSUMER_GROUP": "g-layout", "EQUIPMENT_CONSUMER_GROUP": "g-equip"}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	wired, closeAll, err = lookupSources(cfg, lazyStorage(t), quietLogger())
+	wired, closeAll, err = lookupSources(cfg, lazyStorage(t), testRelease(), quietLogger())
 	if err != nil {
 		t.Fatal(err)
 	}

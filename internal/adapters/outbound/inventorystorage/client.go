@@ -16,6 +16,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/claudioed/fulfillment-execution/internal/application/errdesc"
+
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+
 	"github.com/claudioed/fulfillment-execution/internal/application/ports"
 )
 
@@ -42,7 +46,7 @@ var _ ports.CaseBreaker = (*Client)(nil)
 // nil doer defaults to an *http.Client with DefaultTimeout.
 func NewClient(baseURL string, doer HTTPDoer) *Client {
 	if doer == nil {
-		doer = &http.Client{Timeout: DefaultTimeout}
+		doer = &http.Client{Timeout: DefaultTimeout, Transport: otelhttp.NewTransport(http.DefaultTransport)}
 	}
 	return &Client{baseURL: strings.TrimRight(baseURL, "/"), doer: doer}
 }
@@ -78,11 +82,11 @@ func (c *Client) BreakCase(ctx context.Context, r ports.CaseBreakRequest) error 
 		return nil
 	}
 	snippet, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody))
-	detail := fmt.Sprintf("status %d: %s", resp.StatusCode, strings.TrimSpace(string(snippet)))
+	detail := fmt.Errorf("status %d: %w", resp.StatusCode, errdesc.Upstream(strings.TrimSpace(string(snippet))))
 	switch {
 	case resp.StatusCode == http.StatusRequestTimeout || resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500:
-		return fmt.Errorf("%w: %s", ports.ErrCaseBreakUnavailable, detail)
+		return fmt.Errorf("%w: %w", ports.ErrCaseBreakUnavailable, detail)
 	default:
-		return fmt.Errorf("%w: %s", ports.ErrCaseBreakRejected, detail)
+		return fmt.Errorf("%w: %w", ports.ErrCaseBreakRejected, detail)
 	}
 }

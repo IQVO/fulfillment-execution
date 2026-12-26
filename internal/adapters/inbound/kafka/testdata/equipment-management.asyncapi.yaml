@@ -1,0 +1,960 @@
+asyncapi: 3.0.0
+info:
+  title: equipment-management Domain Events
+  version: 1.0.0
+  contact:
+    name: equipment-management maintainers
+    url: https://github.com/IQVO/equipment-management
+    email: equipment-management@iqvo.example.com
+  license:
+    name: UNLICENSED
+  tags:
+  - name: equipment-management
+    description: The equipment-management bounded context (WMS subdomain, Supporting).
+  - name: equipmenttype
+    description: Events raised by the EquipmentType aggregate.
+  - name: equipmentunit
+    description: Events raised by the EquipmentUnit aggregate.
+  - name: session
+    description: Events raised by the EquipmentSession aggregate, keyed by the unit the session is on.
+  - name: inspection
+    description: Events raised by the PreUseInspection aggregate, keyed by the unit inspected.
+  description: |-
+    Event catalog for the **equipment-management** bounded context (WMS subdomain): the equipment types of the warehouse, the physical units of each site, who is using which unit, and the pre-use inspections of the units (ADR 0011).
+
+    **Published.** Six events, all on `warehouse.equipment-management.events` (the integration topic; there is no analytics topic, ADR 0011). The `EquipmentType` aggregate raises `EquipmentTypeDefined`; the `EquipmentUnit` aggregate raises `EquipmentUnitRegistered` and `EquipmentAvailabilityChanged`; the `EquipmentSession` aggregate raises `EquipmentSignedOn` and `EquipmentSignedOff`; the `PreUseInspection` aggregate raises `PreUseInspectionRecorded`. Checklist templates, site policies and licence copies raise no event, and a command that changes nothing raises nothing. Every event is written through a **transactional outbox**: the aggregate rows, the idempotency answer and the already-encoded events commit in ONE database transaction and a relay publishes them to Kafka, at-least-once (the CloudEvents `id` is stored with the outbox row, so a retry republishes the same `id`).
+
+    **Keys.** Kafka key = CloudEvents subject = the **unit id** for every unit, session and inspection event, so everything that happens to one unit stays ordered on one partition; the **type code** for `EquipmentTypeDefined`. The key is a partition key, not a reference to parse: read the fields from `data`.
+
+    **The same version.** Every unit-scoped event carries `version` and `unit_status`: the version of the UNIT and its status AFTER the command. The events a command raises carry the SAME `version`: a sign-on raises `EquipmentSignedOn` and then `EquipmentAvailabilityChanged` (IN_USE), a sign-off raises `EquipmentSignedOff` and then `EquipmentAvailabilityChanged`, and taking a unit out of service while it is in use raises `EquipmentSignedOff` (`UNIT_OUT_OF_SERVICE`) and then `EquipmentAvailabilityChanged` (OUT_OF_SERVICE). A site with no policy publishes exactly those two events for a sign-on, with `licence_checked` and `inspection_checked` false, and nothing else. Whatever ends a person's use of a unit publishes `EquipmentSignedOff`, so a consumer never has to infer a sign-off from a status change.
+
+    **Envelope (mandatory).** CloudEvents 1.0, structured content mode, Kafka header `content-type: application/cloudevents+json; charset=UTF-8`, and the W3C `traceparent` (and `tracestate`) of the request that raised the event. `specversion`, `id`, `source` (`/warehouse/equipment-management`), `type`, `subject`, `time`, `datacontenttype` (`application/json`) and `dataschema` (`urn:warehouse:equipment-management:events:<EventName>:v1`) are all required. Type = `com.warehouse.wms.equipment-management.<entity>.<EventName>`, the entity being `equipmenttype`, `equipmentunit`, `session` or `inspection`. A breaking payload change is a new `.v2` type with its own dataschema, never a mutation. Dispatch on the full `type` and ignore unknown types.
+
+    **What a consumer must do.** Delivery is at-least-once, and a parked event that an operator re-arms can arrive after newer events of its unit, so receive order is not the order of events. (1) **Dedupe by the CloudEvents `id`.** (2) **Keep the highest `version` per `unit_id`** (per `type_code` for `EquipmentTypeDefined`): apply an event only when its `version` is higher than the one held, never by receive order or receive time. (3) **An equal `version` is a duplicate-safe fact**: the events of one command share their `version` and sit on one key, so two events with the same `unit_id` and `version` are not in conflict and may arrive in either order; apply what each says about its own subject (a session started, a session ended, a status) and take the status from the one that carries the unit's status. (4) A unit that was never announced is unknown: there is nothing to infer from silence. (5) Compare codes exactly as published.
+
+    **Conventions.** `data` is snake_case; instants are RFC 3339 in UTC; codes are opaque; an associate is an opaque id and no name, contact detail, licence number or free text travels in these events; a reason is a code. Optional members are omitted when absent, never sent as null.
+servers:
+  production:
+    host: '{brokers}'
+    protocol: kafka
+    description: Fleet-shared Kafka broker (host supplied by the deployment environment via KAFKA_BROKERS).
+    variables:
+      brokers:
+        default: kafka.warehouse-systems.internal:9092
+defaultContentType: application/cloudevents+json
+channels:
+  equipmentManagementEvents:
+    address: warehouse.equipment-management.events
+    title: equipment-management integration topic
+    description: This service's integration topic. Written by the outbox relay; key = the unit id for every unit, session and inspection event and the type code for a type event. Every message carries the CloudEvents content-type header and the trace context of the request that raised it.
+    messages:
+      EquipmentTypeDefined:
+        $ref: '#/components/messages/EquipmentTypeDefined'
+      EquipmentUnitRegistered:
+        $ref: '#/components/messages/EquipmentUnitRegistered'
+      EquipmentAvailabilityChanged:
+        $ref: '#/components/messages/EquipmentAvailabilityChanged'
+      EquipmentSignedOn:
+        $ref: '#/components/messages/EquipmentSignedOn'
+      EquipmentSignedOff:
+        $ref: '#/components/messages/EquipmentSignedOff'
+      PreUseInspectionRecorded:
+        $ref: '#/components/messages/PreUseInspectionRecorded'
+operations:
+  publishEquipmentManagementEvents:
+    action: send
+    title: Publish equipment-management events
+    summary: Publish the equipment type, unit, session and inspection events through the transactional outbox.
+    description: The service sends the events of the EquipmentType, EquipmentUnit, EquipmentSession and PreUseInspection aggregates to `warehouse.equipment-management.events`. Consumers route on the full `type`.
+    tags:
+    - name: equipmenttype
+    - name: equipmentunit
+    - name: session
+    - name: inspection
+    channel:
+      $ref: '#/channels/equipmentManagementEvents'
+    messages:
+    - $ref: '#/channels/equipmentManagementEvents/messages/EquipmentTypeDefined'
+    - $ref: '#/channels/equipmentManagementEvents/messages/EquipmentUnitRegistered'
+    - $ref: '#/channels/equipmentManagementEvents/messages/EquipmentAvailabilityChanged'
+    - $ref: '#/channels/equipmentManagementEvents/messages/EquipmentSignedOn'
+    - $ref: '#/channels/equipmentManagementEvents/messages/EquipmentSignedOff'
+    - $ref: '#/channels/equipmentManagementEvents/messages/PreUseInspectionRecorded'
+components:
+  messages:
+    EquipmentTypeDefined:
+      name: EquipmentTypeDefined
+      title: EquipmentTypeDefined
+      summary: An equipment type was defined, or its definition changed.
+      description: 'CloudEvents 1.0 structured event of type `com.warehouse.wms.equipment-management.equipmenttype.EquipmentTypeDefined`. The full current definition of one equipment type and the `version` the command produced: the first definition has `version` 1 and every change that alters the definition raises it. A definition that changes nothing raises nothing. A type is replaced, never removed, so there is no removal event. A site-wide fact: it carries no `site`. Capabilities are the sorted set a unit of the type holds, the `equip:<type code>` capability the service adds included.'
+      contentType: application/cloudevents+json
+      headers:
+        $ref: '#/components/schemas/EventHeaders'
+      payload:
+        $ref: '#/components/schemas/EquipmentTypeDefinedEvent'
+      bindings:
+        kafka:
+          key:
+            type: string
+            description: 'Kafka key: the equipment type code (the CloudEvents subject).'
+      examples:
+      - name: defined
+        payload:
+          specversion: '1.0'
+          id: 9f7c2a1e-4b3d-4c5a-8e6f-1a2b3c4d5e01
+          source: /warehouse/equipment-management
+          type: com.warehouse.wms.equipment-management.equipmenttype.EquipmentTypeDefined
+          subject: reach-truck
+          datacontenttype: application/json
+          dataschema: urn:warehouse:equipment-management:events:EquipmentTypeDefined:v1
+          time: '2026-12-23T10:00:02Z'
+          data:
+            type_code: reach-truck
+            name: Reach truck
+            class: POWERED_TRUCK
+            capabilities:
+            - access:LIFT_HIGH
+            - equip:reach-truck
+            - hu:pallet
+            requires_pre_use_check: true
+            licence_qualification: reach-truck-licence
+            checklist_template_id: reach-truck-daily
+            checklist_template_version: 1
+            limits:
+              max_load_kg: 1600
+              max_lift_height_m: 9.5
+              positions: 2
+            version: 1
+      - name: minimal
+        payload:
+          specversion: '1.0'
+          id: 9f7c2a1e-4b3d-4c5a-8e6f-1a2b3c4d5e02
+          source: /warehouse/equipment-management
+          type: com.warehouse.wms.equipment-management.equipmenttype.EquipmentTypeDefined
+          subject: scanner
+          datacontenttype: application/json
+          dataschema: urn:warehouse:equipment-management:events:EquipmentTypeDefined:v1
+          time: '2026-12-23T10:00:03Z'
+          data:
+            type_code: scanner
+            name: Handheld scanner
+            class: DEVICE
+            capabilities:
+            - equip:scanner
+            requires_pre_use_check: false
+            version: 1
+      x-no-consumer-reason: 'pending: no context consumes this type yet; it is published so that whoever measures or audits equipment can derive it from the topic (ADR 0001, ADR 0006), and the consumer declares it in its own asyncapi when it lands, and this reason is deleted then'
+    EquipmentUnitRegistered:
+      name: EquipmentUnitRegistered
+      title: EquipmentUnitRegistered
+      summary: A unit of equipment was registered at a site.
+      description: CloudEvents 1.0 structured event of type `com.warehouse.wms.equipment-management.equipmentunit.EquipmentUnitRegistered`. One physical unit of a type was registered at a site, with the initial `status` it starts in; `version` 1. The unit id is the identity every later event of the unit is keyed by; the `unit_code` is the code of the floor and is unique within the site.
+      contentType: application/cloudevents+json
+      headers:
+        $ref: '#/components/schemas/EventHeaders'
+      payload:
+        $ref: '#/components/schemas/EquipmentUnitRegisteredEvent'
+      bindings:
+        kafka:
+          key:
+            type: string
+            description: 'Kafka key: the unit id (the CloudEvents subject).'
+      examples:
+      - name: registered
+        payload:
+          specversion: '1.0'
+          id: 9f7c2a1e-4b3d-4c5a-8e6f-1a2b3c4d5e03
+          source: /warehouse/equipment-management
+          type: com.warehouse.wms.equipment-management.equipmentunit.EquipmentUnitRegistered
+          subject: 0194f3c2-7b1a-7c3e-8a5d-000000000001
+          datacontenttype: application/json
+          dataschema: urn:warehouse:equipment-management:events:EquipmentUnitRegistered:v1
+          time: '2026-12-23T10:00:04Z'
+          data:
+            unit_id: 0194f3c2-7b1a-7c3e-8a5d-000000000001
+            site: WH1
+            unit_code: RT-01
+            type_code: reach-truck
+            status: AVAILABLE
+            version: 1
+      x-no-consumer-reason: 'not consumed by fulfillment-execution, which reads the capability snapshot carried by sign-on instead (its ADR 0074); published so that whoever measures or audits equipment can derive the fleet from the topic (ADR 0001, ADR 0006), and this reason is deleted when a context consumes it'
+    EquipmentAvailabilityChanged:
+      name: EquipmentAvailabilityChanged
+      title: EquipmentAvailabilityChanged
+      summary: A unit moved from one availability status to another.
+      description: 'CloudEvents 1.0 structured event of type `com.warehouse.wms.equipment-management.equipmentunit.EquipmentAvailabilityChanged`. The one event a consumer needs to know whether a unit can be taken: the status after the command, the one before and the `version` the command produced. `reason_code` is present when the unit goes out of service and says why. The events of one command carry the SAME `version`.'
+      contentType: application/cloudevents+json
+      headers:
+        $ref: '#/components/schemas/EventHeaders'
+      payload:
+        $ref: '#/components/schemas/EquipmentAvailabilityChangedEvent'
+      bindings:
+        kafka:
+          key:
+            type: string
+            description: 'Kafka key: the unit id (the CloudEvents subject).'
+      examples:
+      - name: in-use
+        payload:
+          specversion: '1.0'
+          id: 9f7c2a1e-4b3d-4c5a-8e6f-1a2b3c4d5e04
+          source: /warehouse/equipment-management
+          type: com.warehouse.wms.equipment-management.equipmentunit.EquipmentAvailabilityChanged
+          subject: 0194f3c2-7b1a-7c3e-8a5d-000000000001
+          datacontenttype: application/json
+          dataschema: urn:warehouse:equipment-management:events:EquipmentAvailabilityChanged:v1
+          time: '2026-12-23T10:00:07Z'
+          data:
+            unit_id: 0194f3c2-7b1a-7c3e-8a5d-000000000001
+            site: WH1
+            unit_code: RT-01
+            type_code: reach-truck
+            status: IN_USE
+            previous_status: AVAILABLE
+            version: 3
+      - name: available
+        payload:
+          specversion: '1.0'
+          id: 9f7c2a1e-4b3d-4c5a-8e6f-1a2b3c4d5e05
+          source: /warehouse/equipment-management
+          type: com.warehouse.wms.equipment-management.equipmentunit.EquipmentAvailabilityChanged
+          subject: 0194f3c2-7b1a-7c3e-8a5d-000000000001
+          datacontenttype: application/json
+          dataschema: urn:warehouse:equipment-management:events:EquipmentAvailabilityChanged:v1
+          time: '2026-12-23T10:00:08Z'
+          data:
+            unit_id: 0194f3c2-7b1a-7c3e-8a5d-000000000001
+            site: WH1
+            unit_code: RT-01
+            type_code: reach-truck
+            status: AVAILABLE
+            previous_status: IN_USE
+            version: 4
+      - name: out-of-service
+        payload:
+          specversion: '1.0'
+          id: 9f7c2a1e-4b3d-4c5a-8e6f-1a2b3c4d5e06
+          source: /warehouse/equipment-management
+          type: com.warehouse.wms.equipment-management.equipmentunit.EquipmentAvailabilityChanged
+          subject: 0194f3c2-7b1a-7c3e-8a5d-000000000001
+          datacontenttype: application/json
+          dataschema: urn:warehouse:equipment-management:events:EquipmentAvailabilityChanged:v1
+          time: '2026-12-23T10:00:10Z'
+          data:
+            unit_id: 0194f3c2-7b1a-7c3e-8a5d-000000000001
+            site: WH1
+            unit_code: RT-01
+            type_code: reach-truck
+            status: OUT_OF_SERVICE
+            previous_status: IN_USE
+            reason_code: DEFECT_REPORTED
+            version: 6
+    EquipmentSignedOn:
+      name: EquipmentSignedOn
+      title: EquipmentSignedOn
+      summary: An associate signed on to a unit.
+      description: 'CloudEvents 1.0 structured event of type `com.warehouse.wms.equipment-management.session.EquipmentSignedOn`. A session started: who is using which unit, the capabilities and limits the unit held at that moment (a snapshot: a later change of the type changes nothing here), whether the licence and the pre-use inspection were checked by the service (`false` at a site that set no policy) and the status and `version` the UNIT has after the command. It is followed by `EquipmentAvailabilityChanged` (IN_USE) at the same `version`.'
+      contentType: application/cloudevents+json
+      headers:
+        $ref: '#/components/schemas/EventHeaders'
+      payload:
+        $ref: '#/components/schemas/EquipmentSignedOnEvent'
+      bindings:
+        kafka:
+          key:
+            type: string
+            description: 'Kafka key: the unit id (the CloudEvents subject).'
+      examples:
+      - name: signed-on
+        payload:
+          specversion: '1.0'
+          id: 9f7c2a1e-4b3d-4c5a-8e6f-1a2b3c4d5e07
+          source: /warehouse/equipment-management
+          type: com.warehouse.wms.equipment-management.session.EquipmentSignedOn
+          subject: 0194f3c2-7b1a-7c3e-8a5d-000000000001
+          datacontenttype: application/json
+          dataschema: urn:warehouse:equipment-management:events:EquipmentSignedOn:v1
+          time: '2026-12-23T10:00:07Z'
+          data:
+            session_id: 0194f3c2-7b1a-7c3e-aa5d-000000000001
+            unit_id: 0194f3c2-7b1a-7c3e-8a5d-000000000001
+            site: WH1
+            unit_code: RT-01
+            type_code: reach-truck
+            associate_id: A-100
+            station_id: S-12
+            capabilities:
+            - access:LIFT_HIGH
+            - equip:reach-truck
+            - hu:pallet
+            limits:
+              positions: 2
+              max_load_kg: 1600
+            started_at: '2026-12-23T10:00:07Z'
+            licence_checked: false
+            inspection_checked: false
+            unit_status: IN_USE
+            version: 3
+      - name: without-station
+        payload:
+          specversion: '1.0'
+          id: 9f7c2a1e-4b3d-4c5a-8e6f-1a2b3c4d5e08
+          source: /warehouse/equipment-management
+          type: com.warehouse.wms.equipment-management.session.EquipmentSignedOn
+          subject: 0194f3c2-7b1a-7c3e-8a5d-000000000001
+          datacontenttype: application/json
+          dataschema: urn:warehouse:equipment-management:events:EquipmentSignedOn:v1
+          time: '2026-12-23T10:00:09Z'
+          data:
+            session_id: 0194f3c2-7b1a-7c3e-aa5d-000000000002
+            unit_id: 0194f3c2-7b1a-7c3e-8a5d-000000000001
+            site: WH1
+            unit_code: RT-01
+            type_code: reach-truck
+            associate_id: A-101
+            capabilities:
+            - access:LIFT_HIGH
+            - equip:reach-truck
+            - hu:pallet
+            limits:
+              positions: 2
+              max_load_kg: 1600
+            started_at: '2026-12-23T10:00:09Z'
+            licence_checked: false
+            inspection_checked: false
+            unit_status: IN_USE
+            version: 5
+    EquipmentSignedOff:
+      name: EquipmentSignedOff
+      title: EquipmentSignedOff
+      summary: A session ended, whatever the reason.
+      description: 'CloudEvents 1.0 structured event of type `com.warehouse.wms.equipment-management.session.EquipmentSignedOff`. Every end of a session: a sign-off by the operator or a supervisor, the end of the session by the cap, a licence revoked or expired, and a unit taken out of service (`UNIT_OUT_OF_SERVICE`). `reason_code` says which; `unit_status` and `version` are the unit''s after the command. It is followed by `EquipmentAvailabilityChanged` at the same `version`.'
+      contentType: application/cloudevents+json
+      headers:
+        $ref: '#/components/schemas/EventHeaders'
+      payload:
+        $ref: '#/components/schemas/EquipmentSignedOffEvent'
+      bindings:
+        kafka:
+          key:
+            type: string
+            description: 'Kafka key: the unit id (the CloudEvents subject).'
+      examples:
+      - name: signed-off
+        payload:
+          specversion: '1.0'
+          id: 9f7c2a1e-4b3d-4c5a-8e6f-1a2b3c4d5e09
+          source: /warehouse/equipment-management
+          type: com.warehouse.wms.equipment-management.session.EquipmentSignedOff
+          subject: 0194f3c2-7b1a-7c3e-8a5d-000000000001
+          datacontenttype: application/json
+          dataschema: urn:warehouse:equipment-management:events:EquipmentSignedOff:v1
+          time: '2026-12-23T10:00:08Z'
+          data:
+            session_id: 0194f3c2-7b1a-7c3e-aa5d-000000000001
+            unit_id: 0194f3c2-7b1a-7c3e-8a5d-000000000001
+            site: WH1
+            unit_code: RT-01
+            type_code: reach-truck
+            associate_id: A-100
+            station_id: S-12
+            ended_at: '2026-12-23T10:00:08Z'
+            reason_code: OPERATOR
+            unit_status: AVAILABLE
+            version: 4
+      - name: unit-out-of-service
+        payload:
+          specversion: '1.0'
+          id: 9f7c2a1e-4b3d-4c5a-8e6f-1a2b3c4d5e0a
+          source: /warehouse/equipment-management
+          type: com.warehouse.wms.equipment-management.session.EquipmentSignedOff
+          subject: 0194f3c2-7b1a-7c3e-8a5d-000000000001
+          datacontenttype: application/json
+          dataschema: urn:warehouse:equipment-management:events:EquipmentSignedOff:v1
+          time: '2026-12-23T10:00:10Z'
+          data:
+            session_id: 0194f3c2-7b1a-7c3e-aa5d-000000000002
+            unit_id: 0194f3c2-7b1a-7c3e-8a5d-000000000001
+            site: WH1
+            unit_code: RT-01
+            type_code: reach-truck
+            associate_id: A-101
+            ended_at: '2026-12-23T10:00:10Z'
+            reason_code: UNIT_OUT_OF_SERVICE
+            unit_status: OUT_OF_SERVICE
+            version: 6
+    PreUseInspectionRecorded:
+      name: PreUseInspectionRecorded
+      title: PreUseInspectionRecorded
+      summary: A pre-use inspection of a unit was recorded.
+      description: 'CloudEvents 1.0 structured event of type `com.warehouse.wms.equipment-management.inspection.PreUseInspectionRecorded`. The result of one inspection, PASS or FAIL, with the checklist version it was answered against. A PASS carries `valid_until`, the end of the window it opens; a FAIL carries the codes of the failed items and takes the unit out of service (an `EquipmentAvailabilityChanged` follows at the same `version`). Answers and remarks stay in the service: the event carries no free text.'
+      contentType: application/cloudevents+json
+      headers:
+        $ref: '#/components/schemas/EventHeaders'
+      payload:
+        $ref: '#/components/schemas/PreUseInspectionRecordedEvent'
+      bindings:
+        kafka:
+          key:
+            type: string
+            description: 'Kafka key: the unit id (the CloudEvents subject).'
+      examples:
+      - name: pass
+        payload:
+          specversion: '1.0'
+          id: 9f7c2a1e-4b3d-4c5a-8e6f-1a2b3c4d5e0b
+          source: /warehouse/equipment-management
+          type: com.warehouse.wms.equipment-management.inspection.PreUseInspectionRecorded
+          subject: 0194f3c2-7b1a-7c3e-8a5d-000000000001
+          datacontenttype: application/json
+          dataschema: urn:warehouse:equipment-management:events:PreUseInspectionRecorded:v1
+          time: '2026-12-23T10:00:06Z'
+          data:
+            inspection_id: 0194f3c2-7b1a-7c3e-9a5d-000000000001
+            unit_id: 0194f3c2-7b1a-7c3e-8a5d-000000000001
+            site: WH1
+            unit_code: RT-01
+            type_code: reach-truck
+            template_id: reach-truck-daily
+            template_version: 1
+            associate_id: A-100
+            result: PASS
+            recorded_at: '2026-12-23T10:00:06Z'
+            valid_until: '2026-12-23T18:00:06Z'
+            unit_status: AVAILABLE
+            version: 2
+      - name: fail
+        payload:
+          specversion: '1.0'
+          id: 9f7c2a1e-4b3d-4c5a-8e6f-1a2b3c4d5e0c
+          source: /warehouse/equipment-management
+          type: com.warehouse.wms.equipment-management.inspection.PreUseInspectionRecorded
+          subject: 0194f3c2-7b1a-7c3e-8a5d-000000000002
+          datacontenttype: application/json
+          dataschema: urn:warehouse:equipment-management:events:PreUseInspectionRecorded:v1
+          time: '2026-12-23T10:00:11Z'
+          data:
+            inspection_id: 0194f3c2-7b1a-7c3e-9a5d-000000000002
+            unit_id: 0194f3c2-7b1a-7c3e-8a5d-000000000002
+            site: WH1
+            unit_code: RT-02
+            type_code: reach-truck
+            template_id: reach-truck-daily
+            template_version: 1
+            associate_id: A-102
+            result: FAIL
+            failed_item_codes:
+            - brakes
+            recorded_at: '2026-12-23T10:00:11Z'
+            unit_status: OUT_OF_SERVICE
+            version: 2
+      x-no-consumer-reason: 'pending: no context consumes this type yet; it is published so that whoever measures or audits equipment can derive it from the topic (ADR 0001, ADR 0006), and the consumer declares it in its own asyncapi when it lands, and this reason is deleted then'
+  schemas:
+    EquipmentTypeDefinedEvent:
+      type: object
+      required:
+      - specversion
+      - id
+      - source
+      - type
+      - subject
+      - datacontenttype
+      - dataschema
+      - time
+      - data
+      properties:
+        specversion:
+          const: '1.0'
+        id:
+          type: string
+          minLength: 1
+          description: 'Unique per event and stable across redeliveries: the outbox stores it with the row. Dedupe on it.'
+        source:
+          const: /warehouse/equipment-management
+        type:
+          const: com.warehouse.wms.equipment-management.equipmenttype.EquipmentTypeDefined
+        subject:
+          type: string
+          minLength: 1
+          description: 'The Kafka key: the unit id, or the type code for a type event.'
+        datacontenttype:
+          const: application/json
+        dataschema:
+          const: urn:warehouse:equipment-management:events:EquipmentTypeDefined:v1
+        time:
+          type: string
+          format: date-time
+          description: When the fact happened, UTC.
+        data:
+          $ref: '#/components/schemas/EquipmentTypeDefinedData'
+    EquipmentUnitRegisteredEvent:
+      type: object
+      required:
+      - specversion
+      - id
+      - source
+      - type
+      - subject
+      - datacontenttype
+      - dataschema
+      - time
+      - data
+      properties:
+        specversion:
+          const: '1.0'
+        id:
+          type: string
+          minLength: 1
+          description: 'Unique per event and stable across redeliveries: the outbox stores it with the row. Dedupe on it.'
+        source:
+          const: /warehouse/equipment-management
+        type:
+          const: com.warehouse.wms.equipment-management.equipmentunit.EquipmentUnitRegistered
+        subject:
+          type: string
+          minLength: 1
+          description: 'The Kafka key: the unit id, or the type code for a type event.'
+        datacontenttype:
+          const: application/json
+        dataschema:
+          const: urn:warehouse:equipment-management:events:EquipmentUnitRegistered:v1
+        time:
+          type: string
+          format: date-time
+          description: When the fact happened, UTC.
+        data:
+          $ref: '#/components/schemas/EquipmentUnitRegisteredData'
+    EquipmentAvailabilityChangedEvent:
+      type: object
+      required:
+      - specversion
+      - id
+      - source
+      - type
+      - subject
+      - datacontenttype
+      - dataschema
+      - time
+      - data
+      properties:
+        specversion:
+          const: '1.0'
+        id:
+          type: string
+          minLength: 1
+          description: 'Unique per event and stable across redeliveries: the outbox stores it with the row. Dedupe on it.'
+        source:
+          const: /warehouse/equipment-management
+        type:
+          const: com.warehouse.wms.equipment-management.equipmentunit.EquipmentAvailabilityChanged
+        subject:
+          type: string
+          minLength: 1
+          description: 'The Kafka key: the unit id, or the type code for a type event.'
+        datacontenttype:
+          const: application/json
+        dataschema:
+          const: urn:warehouse:equipment-management:events:EquipmentAvailabilityChanged:v1
+        time:
+          type: string
+          format: date-time
+          description: When the fact happened, UTC.
+        data:
+          $ref: '#/components/schemas/EquipmentAvailabilityChangedData'
+    EquipmentSignedOnEvent:
+      type: object
+      required:
+      - specversion
+      - id
+      - source
+      - type
+      - subject
+      - datacontenttype
+      - dataschema
+      - time
+      - data
+      properties:
+        specversion:
+          const: '1.0'
+        id:
+          type: string
+          minLength: 1
+          description: 'Unique per event and stable across redeliveries: the outbox stores it with the row. Dedupe on it.'
+        source:
+          const: /warehouse/equipment-management
+        type:
+          const: com.warehouse.wms.equipment-management.session.EquipmentSignedOn
+        subject:
+          type: string
+          minLength: 1
+          description: 'The Kafka key: the unit id, or the type code for a type event.'
+        datacontenttype:
+          const: application/json
+        dataschema:
+          const: urn:warehouse:equipment-management:events:EquipmentSignedOn:v1
+        time:
+          type: string
+          format: date-time
+          description: When the fact happened, UTC.
+        data:
+          $ref: '#/components/schemas/EquipmentSignedOnData'
+    EquipmentSignedOffEvent:
+      type: object
+      required:
+      - specversion
+      - id
+      - source
+      - type
+      - subject
+      - datacontenttype
+      - dataschema
+      - time
+      - data
+      properties:
+        specversion:
+          const: '1.0'
+        id:
+          type: string
+          minLength: 1
+          description: 'Unique per event and stable across redeliveries: the outbox stores it with the row. Dedupe on it.'
+        source:
+          const: /warehouse/equipment-management
+        type:
+          const: com.warehouse.wms.equipment-management.session.EquipmentSignedOff
+        subject:
+          type: string
+          minLength: 1
+          description: 'The Kafka key: the unit id, or the type code for a type event.'
+        datacontenttype:
+          const: application/json
+        dataschema:
+          const: urn:warehouse:equipment-management:events:EquipmentSignedOff:v1
+        time:
+          type: string
+          format: date-time
+          description: When the fact happened, UTC.
+        data:
+          $ref: '#/components/schemas/EquipmentSignedOffData'
+    PreUseInspectionRecordedEvent:
+      type: object
+      required:
+      - specversion
+      - id
+      - source
+      - type
+      - subject
+      - datacontenttype
+      - dataschema
+      - time
+      - data
+      properties:
+        specversion:
+          const: '1.0'
+        id:
+          type: string
+          minLength: 1
+          description: 'Unique per event and stable across redeliveries: the outbox stores it with the row. Dedupe on it.'
+        source:
+          const: /warehouse/equipment-management
+        type:
+          const: com.warehouse.wms.equipment-management.inspection.PreUseInspectionRecorded
+        subject:
+          type: string
+          minLength: 1
+          description: 'The Kafka key: the unit id, or the type code for a type event.'
+        datacontenttype:
+          const: application/json
+        dataschema:
+          const: urn:warehouse:equipment-management:events:PreUseInspectionRecorded:v1
+        time:
+          type: string
+          format: date-time
+          description: When the fact happened, UTC.
+        data:
+          $ref: '#/components/schemas/PreUseInspectionRecordedData'
+    EquipmentTypeDefinedData:
+      type: object
+      required:
+      - type_code
+      - name
+      - class
+      - capabilities
+      - requires_pre_use_check
+      - version
+      properties:
+        type_code:
+          type: string
+          minLength: 1
+        name:
+          type: string
+          minLength: 1
+        class:
+          type: string
+          enum:
+          - POWERED_TRUCK
+          - MOBILE_AID
+          - DEVICE
+        capabilities: &id007
+          type: array
+          description: 'The sorted, distinct grants the unit holds, always including `equip:<type code>`. The grammar is per namespace and follows the capability vocabulary owner: `access:<CLASS>` carries one upper-case access class such as `LIFT_HIGH` (the owner names the classes, its ADR 0047); `hu:<unit>` and `equip:<type code>` are lower case, 1 to 40 characters of a-z 0-9 and hyphen. Match a grant as an exact string. The schema pins no pattern on purpose: the producer enforces the exact grammar and a consumer validates what it needs itself.'
+          items:
+            type: string
+            description: 'One grant: `access:<CLASS>` with one upper-case class such as `LIFT_HIGH`, or `hu:<unit>` or `equip:<type code>` in lower case, 1 to 40 characters of a-z 0-9 and hyphen.'
+          uniqueItems: true
+        requires_pre_use_check:
+          type: boolean
+        licence_qualification:
+          type: string
+          minLength: 1
+          description: The qualification a licence copy must hold to sign on to a unit of the type; absent when none is needed.
+        checklist_template_id:
+          type: string
+          minLength: 1
+        checklist_template_version:
+          type: integer
+          minimum: 1
+        limits:
+          $ref: '#/components/schemas/TypeLimits'
+        version:
+          type: integer
+          minimum: 1
+          description: 'The version of the type: 1 for the definition, then +1 per effective change. Keep the highest per `type_code`.'
+    TypeLimits:
+      type: object
+      description: The limits of the type that are set; an absent member is a limit the type does not have.
+      properties:
+        max_load_kg:
+          type: integer
+          minimum: 1
+        max_lift_height_m:
+          type: number
+          exclusiveMinimum: 0
+          description: Metres.
+        positions:
+          type: integer
+          minimum: 1
+    SessionLimits:
+      type: object
+      description: The limits the unit's type had at sign-on; an absent member is a limit it did not have.
+      properties:
+        max_load_kg:
+          type: integer
+          minimum: 1
+        positions:
+          type: integer
+          minimum: 1
+    EquipmentUnitRegisteredData:
+      type: object
+      required:
+      - unit_id
+      - site
+      - unit_code
+      - type_code
+      - status
+      - version
+      properties:
+        unit_id: &id001
+          type: string
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        site: &id002
+          type: string
+          minLength: 1
+          description: The site code, as the site policy and the warehouse know it.
+        unit_code: &id003
+          type: string
+          minLength: 1
+          description: The code of the unit on the floor, unique within the site.
+        type_code: &id004
+          type: string
+          minLength: 1
+        status:
+          type: string
+          enum: &id005
+          - AVAILABLE
+          - IN_USE
+          - AWAITING_INSPECTION
+          - OUT_OF_SERVICE
+          - CHARGING
+        version: &id006
+          type: integer
+          minimum: 1
+          description: The version of the unit after the command. Keep the highest per `unit_id`; an equal version is a duplicate-safe fact.
+    EquipmentAvailabilityChangedData:
+      type: object
+      required:
+      - unit_id
+      - site
+      - unit_code
+      - type_code
+      - status
+      - previous_status
+      - version
+      properties:
+        unit_id: *id001
+        site: *id002
+        unit_code: *id003
+        type_code: *id004
+        status:
+          type: string
+          enum: *id005
+        previous_status:
+          type: string
+          enum: *id005
+        reason_code:
+          type: string
+          enum:
+          - FAILED_INSPECTION
+          - DEFECT_REPORTED
+          - REPAIR
+          - DAMAGE
+          - MAINTENANCE
+          - OTHER
+          description: 'Present when the unit goes out of service: why.'
+        version: *id006
+    EquipmentSignedOnData:
+      type: object
+      required:
+      - session_id
+      - unit_id
+      - site
+      - unit_code
+      - type_code
+      - associate_id
+      - capabilities
+      - started_at
+      - licence_checked
+      - inspection_checked
+      - unit_status
+      - version
+      properties:
+        session_id: *id001
+        unit_id: *id001
+        site: *id002
+        unit_code: *id003
+        type_code: *id004
+        associate_id:
+          type: string
+          minLength: 1
+          description: 'An opaque id: no name, contact detail or licence number travels in an event.'
+        station_id:
+          type: string
+          minLength: 1
+          description: The station the associate signed on at; absent when none was given.
+        capabilities: *id007
+        limits:
+          $ref: '#/components/schemas/SessionLimits'
+        started_at: &id008
+          type: string
+          format: date-time
+        licence_checked:
+          type: boolean
+          description: The service checked a licence copy before the sign-on. False at a site whose policy does not ask for it.
+        inspection_checked:
+          type: boolean
+          description: The service checked a valid pre-use inspection before the sign-on. False at a site whose policy does not ask for it.
+        unit_status:
+          type: string
+          enum: *id005
+        version: *id006
+    EquipmentSignedOffData:
+      type: object
+      required:
+      - session_id
+      - unit_id
+      - site
+      - unit_code
+      - type_code
+      - associate_id
+      - ended_at
+      - reason_code
+      - unit_status
+      - version
+      properties:
+        session_id: *id001
+        unit_id: *id001
+        site: *id002
+        unit_code: *id003
+        type_code: *id004
+        associate_id:
+          type: string
+          minLength: 1
+        station_id:
+          type: string
+          minLength: 1
+        ended_at: *id008
+        reason_code:
+          type: string
+          enum:
+          - OPERATOR
+          - SUPERVISOR
+          - SESSION_EXPIRED
+          - LICENCE_REVOKED
+          - LICENCE_EXPIRED
+          - UNIT_OUT_OF_SERVICE
+        unit_status:
+          type: string
+          enum: *id005
+        version: *id006
+    PreUseInspectionRecordedData:
+      type: object
+      required:
+      - inspection_id
+      - unit_id
+      - site
+      - unit_code
+      - type_code
+      - template_id
+      - template_version
+      - associate_id
+      - result
+      - recorded_at
+      - unit_status
+      - version
+      properties:
+        inspection_id: *id001
+        unit_id: *id001
+        site: *id002
+        unit_code: *id003
+        type_code: *id004
+        template_id:
+          type: string
+          minLength: 1
+        template_version:
+          type: integer
+          minimum: 1
+        associate_id:
+          type: string
+          minLength: 1
+        result:
+          type: string
+          enum:
+          - PASS
+          - FAIL
+        failed_item_codes:
+          type: array
+          items:
+            type: string
+            minLength: 1
+          minItems: 1
+          description: Present on a FAIL only.
+        recorded_at: *id008
+        valid_until:
+          type: string
+          format: date-time
+          description: 'Present on a PASS only: the end of the window the inspection opens.'
+        unit_status:
+          type: string
+          enum: *id005
+        version: *id006
+    EventHeaders:
+      type: object
+      required:
+      - content-type
+      properties:
+        content-type:
+          const: application/cloudevents+json; charset=UTF-8
+        traceparent:
+          type: string
+          description: W3C trace context of the request that raised the event; absent when the request carried none.
+        tracestate:
+          type: string

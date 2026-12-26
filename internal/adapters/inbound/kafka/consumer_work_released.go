@@ -35,7 +35,7 @@ func decodeWorkReleased(raw []byte) (workReleased, bool, error) {
 		return workReleased{}, false, nil
 	}
 	var data WorkReleasedData
-	if err := e.DataAs(&data); err != nil {
+	if err := cloudevents.DataAs(e, &data); err != nil {
 		return workReleased{}, false, fmt.Errorf("kafka: decode %s data: %w", TypeWorkReleased, err)
 	}
 	return workReleased{EventId: e.ID(), Data: data}, true, nil

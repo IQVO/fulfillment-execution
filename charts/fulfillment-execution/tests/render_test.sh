@@ -147,6 +147,18 @@ layout_over="$(render --set config.facilityLayoutConsumerGroup=g-values \
   --set-json 'extraEnv=[{"name":"FACILITY_LAYOUT_CONSUMER_GROUP","value":"g-extra"}]' --show-only templates/deployment.yaml)"
 [[ "$(env_value "$layout_over" FACILITY_LAYOUT_CONSUMER_GROUP)" == "g-extra" ]] || fail "extraEnv must win for FACILITY_LAYOUT_CONSUMER_GROUP"
 [[ "$(grep -cE "^ {12}- name: FACILITY_LAYOUT_CONSUMER_GROUP\$" <<<"$layout_over")" == "1" ]] || fail "extraEnv override of FACILITY_LAYOUT_CONSUMER_GROUP must not duplicate the env entry"
+# ADR 0074: the equipment consumer's group renders by default (the binary needs it
+# only in shadow or on), comes from values, and extraEnv wins without a duplicate.
+[[ "$(env_value "$api_deployment" EQUIPMENT_CONSUMER_GROUP)" == "fulfillment-execution-equipment" ]] \
+  || fail "EQUIPMENT_CONSUMER_GROUP must render by default (ADR 0074)"
+[[ "$(env_value "$tuned_equipment" EQUIPMENT_CONSUMER_GROUP)" == "fulfillment-execution-equipment" ]] \
+  || fail "EQUIPMENT_CONSUMER_GROUP must render with the policy shadow"
+tuned_equipment_group="$(render --set config.equipmentConsumerGroup=g-equip --show-only templates/deployment.yaml)"
+[[ "$(env_value "$tuned_equipment_group" EQUIPMENT_CONSUMER_GROUP)" == "g-equip" ]] || fail "config.equipmentConsumerGroup is not rendered"
+equipment_group_over="$(render --set config.equipmentConsumerGroup=g-values \
+  --set-json 'extraEnv=[{"name":"EQUIPMENT_CONSUMER_GROUP","value":"g-extra"}]' --show-only templates/deployment.yaml)"
+[[ "$(env_value "$equipment_group_over" EQUIPMENT_CONSUMER_GROUP)" == "g-extra" ]] || fail "extraEnv must win for EQUIPMENT_CONSUMER_GROUP"
+[[ "$(grep -cE "^ {12}- name: EQUIPMENT_CONSUMER_GROUP\$" <<<"$equipment_group_over")" == "1" ]] || fail "extraEnv override of EQUIPMENT_CONSUMER_GROUP must not duplicate the env entry"
 equipment_over="$(render --set config.equipmentRequirements=shadow --set-string config.equipmentRequirementsSites='WH1' \
   --set-json 'extraEnv=[{"name":"EQUIPMENT_REQUIREMENTS","value":"on"},{"name":"EQUIPMENT_REQUIREMENTS_SITES","value":"WH9"}]' --show-only templates/deployment.yaml)"
 for pair in "EQUIPMENT_REQUIREMENTS:on" "EQUIPMENT_REQUIREMENTS_SITES:WH9"; do
@@ -275,5 +287,20 @@ expect_refusal "a2a without a database" "database.url or database.existingSecret
 expect_refusal "a2a without kafka brokers" "kafka.brokers is required" "${base[@]}" --set a2a.enabled=true --set kafka.brokers=
 expect_refusal "empty kafka.brokers" "kafka.brokers is required" "${base[@]}" --set kafka.brokers=
 expect_refusal "empty WORK_RELEASED group" "config.workReleasedConsumerGroup is required" "${base[@]}" --set config.workReleasedConsumerGroup=
+
+# Observability standard v2 (ADR 0075): every component that runs a binary of
+# this image renders the telemetry env, with its own service name.
+names=()
+for template in deployment.yaml reports-deployment.yaml projector-deployment.yaml mcp-deployment.yaml a2a-deployment.yaml sweeps-cronjob.yaml; do
+  rendered="$(render "${everything[@]}" --show-only "templates/$template")"
+  for var in OTEL_EXPORTER_OTLP_ENDPOINT OTEL_SERVICE_NAME SERVICE_VERSION ENVIRONMENT; do
+    grep -q -- "- name: $var$" <<<"$rendered" || grep -q 'configMapRef:' <<<"$rendered" \
+      || fail "$template does not render $var"
+  done
+  name="$(env_value "$rendered" OTEL_SERVICE_NAME)"
+  [[ -z "$name" ]] || names+=("$name")
+done
+[[ -z "$(printf '%s\n' "${names[@]}" | sort | uniq -d)" ]] || fail "OTEL_SERVICE_NAME must differ per component: ${names[*]}"
+[[ " ${names[*]} " == *" fulfillment-execution-sweep "* ]] || fail "the sweep CronJobs need their own OTEL_SERVICE_NAME"
 
 echo "PASS: fulfillment-execution chart render assertions"

@@ -36,6 +36,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/claudioed/fulfillment-execution/internal/application/errdesc"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	inbounda2a "github.com/claudioed/fulfillment-execution/internal/adapters/inbound/a2a"
@@ -50,7 +52,7 @@ import (
 
 func main() {
 	if err := run(); err != nil {
-		slog.Error("a2a agent exited with error", "error", err)
+		slog.Error("a2a agent exited with error", "error", errdesc.Safe(err))
 		os.Exit(1)
 	}
 }
@@ -71,14 +73,14 @@ func run() error {
 	serviceName := getenv("OTEL_SERVICE_NAME", "fulfillment-execution-a2a")
 	otelShutdown, err := observability.Setup(rootCtx, serviceName, observability.ServiceVersion(), observability.Endpoint())
 	if err != nil {
-		logger.Error("opentelemetry setup degraded", "error", err)
+		logger.Error("opentelemetry setup degraded", "error", errdesc.Safe(err))
 	}
 	if otelShutdown != nil {
 		defer func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 			if err := otelShutdown(ctx); err != nil {
-				logger.Error("opentelemetry shutdown failed", "error", err)
+				logger.Error("opentelemetry shutdown failed", "error", errdesc.Safe(err))
 			}
 		}()
 	} else {
@@ -114,7 +116,7 @@ func run() error {
 	metrics, err := observability.NewMetrics()
 	if err != nil {
 		// A missing counter must not stop the server from doing work.
-		logger.Error("task metrics unavailable", "error", err)
+		logger.Error("task metrics unavailable", "error", errdesc.Safe(err))
 		metrics = nil
 	}
 
@@ -132,7 +134,7 @@ func run() error {
 	go func() {
 		logger.Info("a2a agent listening (JSON-RPC)", "addr", httpAddr, "agent_url", cfg.agentURL)
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			logger.Error("a2a agent failed", "error", err)
+			logger.Error("a2a agent failed", "error", errdesc.Safe(err))
 		}
 	}()
 
@@ -272,6 +274,9 @@ func buildStorage(ctx context.Context, databaseURL, migrationsDatabaseURL, migra
 	}); err != nil {
 		pool.Close()
 		return storage{}, noop, err
+	}
+	if err := postgres.RecordPoolStats(pool); err != nil {
+		logger.Error("pgxpool metrics unavailable", "error", errdesc.Safe(err))
 	}
 	return storage{
 		tasks:    postgres.NewTaskRepo(pool),

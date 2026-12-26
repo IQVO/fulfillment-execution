@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/claudioed/fulfillment-execution/internal/application/errdesc"
+
 	inboundkafka "github.com/claudioed/fulfillment-execution/internal/adapters/inbound/kafka"
 	"github.com/claudioed/fulfillment-execution/internal/adapters/outbound/interleavinghintcopy"
 	"github.com/claudioed/fulfillment-execution/internal/application/ports"
@@ -96,7 +98,7 @@ func startInterleavingHintConsumer(consumer *inboundkafka.InterleavingHintConsum
 		defer close(done)
 		logger.Info("interleaving hint consumer starting", "topic", inboundkafka.TaskInterleavingTopic)
 		if err := consumer.Run(ctx); err != nil {
-			logger.Error("interleaving hint consumer stopped", "error", err)
+			logger.Error("interleaving hint consumer stopped", "error", errdesc.Safe(err))
 		}
 	}()
 	return done

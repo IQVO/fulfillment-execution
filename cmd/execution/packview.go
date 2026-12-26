@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/claudioed/fulfillment-execution/internal/application/errdesc"
+
 	inboundkafka "github.com/claudioed/fulfillment-execution/internal/adapters/inbound/kafka"
 	"github.com/claudioed/fulfillment-execution/internal/adapters/outbound/packview"
 	"github.com/claudioed/fulfillment-execution/internal/application/ports"
@@ -78,28 +80,30 @@ func startPackLevelConsumer(consumer *inboundkafka.PackLevelConsumer, ctx contex
 		defer close(done)
 		logger.Info("pack level consumer starting", "topic", inboundkafka.ProductMasterTopic)
 		if err := consumer.Run(ctx); err != nil {
-			logger.Error("pack level consumer stopped", "error", err)
+			logger.Error("pack level consumer stopped", "error", errdesc.Safe(err))
 		}
 	}()
 	return done
 }
 
 // lookupConsumers are the done channels of the local-copy consumers (product
-// classification, interleaving hints, pack levels, and the facility-layout
-// copy). layout is nil while the equipment policy is off: that consumer does
-// not exist, so it is neither watched for death nor awaited at shutdown.
+// classification, interleaving hints, pack levels, and the facility-layout and
+// equipment copies). layout and equipment are nil while the equipment policy is
+// off: those consumers do not exist, so they are neither watched for death nor
+// awaited at shutdown.
 type lookupConsumers struct {
 	classification, interleaving, packView <-chan struct{}
-	layout                                 <-chan struct{}
+	layout, equipment                      <-chan struct{}
 }
 
 // startLookupConsumers starts the local-copy consumers in the background; each
 // channel closes once its loop has returned.
-func startLookupConsumers(ctx context.Context, logger *slog.Logger, c classificationWiring, i interleavingWiring, p packViewWiring, l layoutCopyWiring) lookupConsumers {
+func startLookupConsumers(ctx context.Context, logger *slog.Logger, c classificationWiring, i interleavingWiring, p packViewWiring, l layoutCopyWiring, e equipmentCopyWiring) lookupConsumers {
 	return lookupConsumers{
 		classification: startProductClassifiedConsumer(c.consumer, ctx, logger),
 		interleaving:   startInterleavingHintConsumer(i.consumer, ctx, logger),
 		packView:       startPackLevelConsumer(p.consumer, ctx, logger),
 		layout:         startFacilityLayoutConsumer(l, ctx, logger),
+		equipment:      startEquipmentConsumer(e, ctx, logger),
 	}
 }

@@ -316,10 +316,11 @@ fresh database).
 ([ADR-0072](../adr/0072-tasks-need-equipment-derived-at-creation-matched-at-claim.md)); a task's needs are
 derived once, when it is created, and never change afterwards.
 
-1. Set `FACILITY_LAYOUT_CONSUMER_GROUP` and flip `EQUIPMENT_REQUIREMENTS=shadow`. Optionally list the
-   sites with `EQUIPMENT_REQUIREMENTS_SITES` (empty means every site). The facility-layout consumer starts
-   and a brand-new group replays the whole topic.
-2. Wait until the consumer group's lag on `warehouse.facility.events` is 0: only then is the copy warm. A
+1. Set `FACILITY_LAYOUT_CONSUMER_GROUP` and `EQUIPMENT_CONSUMER_GROUP` and flip `EQUIPMENT_REQUIREMENTS=shadow`. Optionally list the
+   sites with `EQUIPMENT_REQUIREMENTS_SITES` (empty means every site). The facility-layout consumer and the
+   equipment-management consumer start and a brand-new group replays its whole topic.
+2. Wait until the lag of both consumer groups (`warehouse.facility.events` and
+   `warehouse.equipment-management.events`) is 0: only then are the copies warm. A
    task created before that is derived from a partial copy.
 3. Watch `fulfillment.equipment.needs_derived` (by task type and need) for what `on` would stamp, and
    `fulfillment.equipment.needs_read_failures` (it must stay 0). Nothing is stamped and no creation fails
@@ -331,3 +332,29 @@ derived once, when it is created, and never change afterwards.
    the retries run out, dead-lettered (see replaying a dead-lettered `WorkReleased`, cause `derive equipment
    needs`); fix the database, then replay it. Flipping back to `off` stops all derivation; tasks already
    stamped keep their needs.
+6. At claim ([ADR-0074](../adr/0074-equipment-sessions-and-unit-status-are-copied-locally-to-grant-station-capabilities.md)),
+   `shadow` answers exactly as `off` and counts what `on` would refuse
+   (`fulfillment.equipment.claim_would_refuse` by task type); read it together with the equipment consumer's
+   lag. In `on`, a claim made just after a person signed on to a unit can be refused with
+   `409 equipment-required` until the sign-on event is applied; it is RETRYABLE, so the same request under
+   the same key succeeds once the lag is 0. A persistent refusal for someone who did sign on means the
+   unit is not `AVAILABLE` or `IN_USE` in `equipment_unit_copy`, the session was ended, or the associate id
+   or the station on the sign-on is not the one checked in at the station.
+7. `fulfillment.equipment.grants_read_failures` must stay 0. A failed read of the copy falls back to the
+   registered capabilities (a WARN names it): equipment work is not claimable then and everything else is.
+
+8. A leased task goes back to the pool when its equipment goes away
+   ([ADR-0076](../adr/0076-a-lease-is-released-when-the-equipment-it-needs-goes-away.md)). A sign-off that ended a session, or a unit that
+   left service while someone is signed on to it, releases every task leased at the affected station
+   whose equipment need the station no longer holds; a task that needs nothing in the `access:`, `hu:`
+   and `equip:` namespaces, or whose need another unit of the same person still meets, keeps its lease.
+   `shadow` releases nothing and counts `fulfillment.equipment.releases_would_apply` (by task type and
+   `release.reason`, with a DEBUG line per task); read it before the flip. In `on`, each release is counted in
+   `fulfillment.equipment.lease_releases`, publishes `TaskLeaseReleased` and `TaskAvailable` (and
+   `WorkBatchAbandoned` when it empties a batch), and the person's next renew or complete answers
+   `409 task-not-claimed`.
+9. The release runs inside the apply of the equipment event: if it fails, the whole event rolls back and the
+   consumer retries the same message without end (it never dead-letters), so the equipment copy lags
+   until the cause is fixed. The consumer's ERROR line for the failed apply names the message and the
+   cause. A deadlock error (`40P01`) in it is the one rare window with a concurrent completion of a batch
+   member (the ADR names it) and clears on the next retry; any other cause is the database or a code fault.
