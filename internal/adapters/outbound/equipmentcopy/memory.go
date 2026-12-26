@@ -37,10 +37,11 @@ type sessionRow struct {
 }
 
 var (
-	_ ports.EquipmentCopy       = (*MemoryStore)(nil)
-	_ ports.EquipmentGrants     = (*MemoryStore)(nil)
-	_ ports.EquipmentUnitLookup = (*MemoryStore)(nil)
-	_ ports.EquipmentSessions   = (*MemoryStore)(nil)
+	_ ports.EquipmentCopy           = (*MemoryStore)(nil)
+	_ ports.EquipmentGrants         = (*MemoryStore)(nil)
+	_ ports.EquipmentUnitLookup     = (*MemoryStore)(nil)
+	_ ports.EquipmentSessions       = (*MemoryStore)(nil)
+	_ ports.EquipmentActiveSessions = (*MemoryStore)(nil)
 )
 
 // NewMemoryStore constructs an empty MemoryStore.
@@ -160,4 +161,30 @@ func (s *MemoryStore) StationOfSession(_ context.Context, sessionId string) (sha
 		return "", false, nil
 	}
 	return shared.StationId(row.stationId), true, nil
+}
+
+// ActiveSessionsOf implements ports.EquipmentActiveSessions.
+func (s *MemoryStore) ActiveSessionsOf(_ context.Context, stationId shared.StationId, occupant station.OccupantId, when time.Time) ([]ports.EquipmentActiveSession, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	now := instant(when)
+	out := []ports.EquipmentActiveSession{}
+	for id, row := range s.sessions {
+		if row.stationId == "" || row.stationId != string(stationId) || row.associate != string(occupant) {
+			continue
+		}
+		if now.Before(row.from) || (row.until != nil && !now.Before(*row.until)) {
+			continue
+		}
+		unit, known := s.units[row.unitId]
+		caps := make(shared.CapabilitySet, len(row.caps))
+		for _, c := range row.caps {
+			caps[shared.Capability(c)] = struct{}{}
+		}
+		out = append(out, ports.EquipmentActiveSession{
+			SessionId: id, UnitId: row.unitId, StartedAt: row.from, Capabilities: caps, UnitStatus: unit.status, UnitKnown: known,
+		})
+	}
+	sortActive(out)
+	return out, nil
 }

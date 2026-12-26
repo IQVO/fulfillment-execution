@@ -45,7 +45,7 @@ What the code looks like at this step, checked against `develop`:
    authority level beyond L1 (read) is involved. The route is not keyed (a `GET`).
 2. **Local copies only.** The read uses the stations repository (for the occupant and the registered
    capabilities, and the 404) and the equipment copy through two ports: `ports.EquipmentGrants`, the very
-   read the claim uses, and a new `ports.EquipmentOpenSessions` that lists the sessions active for an
+   read the claim uses, and a new `ports.EquipmentActiveSessions` that lists the sessions active for an
    occupant at a station at an instant. It calls no sibling context, publishes nothing, writes nothing and
    takes no lock. It is a separate small port, not a method on `ports.EquipmentCopy` (the write side) or on
    `ports.EquipmentSessions` (the lease release's reads), so no existing adapter or double changes; the

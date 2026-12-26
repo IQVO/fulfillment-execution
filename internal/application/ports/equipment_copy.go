@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/claudioed/fulfillment-execution/internal/domain/shared"
+	"github.com/claudioed/fulfillment-execution/internal/domain/station"
 )
 
 // EquipmentUnitStatus is what one equipment-management event says about the
@@ -87,6 +88,41 @@ type EquipmentSessions interface {
 	// not. ok is false (with a nil error) for a session this copy never
 	// heard of and for one with no station.
 	StationOfSession(ctx context.Context, sessionId string) (stationId shared.StationId, ok bool, err error)
+}
+
+// EquipmentActiveSession is one session an occupant has open at a station, as
+// the station equipment read shows it (ADR 0078): the session, its unit, the
+// capabilities the unit held at sign-on and the status of the unit now.
+type EquipmentActiveSession struct {
+	SessionId string
+	UnitId    string
+	StartedAt time.Time
+	// Capabilities is the sign-on snapshot, in this context's vocabulary.
+	Capabilities shared.CapabilitySet
+	// UnitStatus is the status of the unit as published; it means nothing
+	// when UnitKnown is false (the copy has no status row for the unit yet).
+	UnitStatus string
+	UnitKnown  bool
+}
+
+// Usable reports whether the unit lends this session's capabilities: it has
+// no status row yet, or its status grants (EquipmentStatusGrants). It is the
+// same rule the copy's GrantsFor applies, so the usable sessions' capabilities
+// are exactly what GrantsFor returns.
+func (s EquipmentActiveSession) Usable() bool {
+	return !s.UnitKnown || EquipmentStatusGrants(s.UnitStatus)
+}
+
+// EquipmentActiveSessions is the read side the station equipment answer needs
+// (ADR 0078), over the same copy as EquipmentGrants and with the same match:
+// station AND occupant equal, started_at <= at < ended_at (open means no end).
+// It lists the sessions whether or not their unit is usable; Usable tells.
+type EquipmentActiveSessions interface {
+	// ActiveSessionsOf returns the sessions of occupant at stationId active
+	// at the instant at, ordered by start and then session id. An occupant
+	// with no session gets an empty, non-nil list and no error. The result
+	// is a copy the caller may change.
+	ActiveSessionsOf(ctx context.Context, stationId shared.StationId, occupant station.OccupantId, at time.Time) ([]EquipmentActiveSession, error)
 }
 
 // EquipmentStatusGrants reports whether a unit of that status lends the
