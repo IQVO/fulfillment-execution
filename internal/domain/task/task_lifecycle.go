@@ -43,6 +43,7 @@ func (t *Task) ExpireLeaseIfDue(now time.Time) bool {
 	}
 	t.status = Pending
 	t.lease = nil
+	t.endEquipmentWait()
 	return true
 }
 
@@ -64,6 +65,7 @@ func (t *Task) Claim(stationId shared.StationId, stationCapabilities shared.Capa
 		return ErrCapabilityMismatch
 	}
 	t.status = Claimed
+	t.endEquipmentWait()
 	t.lease = &Lease{StationId: stationId, Expiry: now.Add(leaseDuration)}
 	claimedAt := now
 	t.claimedAt = &claimedAt

@@ -230,6 +230,9 @@ type Task struct {
 	// work never engages the transport path — including every task
 	// created before this field existed.
 	transport Transport
+	// wait is the task's current equipment wait episode (ADR 0077): empty
+	// unless the stall sweep saw the task waiting for equipment nobody holds.
+	wait equipmentWait
 }
 
 // New creates a task in the Pending state, ready for the pool. fragile is a

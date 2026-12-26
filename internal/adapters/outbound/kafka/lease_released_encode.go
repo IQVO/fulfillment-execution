@@ -42,16 +42,18 @@ func leaseReleasedPayload(ev shared.TaskLeaseReleased) json.RawMessage {
 	return mustMarshal(leaseReleasedData(ev))
 }
 
-// encodeStallFact encodes the two task facts that announce a stall or an
-// undone claim without reading the task: TaskTransportExhausted and
-// TaskLeaseReleased (one switch arm of Encode, which sits at the cyclomatic
-// limit).
+// encodeStallFact encodes the task facts that announce a stall or an undone
+// claim without reading the task: TaskTransportExhausted, TaskLeaseReleased
+// and TaskWaitingForEquipment (one switch arm of Encode, which sits at the
+// cyclomatic limit).
 func (p *Publisher) encodeStallFact(e shared.DomainEvent) ([]Encoded, error) {
 	switch ev := e.(type) {
 	case shared.TaskTransportExhausted:
 		return p.encodeTaskTransportExhausted(ev)
 	case shared.TaskLeaseReleased:
 		return p.encodeTaskLeaseReleased(ev)
+	case shared.TaskWaitingForEquipment:
+		return p.encodeTaskWaitingForEquipment(ev)
 	}
 	return nil, nil
 }
