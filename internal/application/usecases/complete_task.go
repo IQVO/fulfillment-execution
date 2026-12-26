@@ -62,10 +62,12 @@ func (uc *CompleteTask) ExecuteWith(ctx context.Context, taskId shared.TaskId, s
 	now := uc.Clock.Now()
 	var t *task.Task
 	var returnCmd *ports.TransportCommand
-	// The read, the mutation and the save share ONE unit of work: FindById
-	// takes the row lock (FOR UPDATE) held to commit, so a transport fact
-	// applied meanwhile is never overwritten, and the lock order stays
-	// task THEN command.
+	// The read, the mutation and the save share ONE unit of work: the
+	// locking reads take the row locks (FOR UPDATE) held to commit, so a
+	// transport fact applied meanwhile is never overwritten. The completed
+	// task and its batch's open members are locked in ascending id order
+	// (lockCompletion), then the batch row, then the command: the order
+	// every multi-task path obeys (ADR 0076 decision 5).
 	err := atomically(ctx, uc.UnitOfWork, func(ctx context.Context) error {
 		var err error
 		t, returnCmd, err = uc.completeInTx(ctx, taskId, stationId, now, in)
@@ -85,7 +87,7 @@ func (uc *CompleteTask) ExecuteWith(ctx context.Context, taskId shared.TaskId, s
 
 // completeInTx is the body of ExecuteWith inside the unit of work.
 func (uc *CompleteTask) completeInTx(ctx context.Context, taskId shared.TaskId, stationId shared.StationId, now time.Time, in task.RelocationConfirmation) (*task.Task, *ports.TransportCommand, error) {
-	t, err := uc.Tasks.FindById(ctx, taskId)
+	locks, t, err := uc.lockCompletion(ctx, taskId)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -97,7 +99,7 @@ func (uc *CompleteTask) completeInTx(ctx context.Context, taskId shared.TaskId, 
 	}
 	var extraEvents []shared.DomainEvent
 	if uc.Batches != nil {
-		if extraEvents, err = uc.completeBatchMember(ctx, t, now); err != nil {
+		if extraEvents, err = uc.completeBatchMember(ctx, locks, t, now); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -135,8 +137,10 @@ func (uc *CompleteTask) prepareReturn(t *task.Task, stationId shared.StationId, 
 // task) are all no-ops: the task's own completion is unaffected. Completing
 // the last open member completes the batch and raises WorkBatchCompleted;
 // the next open member's work clock starts now (NextStopClock, ADR 0064),
-// so its duration_seconds measures its own stop, not the whole walk.
-func (uc *CompleteTask) completeBatchMember(ctx context.Context, t *task.Task, now time.Time) ([]shared.DomainEvent, error) {
+// so its duration_seconds measures its own stop, not the whole walk. Every
+// task row it needs is already locked by lockCompletion, in ascending id order,
+// before the batch row is written (ADR 0076 decision 5).
+func (uc *CompleteTask) completeBatchMember(ctx context.Context, locks *orderedTaskLocks, t *task.Task, now time.Time) ([]shared.DomainEvent, error) {
 	b, err := uc.Batches.FindOpenByTaskId(ctx, t.Id())
 	if err != nil || b == nil {
 		return nil, err
@@ -148,7 +152,7 @@ func (uc *CompleteTask) completeBatchMember(ctx context.Context, t *task.Task, n
 		return nil, nil
 	}
 	if next := b.NextOpenMember(); next != nil {
-		if nt, err := uc.Tasks.FindById(ctx, next.TaskId); err != nil {
+		if nt, err := locks.lock(ctx, next.TaskId); err != nil {
 			return nil, err
 		} else if nt != nil {
 			nt.StartWork(now)

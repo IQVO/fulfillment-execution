@@ -156,8 +156,9 @@ const taskColumns = `id, task_type, status, cpt, order_ref, required_capabilitie
 // dispatcher, plan 05b) serialises instead of losing an update: the second
 // reader waits, then reads the first one's committed state. Outside a unit of
 // work (autocommit) the lock is released at once, so a plain read is not
-// slowed. Locks are taken on single rows by primary key; no path locks two
-// tasks, so the lock order cannot deadlock.
+// slowed. A path that locks several tasks locks them in ascending id order and
+// takes the batch row after them (the lease release and CompleteTask, ADR 0076
+// decisions 4 and 5), so the lock order cannot deadlock.
 func (r *TaskRepo) FindById(ctx context.Context, id shared.TaskId) (*task.Task, error) {
 	row := querierFrom(ctx, r.pool).QueryRow(ctx, `
 		SELECT `+taskColumns+`
