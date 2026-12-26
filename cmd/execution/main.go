@@ -153,7 +153,7 @@ func run(ctx context.Context) error {
 	// the flip and stop routing new traffic during the drain window.
 	readiness := newReadiness(storage.pool.Ping, cfg.kafkaBrokers)
 
-	wired, closeLookups, err := lookupSources(cfg, storage, logger)
+	wired, closeLookups, err := lookupSources(cfg, storage, releaseDeps{publisher: publisher, clock: clock}, logger)
 	if err != nil {
 		return err
 	}
@@ -222,7 +222,7 @@ func run(ctx context.Context) error {
 // the per-adapter defers this extraction replaces; on error every source
 // built so far is closed before returning (extracted from run for the
 // 80-line function budget).
-func lookupSources(cfg bootConfig, storage storageAdapters, logger *slog.Logger) (lookupWirings, func(), error) {
+func lookupSources(cfg bootConfig, storage storageAdapters, rel releaseDeps, logger *slog.Logger) (lookupWirings, func(), error) {
 	classification, err := buildClassification(cfg.classification, storage, cfg.kafkaBrokers, logger)
 	if err != nil {
 		return lookupWirings{}, nil, err
@@ -245,7 +245,7 @@ func lookupSources(cfg bootConfig, storage storageAdapters, logger *slog.Logger)
 		classification.close()
 		return lookupWirings{}, nil, err
 	}
-	equipment, claims, err := wireEquipmentCopy(cfg.equipment, storage, cfg.kafkaBrokers, logger)
+	equipment, claims, err := wireEquipmentCopy(cfg.equipment, storage, rel, cfg.kafkaBrokers, logger)
 	if err != nil {
 		layout.close()
 		interleaving.close()

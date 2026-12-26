@@ -513,6 +513,92 @@ interactions:
       purpose: "Analytics copy of WorkBatchAbandoned for the throughput read model and the data platform."
       criticality: best-effort
       onFailure: "outbox-retry"
+  # --- ReleaseLeasesWithoutEquipment (ADR-0075): runs inside the equipment copy apply, only with EQUIPMENT_REQUIREMENTS=on
+  - id: release-leases-publish-task-lease-released
+    technology: event.publish
+    operation:
+      asset: fulfillment-execution/asyncapi
+      id: consumeFulfillmentIntegrationEvents
+      effect: write
+      event: { channel: warehouse.fulfillment.events, type: com.warehouse.wes.fulfillment-execution.task.TaskLeaseReleased }
+    business:
+      capability: execution.lease-management
+      process: lease-release
+      useCase: ReleaseLeasesWithoutEquipment
+      triggers:
+        - { kind: event, ref: com.warehouse.wms.equipment-management.session.EquipmentSignedOff, actor: system }
+        - { kind: event, ref: com.warehouse.wms.equipment-management.equipmentunit.EquipmentAvailabilityChanged, actor: system }
+      purpose: "Announce that a leased Task returned to the pool because the equipment it needs went away from its station (the unit left service or the person signed off); no context acts on it yet."
+      criticality: best-effort
+      onFailure: "outbox-retry"
+  - id: release-leases-publish-task-lease-released-analytics
+    technology: event.publish
+    operation:
+      asset: fulfillment-execution/asyncapi
+      id: consumeFulfillmentAnalyticsEvents
+      effect: write
+      event: { channel: warehouse.fulfillment.analytics, type: com.warehouse.wes.fulfillment-execution.task.TaskLeaseReleased }
+    business:
+      capability: execution.lease-management
+      process: lease-release
+      useCase: ReleaseLeasesWithoutEquipment
+      triggers:
+        - { kind: event, ref: com.warehouse.wms.equipment-management.session.EquipmentSignedOff, actor: system }
+        - { kind: event, ref: com.warehouse.wms.equipment-management.equipmentunit.EquipmentAvailabilityChanged, actor: system }
+      purpose: "Analytics copy of TaskLeaseReleased for the throughput read model and the data platform."
+      criticality: best-effort
+      onFailure: "outbox-retry"
+  - id: release-leases-publish-task-available
+    technology: event.publish
+    operation:
+      asset: fulfillment-execution/asyncapi
+      id: consumeFulfillmentIntegrationEvents
+      effect: write
+      event: { channel: warehouse.fulfillment.events, type: com.warehouse.wes.fulfillment-execution.task.TaskAvailable }
+    business:
+      capability: execution.lease-management
+      process: lease-release
+      useCase: ReleaseLeasesWithoutEquipment
+      triggers:
+        - { kind: event, ref: com.warehouse.wms.equipment-management.session.EquipmentSignedOff, actor: system }
+        - { kind: event, ref: com.warehouse.wms.equipment-management.equipmentunit.EquipmentAvailabilityChanged, actor: system }
+      purpose: "Announce that a Task whose lease was released returned to the pool."
+      criticality: best-effort
+      onFailure: "outbox-retry"
+  - id: release-leases-publish-work-batch-abandoned
+    technology: event.publish
+    operation:
+      asset: fulfillment-execution/asyncapi
+      id: consumeFulfillmentIntegrationEvents
+      effect: write
+      event: { channel: warehouse.fulfillment.events, type: com.warehouse.wes.fulfillment-execution.workbatch.WorkBatchAbandoned }
+    business:
+      capability: execution.lease-management
+      process: lease-release
+      useCase: ReleaseLeasesWithoutEquipment
+      triggers:
+        - { kind: event, ref: com.warehouse.wms.equipment-management.session.EquipmentSignedOff, actor: system }
+        - { kind: event, ref: com.warehouse.wms.equipment-management.equipmentunit.EquipmentAvailabilityChanged, actor: system }
+      purpose: "Announce that a pick walk was abandoned because its last open member's lease was released."
+      criticality: best-effort
+      onFailure: "outbox-retry"
+  - id: release-leases-publish-work-batch-abandoned-analytics
+    technology: event.publish
+    operation:
+      asset: fulfillment-execution/asyncapi
+      id: consumeFulfillmentAnalyticsEvents
+      effect: write
+      event: { channel: warehouse.fulfillment.analytics, type: com.warehouse.wes.fulfillment-execution.workbatch.WorkBatchAbandoned }
+    business:
+      capability: execution.lease-management
+      process: lease-release
+      useCase: ReleaseLeasesWithoutEquipment
+      triggers:
+        - { kind: event, ref: com.warehouse.wms.equipment-management.session.EquipmentSignedOff, actor: system }
+        - { kind: event, ref: com.warehouse.wms.equipment-management.equipmentunit.EquipmentAvailabilityChanged, actor: system }
+      purpose: "Analytics copy of WorkBatchAbandoned for the throughput read model and the data platform."
+      criticality: best-effort
+      onFailure: "outbox-retry"
   # --- SweepCPTMisses
   - id: sweep-c-p-t-misses-publish-task-c-p-t-missed
     technology: event.publish

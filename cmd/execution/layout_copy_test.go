@@ -120,7 +120,7 @@ func TestLookupSources_LayoutCopyFollowsThePolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wired, closeAll, err := lookupSources(cfg, lazyStorage(t), quietLogger())
+	wired, closeAll, err := lookupSources(cfg, lazyStorage(t), testRelease(), quietLogger())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestLookupSources_LayoutCopyFollowsThePolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wired, closeAll, err = lookupSources(cfg, lazyStorage(t), quietLogger())
+	wired, closeAll, err = lookupSources(cfg, lazyStorage(t), testRelease(), quietLogger())
 	if err != nil {
 		t.Fatal(err)
 	}

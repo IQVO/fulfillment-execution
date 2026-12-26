@@ -49,8 +49,8 @@ What the code looks like at this step, checked against `develop`:
    write of an equipment event, inside the same unit of work and therefore the same transaction as the
    processed-event mark, `usecases.ReleaseLeasesWithoutEquipment` runs. A failure anywhere in it fails the
    whole event: the transaction rolls back, the mark with it, and the consumer retries the same message with
-   its capped backoff and, past its bound, dead-letters it like any other failed apply. There is no second
-   mechanism and no timer.
+   its capped backoff until it applies (the equipment consumer never gives up on a failing apply, never
+   dead-letters it and never commits its offset). There is no second mechanism and no timer.
 2. **Two triggers, both on a real change.** (a) A sign-off for which `EndSession` reported `changed`: the
    station is the one the session row carries (the sign-on's), never inferred from the event alone, because
    the sign-off's station is optional. (b) A unit status for which `RecordUnitStatus` reported `changed` and
@@ -133,8 +133,9 @@ What the code looks like at this step, checked against `develop`:
 - A person who loses their equipment loses the task at the next renew or complete, and the task is back in the
   pool within the event's own latency, for a station with a better-equipped occupant to claim. Between the event
   and the person's next tap the old holder may still look at the task; their renew and complete are refused.
-- An event that cannot be applied because a release keeps failing blocks that message's partition until it is
-  dead-lettered, like any other failing apply; the runbook says to read the dead letters and replay.
+- An event whose release keeps failing is retried without end and holds back the later events of its
+  partition, so the copy lags, until the cause is fixed; the consumer's error log names the event and the
+  runbook says what to read. Nothing is half applied meanwhile.
 - A sign-off arriving for a session whose sign-on never reached this service releases nothing, because that
   session granted nothing; a lease the claim let through before the copy had the sign-on is only caught the day
   a sign-off or status event for the station arrives.
