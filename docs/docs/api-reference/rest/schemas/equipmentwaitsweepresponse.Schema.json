@@ -1,0 +1,1 @@
+{"schema":{"type":"object","required":["reported"],"properties":{"reported":{"type":"integer","format":"int32","description":"Count of tasks reported as waiting for equipment (TaskWaitingForEquipment raised) by this sweep pass.","example":1}},"title":"EquipmentWaitSweepResponse"},"schemaType":"response"}

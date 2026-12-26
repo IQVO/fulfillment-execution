@@ -35,6 +35,9 @@ func (w *world) equipmentRequirementsAre(mode string) error {
 	if w.equipment != nil {
 		w.equipment.release.Policy = eq.Policy // the lease release follows the same mode
 	}
+	if w.handlers.SweepEquipmentWaits != nil {
+		w.handlers.SweepEquipmentWaits.Policy = eq.Policy // and so does the equipment wait sweep
+	}
 	if w.handlers.FormWorkBatch != nil {
 		w.handlers.FormWorkBatch.Equipment = eq
 	}
@@ -96,5 +99,6 @@ func (w *world) registerClaimEquipmentSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^worker "([^"]*)" signs on to a unit granting "([^"]*)" at Station "([^"]*)"$`, w.workerSignsOn)
 	w.registerEquipmentCopySteps(sc)
 	w.registerLeaseReleaseSteps(sc)
+	w.registerEquipmentWaitSteps(sc)
 	sc.Step(`^the problem detail names "([^"]*)"$`, w.theProblemDetailNames)
 }

@@ -120,3 +120,24 @@ The six `task` NOT COVERED mutants are the `break.go:55-61` ones listed above (u
 `.gremlins.yaml` stay at 90.0: they are shared by every package in the loop, and the lowest measured package
 (`package`, 93.48%) sets how far they can rise.
 
+## Equipment wait episode (ADR 0079, 2026-12-26)
+
+The sweep that reports a task waiting for equipment nobody holds adds the wait episode to `internal/domain/task`
+(`NoteEquipmentWait`, `ReportEquipmentWait`, `EquipmentWaitDue`, `ClearEquipmentWaitSince`, and the end of the
+episode in a claim, a release and a lease expiry). Measured with gremlins v0.6.0 and the repo's `.gremlins.yaml`
+over every package of `make mutation-fast`:
+
+| Package | Killed / lived / not covered | Efficacy / mutant coverage |
+|---|---|---|
+| `internal/domain/task` | 182 / 0 / 6 | 100.00% / 96.81% |
+| `internal/domain/workbatch` | 24 / 0 / 0 | 100.00% / 100.00% |
+| `internal/domain/package` | 43 / 3 / 0 (first run), 41 / 0 / 0 (second) | 93.48% / 100.00% (first run) |
+| `internal/domain/station`, `consolidation`, `equipmentneed` | 3, 1, 7 / 0 / 0 | 100.00% / 100.00% |
+
+The six `task` NOT COVERED mutants are still the `break.go:55-61` ones. `ReportEquipmentWait` guards its three
+refusals with plain `if` statements: as a `switch` the case expressions were three NOT COVERED mutants, because the
+coverage profile has no block of its own for a case expression. The thresholds in `.gremlins.yaml` are now plain
+numbers, the lowest measured value minus 1: efficacy 92 (`package`, 93.48%) and mutant coverage 95 (`task`,
+96.81%). The use case (`SweepEquipmentWaits`) is not in a gremlins package; its mutants were applied by hand, one at
+a time, and every one was killed (no keyset progress, no page short-circuit, no locked re-read, clear never, batch
+unbounded, shadow writes, missing unsorted, off not checked, among them).

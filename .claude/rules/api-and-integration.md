@@ -36,8 +36,9 @@ paths:
 - GET  /capacity/{capability}                 -> GetInstalledCapacity (ADR-0018)
 - POST /tasks/lease-expirations                -> ExpireLeases (keyed)
 - POST /tasks/cpt-miss-sweeps                 -> SweepCPTMisses (ADR-0025; keyed)
-  Both sweeps are driven by chart CronJobs, ON by default (`sweeps.enabled`,
-  ADR-0037): lease-expirations every minute, CPT sweep every 5 minutes, both
+- POST /equipment-wait-sweeps                 -> SweepEquipmentWaits (ADR-0079; keyed; `{reported}`; 200 with 0 when EQUIPMENT_REQUIREMENTS is not `on`)
+  All three sweeps are driven by chart CronJobs, ON by default (`sweeps.enabled`,
+  ADR-0037): lease-expirations every minute, CPT sweep and equipment wait sweep every 5 minutes, all
   configurable, `concurrencyPolicy: Forbid`. There is deliberately no in-process
   ticker (ADR-0003/0025). `TaskCPTMissed` volume scales with the CPT cadence.
 - POST /rebin/arrivals                        -> ArriveAtRebin (ADR-0016; tag `Rebin`,
@@ -121,6 +122,7 @@ mutate an existing one. Fleet-wide type catalogue: ADR-0032 (`docs/docs/adr/`).
 | --- | --- | --- | --- |
 | `warehouse.fulfillment.events` | `...task.TaskCompleted` | `task_id`, `station_id`, `work_unit_id`, `associate_id`, `duration_seconds`, `task_type`, and optional `order_ref` (the ORDER id the work was released for, from `WorkReleased.ref`; omitted for transfer work and tasks created without one; ADR-0040) and optional `line_no` (the order line, stamped on the Task as `source_line_no` from `WorkReleased.line_no` for order work only and never parsed from the id; omitted when unknown; ADR-0041) and optional `site_id` (the site the work was done at: the order site, else the placement site, else the transfer site, only when `^[A-Z0-9]+$`, never derived from an id or bin prefix; omitted when unknown; ADR-0070) | wes-work-planning, labor-performance, inventory-storage (confirms the picked line when `line_no` is present, else on the order's last PICK; decided in inventory-storage) |
 | `warehouse.fulfillment.events` | `...task.TaskCPTMissed` | `task_id`, `order_ref`, `task_type`, `cpt` | order-management (ADR-0025) |
+| `warehouse.fulfillment.events` AND `warehouse.fulfillment.analytics` | `...task.TaskWaitingForEquipment` | `task_id`, `task_type`, `site_id`, `missing_capabilities` (the task's `access:`, `hu:` and `equip:` needs no usable open session at the site provides, sorted), `cpt`?, `reported_at` | none yet (ADR-0079; once per wait episode; only with `EQUIPMENT_REQUIREMENTS=on`) |
 | `warehouse.fulfillment.events` AND `warehouse.fulfillment.analytics` | `...task.TaskLeaseReleased` | `task_id`, `task_type`, `station_id`, `reason` (`EQUIPMENT_UNAVAILABLE` \| `EQUIPMENT_SIGNED_OFF`), `released_at` | none yet (ADR-0076; only with `EQUIPMENT_REQUIREMENTS=on`) |
 | `warehouse.fulfillment.events` | `...package.PackageManifested` | `package_id`, `order_ref`, and optional `source_order_id` (the order-management ORDER id, from the correlated task's `Task.SourceOrderId` — stamped from `WorkReleased.ref` on release work and by `ArriveAtRebin` on rebin PACK tasks — else the package's `order_ref` with a trailing `-line-N` stripped; omitted when unknown), `cpt` (the SLAM task's CPT, else the rebin PACK task's CPT, RFC3339 UTC; ADR-0065), `weight_g` (the actual SLAM weigh-check grams) and `site_id` (the order's fulfillment site: `WorkReleased.site_id` kept on the order work, inherited by the PACK task from the order's PICK tasks; omitted when the order named none; ADR-0065) — additive, omit-when-unknown (ADR-0061); also `lines: [{sku, quantity}]` and, own container only, `container: {source, gtin, length_mm, width_mm, height_mm, weight_g}` (ADR-0077, same rule) | order-management (ADR-0025, ADR-0061), outbound-shipping (ADR-0065) |
 | `warehouse.fulfillment.events` | `...package.PackageDiverted` | `package_id` | exception-management (ADR-0053; promoted from the analytics topic, byte-identical data) |

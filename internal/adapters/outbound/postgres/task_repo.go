@@ -33,7 +33,7 @@ const taskInsertSQL = `
 	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19,
 	        $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37,
 	        $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48, $49,
-	        $50, $51, $52, $53, $54, $55, $56)
+	        $50, $51, $52, $53, $54, $55, $56, $57, $58)
 	ON CONFLICT (id) DO UPDATE SET
 		task_type = EXCLUDED.task_type,
 		status = EXCLUDED.status,
@@ -89,7 +89,9 @@ const taskInsertSQL = `
 		transport_order_id = EXCLUDED.transport_order_id,
 		transport_state = EXCLUDED.transport_state,
 		transport_refusal = EXCLUDED.transport_refusal,
-		transport_leg_base = EXCLUDED.transport_leg_base
+		transport_leg_base = EXCLUDED.transport_leg_base,
+		equipment_wait_since = EXCLUDED.equipment_wait_since,
+		equipment_wait_reported_at = EXCLUDED.equipment_wait_reported_at
 `
 
 // taskInsertArgs builds taskInsertSQL's arguments in taskColumns' order: the
@@ -126,7 +128,8 @@ func taskInsertArgs(t *task.Task) []any {
 	args = append(args, replenishmentColumnsOf(t).values()...)
 	args = append(args, pickColumnsOf(t).values()...)
 	args = append(args, t.WorkStartedAt(), nullableString(t.OrderSiteId()))
-	return append(args, transportColumnsOf(t).values()...)
+	args = append(args, transportColumnsOf(t).values()...)
+	return append(args, equipmentWaitColumnsOf(t).values()...)
 }
 
 func (r *TaskRepo) Save(ctx context.Context, t *task.Task) error {
@@ -140,7 +143,8 @@ func (r *TaskRepo) Save(ctx context.Context, t *task.Task) error {
 // 0020, ADR 0050) and the pick_* / break_* columns (migration 0023, ADR
 // 0054; pick_site_id added by migration 0025, ADR 0062) and work_started_at
 // (migration 0026, ADR 0064) and order_site_id (migration 0028, ADR 0065)
-// and the transport block (migration 0029, plan 05b) come last.
+// and the transport block (migration 0029, plan 05b) and the equipment wait
+// episode (migration 0034, ADR 0079) come last.
 const taskColumns = `id, task_type, status, cpt, order_ref, required_capabilities, lease_station_id, lease_expiry, fragile, gift_wrap, claimed_at, ` +
 	`transfer_ref, demand_id, work_kind, site_id, sku, quantity, source_order_id, source_line_no, ` +
 	`relocation_plan_id, relocation_move_seq, relocation_kind, relocation_sku, relocation_from_bin, relocation_to_bin, ` +
@@ -148,7 +152,8 @@ const taskColumns = `id, task_type, status, cpt, order_ref, required_capabilitie
 	`replenishment_request_id, replenishment_sku, replenishment_from_bin, replenishment_to_bin, replenishment_quantity, replenishment_priority, ` +
 	`replenished_quantity, replenished_from_bin, replenished_to_bin, ` +
 	`pick_sku, pick_quantity, pick_unit, pick_from_bin, pick_site_id, picked_eaches, break_lpn, break_sku, break_loose_bin, break_pick_task_id, work_started_at, order_site_id, ` +
-	`container_id, transport_attempt, transport_request_id, transport_order_id, transport_state, transport_refusal, transport_leg_base`
+	`container_id, transport_attempt, transport_request_id, transport_order_id, transport_state, transport_refusal, transport_leg_base, ` +
+	`equipment_wait_since, equipment_wait_reported_at`
 
 // FindById reads one task WITH a row lock (FOR UPDATE). Inside a unit of
 // work the lock is held to commit, so the read-modify-write of two
@@ -189,7 +194,9 @@ func (r *TaskRepo) FindClaimableByType(ctx context.Context, taskType task.Type, 
 
 // SaveClaim is the compare-and-set behind at-most-once claiming: the
 // UPDATE only matches while the row is still claimable at now, so of N
-// stations racing for one task exactly one gets RowsAffected == 1.
+// stations racing for one task exactly one gets RowsAffected == 1. A claim
+// ends the task's equipment wait episode (ADR 0079): both stamps clear in the
+// same statement.
 func (r *TaskRepo) SaveClaim(ctx context.Context, t *task.Task, now time.Time) (bool, error) {
 	lease := t.Lease()
 	if lease == nil {
@@ -197,7 +204,8 @@ func (r *TaskRepo) SaveClaim(ctx context.Context, t *task.Task, now time.Time) (
 	}
 	tag, err := querierFrom(ctx, r.pool).Exec(ctx, `
 		UPDATE tasks
-		SET status = $2, lease_station_id = $3, lease_expiry = $4, claimed_at = $5
+		SET status = $2, lease_station_id = $3, lease_expiry = $4, claimed_at = $5,
+		    equipment_wait_since = NULL, equipment_wait_reported_at = NULL
 		WHERE id = $1
 		  AND (status = 'PENDING' OR (status = 'CLAIMED' AND lease_expiry <= $6))
 	`, string(t.Id()), string(t.Status()), string(lease.StationId), lease.Expiry, t.ClaimedAt(), now)
@@ -242,6 +250,29 @@ func (r *TaskRepo) FindClaimedByStation(ctx context.Context, stationId shared.St
 // Completed task is never returned regardless of its CPT — mirrors
 // task.Task.IsCPTMissed's own status guard (the CPT clock runs while the
 // container is on its way, plan 05b D3).
+// FindEquipmentWaitCandidates returns the Pending tasks the stall sweep may have
+// to report (ADR 0079): at least one non-empty equipment capability, no report
+// in this episode, in ascending id order (COLLATE "C", the order Go sorts
+// strings in) after the given id. A plain read with no lock; the sweep locks and
+// re-checks each task through FindById.
+func (r *TaskRepo) FindEquipmentWaitCandidates(ctx context.Context, after shared.TaskId, limit int) ([]*task.Task, error) {
+	rows, err := querierFrom(ctx, r.pool).Query(ctx, `
+		SELECT `+taskColumns+`
+		FROM tasks
+		WHERE status = 'PENDING' AND equipment_wait_reported_at IS NULL
+		  AND id COLLATE "C" > $1 COLLATE "C"
+		  AND EXISTS (SELECT 1 FROM unnest(required_capabilities) c
+		              WHERE c LIKE 'access:_%' OR c LIKE 'hu:_%' OR c LIKE 'equip:_%')
+		ORDER BY id COLLATE "C"
+		LIMIT $2
+	`, string(after), limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanTasks(rows)
+}
+
 func (r *TaskRepo) FindOpenPastCPT(ctx context.Context, now time.Time) ([]*task.Task, error) {
 	rows, err := querierFrom(ctx, r.pool).Query(ctx, `
 		SELECT `+taskColumns+`

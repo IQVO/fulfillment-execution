@@ -183,9 +183,10 @@ with the `/app/sweep` entrypoint ([ADR-0037](../adr/0037-sweeps-scheduled-by-cro
 | CronJob | Schedule | Calls | Effect |
 | --- | --- | --- | --- |
 | `<release>-expire-leases` | `* * * * *` | `POST /task-lease-expirations` | Returns `{"freed":N}`; every freed task goes back to Pending and raises `LeaseExpired`. |
+| `<release>-equipment-waits` | `*/5 * * * *` | `POST /equipment-wait-sweeps` | Returns `{"reported":N}`; publishes one `TaskWaitingForEquipment` per Pending task whose equipment need nobody at its site holds, once per wait episode ([ADR-0079](../adr/0079-a-task-waiting-for-equipment-nobody-holds-is-reported-once-by-a-sweep.md)); returns `{"reported":0}` and reads nothing unless `EQUIPMENT_REQUIREMENTS=on`. |
 | `<release>-sweep-cpt-misses` | `*/5 * * * *` | `POST /cpt-miss-sweeps` | Returns `{"reported":N}`; publishes one `TaskCPTMissed` per open task at or past its CPT, again on every pass until it completes. Kafka volume = overdue tasks × passes. |
 
-Both: `concurrencyPolicy: Forbid`, `startingDeadlineSeconds: 60`,
+All: `concurrencyPolicy: Forbid`, `startingDeadlineSeconds: 60`,
 `activeDeadlineSeconds: 120`, `backoffLimit: 0`. Each POST is cut after 15 s;
 connect errors, timeouts, 429 and 5xx are retried up to 4 attempts with a
 1 s → 8 s doubling backoff; any other non-2xx is not retried. A give-up exits
@@ -359,3 +360,13 @@ derived once, when it is created, and never change afterwards.
    cause. A deadlock error (`40P01`) in it is not expected: the release and the completion of a batch
    member lock tasks in the same ascending id order (ADR 0076 decision 5), so one means a path that breaks that
    order; report it with the line. Any other cause is the database or a code fault.
+10. A Pending task whose equipment need nobody at its site holds is reported by the equipment wait sweep
+   ([ADR-0079](../adr/0079-a-task-waiting-for-equipment-nobody-holds-is-reported-once-by-a-sweep.md)): the
+   first pass that finds it uncovered only notes it (`tasks.equipment_wait_since`); once
+   `EQUIPMENT_WAIT_GRACE` (default 5 minutes) has run, the next pass publishes `TaskWaitingForEquipment` on both
+   topics, once, and stamps `equipment_wait_reported_at`. A claim, a release or a lease expiry clears both, so a
+   later wait is a new episode. `shadow` stores and publishes nothing and counts
+   `fulfillment.equipment.waits_would_report`; `on` counts `fulfillment.equipment.waits_reported`. The union of
+   every usable open session at the site can hide a task that no single truck can serve (one truck with
+   `access:LIFT_HIGH`, another with only `hu:pallet`): that task is not reported, and its CPT miss still re-fires
+   every pass. To report a task again by hand, clear both columns on it; there is no other reset.

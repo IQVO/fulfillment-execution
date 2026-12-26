@@ -39,8 +39,9 @@ func scanTask(row rowScanner) (*task.Task, error) {
 	var workStartedAt *time.Time
 	var orderSiteId *string
 	var transport transportColumns
+	var wait equipmentWaitColumns
 	dest := append(append(append([]any{&id, &taskType, &status, &cpt, &orderRef, &requiredCapabilities, &leaseStationId, &leaseExpiry, &fragile, &giftWrap, &claimedAt, &transferRef, &demandId, &workKind, &siteId, &sku, &quantity, &sourceOrderId, &sourceLineNo},
-		relocation.dest()...), replenishment.dest()...), append(pick.dest(), append([]any{&workStartedAt, &orderSiteId}, transport.dest()...)...)...)
+		relocation.dest()...), replenishment.dest()...), append(pick.dest(), append([]any{&workStartedAt, &orderSiteId}, append(transport.dest(), wait.dest()...)...)...)...)
 	if err := row.Scan(dest...); err != nil {
 		return nil, err
 	}
@@ -93,7 +94,7 @@ func scanTask(row rowScanner) (*task.Task, error) {
 		transfer,
 	)
 	withOptionalSource(t, sourceOrderId, sourceLineNo, orderSiteId)
-	return t.WithRelocation(move, result).WithReplenishment(replMove, replResult).WithPickPlan(pickPlan, pickedEaches).WithCaseBreak(caseBreak).WithWorkStartedAt(workStartedAt).WithTransport(tr), nil
+	return t.WithRelocation(move, result).WithReplenishment(replMove, replResult).WithPickPlan(pickPlan, pickedEaches).WithCaseBreak(caseBreak).WithWorkStartedAt(workStartedAt).WithTransport(tr).WithEquipmentWait(wait.since, wait.reported), nil
 }
 
 // withOptionalSource restores the nullable order-source columns; NULL is

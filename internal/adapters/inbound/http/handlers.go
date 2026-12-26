@@ -36,6 +36,9 @@ type Handlers struct {
 	ArriveAtRebin        *usecases.ArriveAtRebin
 	GetInstalledCapacity *usecases.GetInstalledCapacity
 	SweepCPTMisses       *usecases.SweepCPTMisses
+	// SweepEquipmentWaits backs POST /equipment-wait-sweeps (ADR 0079). Nil is
+	// the policy off: the route answers 200 with reported 0 and reads nothing.
+	SweepEquipmentWaits *usecases.SweepEquipmentWaits
 	// GetPackage and GetPackagesByOrderRef back the Package read model
 	// (ADR-0033): GET /packages/{id} and GET /packages?orderRef=.
 	GetPackage            *usecases.GetPackage

@@ -174,7 +174,7 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	srv := newHTTPServer(storage, publisher, clock, metrics, wired.lookups, wired.interleaving.lookup, createTask, readiness, logger, getenv("HTTP_ADDR", ":8080"), buildWorkPlanningClient(logger, os.Getenv("WORK_PLANNING_A2A_URL")), transport.request, wired.claims)
+	srv := newHTTPServer(storage, publisher, clock, metrics, wired.lookups, wired.interleaving.lookup, createTask, readiness, logger, getenv("HTTP_ADDR", ":8080"), buildWorkPlanningClient(logger, os.Getenv("WORK_PLANNING_A2A_URL")), transport.request, wired.claims, wired.equipment.sweep)
 
 	// ApplyWorkReleased wraps the same CreateTask the HTTP surface uses,
 	// plus the processed-events claim, inside ONE UnitOfWork — the
@@ -323,8 +323,9 @@ func serveWhileWarmingUp(srv *http.Server, readiness *inboundhttp.Readiness, wai
 // newHTTPServer builds the handler set and the HTTP server around it, with
 // the idempotency pool bound (the real runtime always has one; only the unit
 // tests build a server over test doubles without it).
-func newHTTPServer(storage storageAdapters, publisher ports.EventPublisher, clock system.Clock, metrics *observability.Metrics, lookups outboundLookups, hintLookup ports.InterleavingHintLookup, createTask *usecases.CreateTask, readiness *inboundhttp.Readiness, logger *slog.Logger, httpAddr string, planning ports.WorkPlanning, transport *usecases.RequestTransport, equipment usecases.EquipmentClaims) *http.Server {
+func newHTTPServer(storage storageAdapters, publisher ports.EventPublisher, clock system.Clock, metrics *observability.Metrics, lookups outboundLookups, hintLookup ports.InterleavingHintLookup, createTask *usecases.CreateTask, readiness *inboundhttp.Readiness, logger *slog.Logger, httpAddr string, planning ports.WorkPlanning, transport *usecases.RequestTransport, equipment usecases.EquipmentClaims, waits *usecases.SweepEquipmentWaits) *http.Server {
 	handlers := buildHandlers(storage, publisher, clock, metrics, lookups.classification, lookups.locationRole, hintLookup, createTask, readiness, logger, planning, transport, equipment)
+	handlers.SweepEquipmentWaits = waits
 	handlers.SealPackage.CaseLevels = lookups.cases
 	if lookups.packs != nil {
 		handlers.ConfirmPickScan = &usecases.ConfirmPickScan{Tasks: storage.taskRepo, Packs: lookups.packs, Publisher: publisher, Clock: clock, UnitOfWork: storage.uow}

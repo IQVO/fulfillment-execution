@@ -64,3 +64,15 @@ type EquipmentReleaseObserver interface {
 	// (policy shadow); nothing was changed.
 	ReleaseWouldApply(ctx context.Context, taskType task.Type, reason string)
 }
+
+// EquipmentWaitObserver records what the equipment wait sweep did (ADR 0079).
+// Every method is a counter; a nil observer records nothing. No site, task,
+// station or unit id is ever passed.
+type EquipmentWaitObserver interface {
+	// WaitReported counts a task reported as waiting for equipment nobody
+	// holds (policy on), by task type.
+	WaitReported(ctx context.Context, taskType task.Type)
+	// WaitWouldReport counts a task policy on would consider stalled right
+	// now, counted under shadow (nothing was stored or published).
+	WaitWouldReport(ctx context.Context, taskType task.Type)
+}

@@ -18,22 +18,24 @@ type EquipmentStore interface {
 	ports.EquipmentGrants
 	ports.EquipmentUnitLookup
 	ports.EquipmentSessions
+	ports.EquipmentSiteGrants
 }
 
 var equipBase = time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
 
 const (
-	statusInUse   = "IN_USE"
-	statusOutOfSv = "OUT_OF_SERVICE"
-	unitRT01      = "0194f3c2-7b1a-7c3e-8a5d-000000000001"
-	unitRT02      = "0194f3c2-7b1a-7c3e-8a5d-000000000002"
-	stationA      = shared.StationId("S-12")
-	stationB      = shared.StationId("S-13")
-	assocA        = station.OccupantId("A-100")
-	assocB        = station.OccupantId("A-101")
-	sessOne       = "0194f3c2-7b1a-7c3e-aa5d-000000000001"
-	sessTwo       = "0194f3c2-7b1a-7c3e-aa5d-000000000002"
-	sessTre       = "0194f3c2-7b1a-7c3e-aa5d-000000000003"
+	statusInUse    = "IN_USE"
+	statusOutOfSv  = "OUT_OF_SERVICE"
+	statusCharging = "CHARGING"
+	unitRT01       = "0194f3c2-7b1a-7c3e-8a5d-000000000001"
+	unitRT02       = "0194f3c2-7b1a-7c3e-8a5d-000000000002"
+	stationA       = shared.StationId("S-12")
+	stationB       = shared.StationId("S-13")
+	assocA         = station.OccupantId("A-100")
+	assocB         = station.OccupantId("A-101")
+	sessOne        = "0194f3c2-7b1a-7c3e-aa5d-000000000001"
+	sessTwo        = "0194f3c2-7b1a-7c3e-aa5d-000000000002"
+	sessTre        = "0194f3c2-7b1a-7c3e-aa5d-000000000003"
 )
 
 var (
@@ -158,7 +160,7 @@ func usableStatuses(t *testing.T, s EquipmentStore) {
 		grants bool
 	}{
 		{"AVAILABLE", true}, {statusInUse, true},
-		{"AWAITING_INSPECTION", false}, {statusOutOfSv, false}, {"CHARGING", false}, {"SOMETHING_ELSE", false},
+		{"AWAITING_INSPECTION", false}, {statusOutOfSv, false}, {statusCharging, false}, {"SOMETHING_ELSE", false},
 	} {
 		status(t, s, unitRT01, c.status, version, at(2))
 		version++
@@ -292,9 +294,9 @@ func statusRoundTrip(t *testing.T, s EquipmentStore) {
 	if _, _, ok, err := s.UnitStatusOf(context.Background(), unitRT02); err != nil || ok {
 		t.Fatalf("an unknown unit: ok = %v err = %v", ok, err)
 	}
-	status(t, s, unitRT02, "CHARGING", 4, at(0))
+	status(t, s, unitRT02, statusCharging, 4, at(0))
 	st, v, ok, err := s.UnitStatusOf(context.Background(), unitRT02)
-	if err != nil || !ok || st != "CHARGING" || v != 4 {
+	if err != nil || !ok || st != statusCharging || v != 4 {
 		t.Fatalf("unit = %q v%d ok=%v err=%v", st, v, ok, err)
 	}
 }
