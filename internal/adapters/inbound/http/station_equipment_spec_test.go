@@ -66,8 +66,8 @@ func TestGetStationEquipment_TheDocumentedExamplesAreTheRealAnswers(t *testing.T
 		t.Run(tc.name, func(t *testing.T) {
 			h, _, stations, _, clock := newTestHandlers()
 			store := equipmentcopy.NewMemoryStore()
-			h.GetStationEquipment = &usecases.GetStationEquipment{Stations: stations, Clock: clock, Sessions: store,
-				Equipment: usecases.EquipmentClaims{Policy: usecases.EquipmentPolicy{Mode: tc.mode}, Grants: store}}
+			h.GetStationEquipment = &usecases.GetStationEquipment{Stations: stations, Clock: clock,
+				Equipment: usecases.EquipmentClaims{Policy: usecases.EquipmentPolicy{Mode: tc.mode}, Grants: store, Sessions: store}}
 			st := station.New("station-lift-1", shared.NewCapabilitySet("pick"))
 			_ = st.CheckIn("worker-42")
 			_ = stations.Save(t.Context(), st)

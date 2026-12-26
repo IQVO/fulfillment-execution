@@ -69,6 +69,9 @@ type EquipmentClaims struct {
 	// Grants is the local copy of what each occupant's sign-on grants. Nil
 	// means nobody holds anything (the registered capabilities only).
 	Grants ports.EquipmentGrants
+	// Sessions lists an occupant's active sessions for the station equipment
+	// read (ADR 0078); the claim never reads it. Nil lists none.
+	Sessions ports.EquipmentActiveSessions
 	// Observer counts refusals, would-be refusals and grants read failures;
 	// nil records nothing.
 	Observer ports.EquipmentClaimObserver

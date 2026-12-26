@@ -25,8 +25,8 @@ func stationEquipmentRig(t *testing.T, mode usecases.EquipmentMode) (stdhttp.Han
 	h, _, stations, _, clock := newTestHandlers()
 	store := equipmentcopy.NewMemoryStore()
 	h.GetStationEquipment = &usecases.GetStationEquipment{
-		Stations: stations, Clock: clock, Sessions: store,
-		Equipment: usecases.EquipmentClaims{Policy: usecases.EquipmentPolicy{Mode: mode}, Grants: store},
+		Stations: stations, Clock: clock,
+		Equipment: usecases.EquipmentClaims{Policy: usecases.EquipmentPolicy{Mode: mode}, Grants: store, Sessions: store},
 	}
 	st := station.New("s1", shared.NewCapabilitySet("pick"))
 	_ = st.CheckIn("worker-1")
@@ -110,8 +110,8 @@ func TestGetStationEquipment_AnotherOccupantSeesNoneOfTheFirstOnesUnits(t *testi
 
 func TestGetStationEquipment_AnUnreadableCopyIs500NotASmallerAnswer(t *testing.T) {
 	h, _, stations, _, clock := newTestHandlers()
-	h.GetStationEquipment = &usecases.GetStationEquipment{Stations: stations, Clock: clock, Sessions: brokenSessions{},
-		Equipment: usecases.EquipmentClaims{Policy: usecases.EquipmentPolicy{Mode: usecases.EquipmentOn}}}
+	h.GetStationEquipment = &usecases.GetStationEquipment{Stations: stations, Clock: clock,
+		Equipment: usecases.EquipmentClaims{Policy: usecases.EquipmentPolicy{Mode: usecases.EquipmentOn}, Sessions: brokenSessions{}}}
 	st := station.New("s1", shared.NewCapabilitySet("pick"))
 	_ = st.CheckIn("worker-1")
 	_ = stations.Save(t.Context(), st)

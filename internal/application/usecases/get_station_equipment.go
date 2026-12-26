@@ -48,12 +48,11 @@ type StationEquipment struct {
 type GetStationEquipment struct {
 	Stations ports.StationRepo
 	// Equipment is the same wiring ClaimNext runs: the policy and the grants
-	// port the effective set is computed from.
+	// port the effective set is computed from, and the sessions port the
+	// registered and granted lists come from.
 	Equipment EquipmentClaims
-	// Sessions lists the occupant's active sessions; nil means none.
-	Sessions ports.EquipmentActiveSessions
-	Clock    ports.Clock
-	Logger   *slog.Logger
+	Clock     ports.Clock
+	Logger    *slog.Logger
 }
 
 // Execute returns the equipment of the station, or ErrStationNotFound. A copy
@@ -93,10 +92,10 @@ func (uc *GetStationEquipment) Execute(ctx context.Context, stationId shared.Sta
 		return nil, fmt.Errorf("usecases: the equipment grants of station %s could not be read", stationId)
 	}
 	out.Effective = equipmentCapabilities(v.effective)
-	if v.occupant == nil || uc.Sessions == nil {
+	if v.occupant == nil || uc.Equipment.Sessions == nil {
 		return out, nil
 	}
-	sessions, err := uc.Sessions.ActiveSessionsOf(ctx, stationId, *v.occupant, now)
+	sessions, err := uc.Equipment.Sessions.ActiveSessionsOf(ctx, stationId, *v.occupant, now)
 	if err != nil {
 		return nil, fmt.Errorf("usecases: read the equipment sessions at station %s: %w", stationId, err)
 	}

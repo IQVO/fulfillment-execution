@@ -30,10 +30,10 @@ type seFixture struct {
 func newSEFixture(mode usecases.EquipmentMode) *seFixture {
 	h := newHarness()
 	store := equipmentcopy.NewMemoryStore()
-	eq := usecases.EquipmentClaims{Policy: usecases.EquipmentPolicy{Mode: mode}, Grants: store}
+	eq := usecases.EquipmentClaims{Policy: usecases.EquipmentPolicy{Mode: mode}, Grants: store, Sessions: store}
 	return &seFixture{
 		h: h, store: store, ctx: context.Background(),
-		read: &usecases.GetStationEquipment{Stations: h.stations, Equipment: eq, Sessions: store, Clock: h.clock},
+		read: &usecases.GetStationEquipment{Stations: h.stations, Equipment: eq, Clock: h.clock},
 		claim: &usecases.ClaimNext{Tasks: h.tasks, Stations: h.stations, Publisher: h.publisher, Clock: h.clock,
 			Equipment: eq},
 	}
@@ -100,7 +100,7 @@ func TestGetStationEquipment_OffAnswersEmptyAndReadsNothingFromTheCopy(t *testin
 		t.Run("mode "+string(mode), func(t *testing.T) {
 			f := newSEFixture(mode)
 			f.read.Equipment.Grants = poison{t}
-			f.read.Sessions = panicSessions{}
+			f.read.Equipment.Sessions = panicSessions{}
 			f.station(t, "worker-1", "pick", lift) // even a literal equipment capability is not shown
 			got := f.get(t)
 			if got.Policy != usecases.EquipmentOff || got.StationId != "s1" || got.OccupantId != "worker-1" {
@@ -236,7 +236,7 @@ func TestGetStationEquipment_AnUnreadableCopyIsAnErrorNotASmallerAnswer(t *testi
 	})
 	t.Run("sessions", func(t *testing.T) {
 		f := newSEFixture(usecases.EquipmentOn)
-		f.read.Sessions = failingSessions{boom}
+		f.read.Equipment.Sessions = failingSessions{boom}
 		f.station(t, "worker-1", "pick")
 		if _, err := f.read.Execute(f.ctx, "s1"); !errors.Is(err, boom) {
 			t.Fatalf("err = %v, want the copy's error", err)
