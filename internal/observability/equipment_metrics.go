@@ -23,7 +23,7 @@ const releaseReasonKey = attribute.Key("release.reason")
 
 // EquipmentMetrics is the outbound adapter satisfying
 // ports.EquipmentClaimObserver, ports.EquipmentNeedsObserver (ADR 0072), the
-// release observer (ADR 0076) and the wait observer (ADR 0077): what the
+// release observer (ADR 0076) and the wait observer (ADR 0079): what the
 // equipment rule did at claim time, at creation, at a release and in the stall
 // sweep, as OTel counters. Task types and the need are the only attributes; no station,
 // occupant, unit or task id ever becomes a label.

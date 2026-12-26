@@ -1,4 +1,4 @@
--- ADR 0077: the stall sweep's wait episode, two nullable columns on the task.
+-- ADR 0079: the stall sweep's wait episode, two nullable columns on the task.
 --
 -- equipment_wait_since is when the sweep first found the Pending task waiting
 -- for equipment nobody at its site holds; the grace period counts from it.

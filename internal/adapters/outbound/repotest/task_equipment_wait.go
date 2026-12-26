@@ -10,7 +10,7 @@ import (
 	"github.com/claudioed/fulfillment-execution/internal/domain/task"
 )
 
-// RunTaskEquipmentWait runs the equipment wait contract (ADR 0077): the read
+// RunTaskEquipmentWait runs the equipment wait contract (ADR 0079): the read
 // the stall sweep drives from, and the two columns that carry the episode. The
 // memory double and Postgres must agree.
 func RunTaskEquipmentWait(t *testing.T, fresh func(t *testing.T) ports.TaskRepo) {

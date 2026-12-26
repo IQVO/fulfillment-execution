@@ -29,7 +29,7 @@ func reportedOf(t *testing.T, body []byte) int {
 
 // With the policy off nothing is wired: the route answers 200 with reported 0,
 // like a sweep that found nothing, so a CronJob that is on by default stays
-// green (ADR 0077 decision 8).
+// green (ADR 0079 decision 8).
 func TestPostEquipmentWaitSweep_OffAnswersLikeANoOp(t *testing.T) {
 	h, _, _, _, _ := newTestHandlers() // no SweepEquipmentWaits
 	srv := http.NewRouter(h, nil)

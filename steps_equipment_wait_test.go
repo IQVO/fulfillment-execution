@@ -1,6 +1,6 @@
 package main_test
 
-// Step definitions for the equipment wait sweep (ADR 0077): the sweep is
+// Step definitions for the equipment wait sweep (ADR 0079): the sweep is
 // driven through its real route, over the world's own repositories and the
 // equipment copy the real consumer fills, so the stamp, the grace and the
 // published fact are the ones the use case produces.

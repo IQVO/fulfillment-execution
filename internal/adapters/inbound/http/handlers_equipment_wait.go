@@ -11,7 +11,7 @@ type equipmentWaitSweepResponse struct {
 
 // PostSweepEquipmentWaits handles POST /equipment-wait-sweeps: the Clock-driven
 // sweep that reports a Pending task waiting for equipment nobody at its site
-// holds as TaskWaitingForEquipment, once per wait episode (ADR 0077). A
+// holds as TaskWaitingForEquipment, once per wait episode (ADR 0079). A
 // collection-level action like POST /cpt-miss-sweeps, behind the same
 // Idempotency-Key middleware. With EQUIPMENT_REQUIREMENTS=off nothing is wired
 // (SweepEquipmentWaits is nil): the route answers 200 with reported 0 without

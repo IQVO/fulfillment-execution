@@ -617,7 +617,7 @@ interactions:
       purpose: "Report a Task still open at or past its CPT so exception handling can act (ADR 0025)."
       criticality: best-effort
       onFailure: "outbox-retry"
-  # --- SweepEquipmentWaits (ADR-0077): only with EQUIPMENT_REQUIREMENTS=on
+  # --- SweepEquipmentWaits (ADR-0079): only with EQUIPMENT_REQUIREMENTS=on
   - id: sweep-equipment-waits-publish-task-waiting-for-equipment
     technology: event.publish
     operation:
@@ -632,7 +632,7 @@ interactions:
       triggers:
         - { kind: api, via: rest, ref: sweepEquipmentWaits, actor: "human:floor-supervisor" }
         - { kind: schedule, ref: equipmentWaits, actor: system }
-      purpose: "Report a Pending Task whose equipment need no usable open session at its site provides, once per wait episode, so the stall is visible before its CPT is missed; no context acts on it yet (ADR 0077)."
+      purpose: "Report a Pending Task whose equipment need no usable open session at its site provides, once per wait episode, so the stall is visible before its CPT is missed; no context acts on it yet (ADR 0079)."
       criticality: best-effort
       onFailure: "outbox-retry"
   - id: sweep-equipment-waits-publish-task-waiting-for-equipment-analytics

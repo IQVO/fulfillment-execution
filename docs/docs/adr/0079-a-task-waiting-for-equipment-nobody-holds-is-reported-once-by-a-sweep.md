@@ -1,12 +1,12 @@
 ---
-id: 0077-a-task-waiting-for-equipment-nobody-holds-is-reported-once-by-a-sweep
-slug: /adr/0077-a-task-waiting-for-equipment-nobody-holds-is-reported-once-by-a-sweep
-title: 77. A task waiting for equipment nobody holds is reported once by a sweep
-sidebar_label: "77. Equipment wait sweep"
-description: "ADR 0077 — a CronJob-driven sweep (POST /equipment-wait-sweeps, SweepEquipmentWaits) finds Pending tasks whose equipment needs no usable active session at their site can meet, once they have been seen that way for a grace period, and publishes TaskWaitingForEquipment once per wait episode on both topics; the episode is two nullable task columns (migration 0033) cleared by a claim, a release and a lease expiry; the sweep locks one task at a time in ascending id, never two; off is a no-op, shadow only counts; the union of grants is a stated limit; no consumer acts on it yet."
+id: 0079-a-task-waiting-for-equipment-nobody-holds-is-reported-once-by-a-sweep
+slug: /adr/0079-a-task-waiting-for-equipment-nobody-holds-is-reported-once-by-a-sweep
+title: 79. A task waiting for equipment nobody holds is reported once by a sweep
+sidebar_label: "79. Equipment wait sweep"
+description: "ADR 0079 — a CronJob-driven sweep (POST /equipment-wait-sweeps, SweepEquipmentWaits) finds Pending tasks whose equipment needs no usable active session at their site can meet, once they have been seen that way for a grace period, and publishes TaskWaitingForEquipment once per wait episode on both topics; the episode is two nullable task columns (migration 0034) cleared by a claim, a release and a lease expiry; the sweep locks one task at a time in ascending id, never two; off is a no-op, shadow only counts; the union of grants is a stated limit; no consumer acts on it yet."
 ---
 
-# 77. A task waiting for equipment nobody holds is reported once by a sweep
+# 79. A task waiting for equipment nobody holds is reported once by a sweep
 
 ## Status
 
@@ -79,7 +79,7 @@ What the code looks like at this step, checked against `develop`:
    missing, never earlier than the grace, and a task covered again before the grace has run out has its stamp
    cleared (an unreported task found covered clears it), so a flap restarts the clock. The cost is one extra
    write per newly waiting task; the benefit is a rule that needs no new write path elsewhere.
-5. **One wait episode, two columns.** Migration 0033 adds `tasks.equipment_wait_since` and
+5. **One wait episode, two columns.** Migration 0034 adds `tasks.equipment_wait_since` and
    `tasks.equipment_wait_reported_at`, both nullable timestamps, null for every existing row. The episode ends,
    and both columns are cleared, when the task stops being Pending: `SaveClaim` (the compare-and-set claim, in
    the same statement), `Task.Claim`, `Task.ReleaseLease` and `ExpireLeaseIfDue` clear them in the domain, so

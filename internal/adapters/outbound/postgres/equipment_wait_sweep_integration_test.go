@@ -18,7 +18,7 @@ import (
 	"github.com/claudioed/fulfillment-execution/internal/domain/task"
 )
 
-// The equipment wait sweep against a real Postgres (ADR 0077): the stamp, the
+// The equipment wait sweep against a real Postgres (ADR 0079): the stamp, the
 // report and the outbox rows of both topics commit together, one task is locked
 // at a time, and the races the design names resolve with one winner.
 

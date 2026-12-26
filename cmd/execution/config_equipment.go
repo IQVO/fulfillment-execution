@@ -39,12 +39,12 @@ type equipmentBootConfig struct {
 	equipmentGroup string
 	// waitGrace is EQUIPMENT_WAIT_GRACE: how long the stall sweep must have
 	// seen a task waiting for equipment nobody holds before it reports it
-	// (ADR 0077). A positive Go duration, five minutes when unset; checked in
+	// (ADR 0079). A positive Go duration, five minutes when unset; checked in
 	// every mode and inert in off.
 	waitGrace time.Duration
 }
 
-// defaultWaitGrace is EQUIPMENT_WAIT_GRACE when it is unset (ADR 0077).
+// defaultWaitGrace is EQUIPMENT_WAIT_GRACE when it is unset (ADR 0079).
 const defaultWaitGrace = 5 * time.Minute
 
 // parseEquipmentBootConfig validates EQUIPMENT_REQUIREMENTS (off|shadow|on;

@@ -159,10 +159,10 @@ equipment_group_over="$(render --set config.equipmentConsumerGroup=g-values \
   --set-json 'extraEnv=[{"name":"EQUIPMENT_CONSUMER_GROUP","value":"g-extra"}]' --show-only templates/deployment.yaml)"
 [[ "$(env_value "$equipment_group_over" EQUIPMENT_CONSUMER_GROUP)" == "g-extra" ]] || fail "extraEnv must win for EQUIPMENT_CONSUMER_GROUP"
 [[ "$(grep -cE "^ {12}- name: EQUIPMENT_CONSUMER_GROUP\$" <<<"$equipment_group_over")" == "1" ]] || fail "extraEnv override of EQUIPMENT_CONSUMER_GROUP must not duplicate the env entry"
-# ADR 0077: the stall sweep's grace renders by default (the binary reads it in
+# ADR 0079: the stall sweep's grace renders by default (the binary reads it in
 # every mode), comes from values, and extraEnv wins without a duplicate.
 [[ "$(env_value "$api_deployment" EQUIPMENT_WAIT_GRACE)" == "300s" ]] \
-  || fail "EQUIPMENT_WAIT_GRACE must render 300s by default (ADR 0077)"
+  || fail "EQUIPMENT_WAIT_GRACE must render 300s by default (ADR 0079)"
 tuned_wait_grace="$(render --set config.equipmentWaitGrace=90s --show-only templates/deployment.yaml)"
 [[ "$(env_value "$tuned_wait_grace" EQUIPMENT_WAIT_GRACE)" == "90s" ]] || fail "config.equipmentWaitGrace is not rendered"
 wait_grace_over="$(render --set config.equipmentWaitGrace=90s \

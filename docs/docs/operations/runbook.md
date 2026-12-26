@@ -183,7 +183,7 @@ with the `/app/sweep` entrypoint ([ADR-0037](../adr/0037-sweeps-scheduled-by-cro
 | CronJob | Schedule | Calls | Effect |
 | --- | --- | --- | --- |
 | `<release>-expire-leases` | `* * * * *` | `POST /task-lease-expirations` | Returns `{"freed":N}`; every freed task goes back to Pending and raises `LeaseExpired`. |
-| `<release>-equipment-waits` | `*/5 * * * *` | `POST /equipment-wait-sweeps` | Returns `{"reported":N}`; publishes one `TaskWaitingForEquipment` per Pending task whose equipment need nobody at its site holds, once per wait episode ([ADR-0077](../adr/0077-a-task-waiting-for-equipment-nobody-holds-is-reported-once-by-a-sweep.md)); returns `{"reported":0}` and reads nothing unless `EQUIPMENT_REQUIREMENTS=on`. |
+| `<release>-equipment-waits` | `*/5 * * * *` | `POST /equipment-wait-sweeps` | Returns `{"reported":N}`; publishes one `TaskWaitingForEquipment` per Pending task whose equipment need nobody at its site holds, once per wait episode ([ADR-0079](../adr/0079-a-task-waiting-for-equipment-nobody-holds-is-reported-once-by-a-sweep.md)); returns `{"reported":0}` and reads nothing unless `EQUIPMENT_REQUIREMENTS=on`. |
 | `<release>-sweep-cpt-misses` | `*/5 * * * *` | `POST /cpt-miss-sweeps` | Returns `{"reported":N}`; publishes one `TaskCPTMissed` per open task at or past its CPT, again on every pass until it completes. Kafka volume = overdue tasks × passes. |
 
 All: `concurrencyPolicy: Forbid`, `startingDeadlineSeconds: 60`,
@@ -360,7 +360,7 @@ derived once, when it is created, and never change afterwards.
    cause. A deadlock error (`40P01`) in it is the one rare window with a concurrent completion of a batch
    member (the ADR names it) and clears on the next retry; any other cause is the database or a code fault.
 10. A Pending task whose equipment need nobody at its site holds is reported by the equipment wait sweep
-   ([ADR-0077](../adr/0077-a-task-waiting-for-equipment-nobody-holds-is-reported-once-by-a-sweep.md)): the
+   ([ADR-0079](../adr/0079-a-task-waiting-for-equipment-nobody-holds-is-reported-once-by-a-sweep.md)): the
    first pass that finds it uncovered only notes it (`tasks.equipment_wait_since`); once
    `EQUIPMENT_WAIT_GRACE` (default 5 minutes) has run, the next pass publishes `TaskWaitingForEquipment` on both
    topics, once, and stamps `equipment_wait_reported_at`. A claim, a release or a lease expiry clears both, so a

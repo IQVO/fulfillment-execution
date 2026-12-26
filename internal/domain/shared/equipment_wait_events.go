@@ -7,7 +7,7 @@ import (
 
 // TaskWaitingForEquipment is raised once per wait episode when a Pending task
 // needs equipment that no usable active session at its site can provide
-// (ADR 0077). It is the stall fact of the equipment rule: the task is not
+// (ADR 0079). It is the stall fact of the equipment rule: the task is not
 // claimable by anyone until a person signs on to the right unit. It is
 // published on both topics; no context consumes it yet.
 //

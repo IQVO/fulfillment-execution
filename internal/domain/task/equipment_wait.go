@@ -10,21 +10,21 @@ import (
 var (
 	// ErrNotPending is returned by NoteEquipmentWait and ReportEquipmentWait
 	// for a task that is not Pending: only a task in the pool waits for
-	// equipment (ADR 0077 decision 2). An AwaitingContainer task belongs to
+	// equipment (ADR 0079 decision 2). An AwaitingContainer task belongs to
 	// the transport saga and is not Pending either.
 	ErrNotPending = errors.New("task: not pending")
 	// ErrEquipmentWaitNotNoted is returned by ReportEquipmentWait for a task
 	// the sweep has not yet seen waiting: the grace period counts from that
-	// first sighting (ADR 0077 decision 4).
+	// first sighting (ADR 0079 decision 4).
 	ErrEquipmentWaitNotNoted = errors.New("task: equipment wait not noted yet")
 	// ErrEquipmentWaitReported is returned by ReportEquipmentWait when this
-	// wait episode was already reported: once per episode (ADR 0077
+	// wait episode was already reported: once per episode (ADR 0079
 	// decision 5).
 	ErrEquipmentWaitReported = errors.New("task: equipment wait already reported")
 )
 
 // equipmentWait is a task's current wait episode for equipment nobody holds
-// (ADR 0077): when the stall sweep first saw the task uncovered, and when it
+// (ADR 0079): when the stall sweep first saw the task uncovered, and when it
 // reported it. Both are nil for a task that is not waiting. The episode is the
 // task's stay in Pending: it ends, and both clear, when the task is claimed,
 // released or its lease expires.

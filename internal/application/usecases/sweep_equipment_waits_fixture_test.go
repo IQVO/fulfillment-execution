@@ -19,7 +19,7 @@ import (
 	"github.com/claudioed/fulfillment-execution/internal/domain/task"
 )
 
-// The fixture of the equipment wait sweep (ADR 0077): in-memory repos, the real
+// The fixture of the equipment wait sweep (ADR 0079): in-memory repos, the real
 // in-memory equipment copy (site grants), a recording observer and a buffered
 // publisher. Names start with ew so they never collide with the other fixtures
 // of this package.

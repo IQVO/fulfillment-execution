@@ -33,7 +33,7 @@ unleash:
   #     (both survivors are CONDITIONALS_BOUNDARY in package/package.go, the
   #      SLAM weight-tolerance comparison)
   #
-  # Raised with the equipment wait episode (ADR 0077, MUTATION.md): both numbers are the lowest measured
+  # Raised with the equipment wait episode (ADR 0079, MUTATION.md): both numbers are the lowest measured
   # value of the whole loop minus 1 (`package` efficacy 93.48%, `task` mutant coverage 96.81%).
   #
   # The floor was set to 90 — at or below BOTH measurements, so it locks in

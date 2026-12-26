@@ -42,7 +42,7 @@ type equipmentCopyWiring struct {
 	apply    *usecases.ApplyEquipmentEvent
 	consumer *inboundkafka.EquipmentConsumer
 	// sweep is the equipment wait sweep behind POST /equipment-wait-sweeps
-	// (ADR 0077): nil in off, where the route answers like a no-op.
+	// (ADR 0079): nil in off, where the route answers like a no-op.
 	sweep *usecases.SweepEquipmentWaits
 	close func()
 }
@@ -83,7 +83,7 @@ func buildEquipmentCopy(cfg equipmentBootConfig, storage storageAdapters, rel re
 		close: func() { _ = consumer.Close() }}, nil
 }
 
-// buildWaitSweep builds the equipment wait sweep (ADR 0077) over the same copy
+// buildWaitSweep builds the equipment wait sweep (ADR 0079) over the same copy
 // the claim reads and the same repositories, publisher and clock the rest of
 // the process uses. It is built only for the shadow and on modes (the caller is
 // the same gate that builds the consumer), so off builds nothing and the route

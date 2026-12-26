@@ -1,4 +1,4 @@
-# Derived from docs/docs/adr/0077-a-task-waiting-for-equipment-nobody-holds-is-reported-once-by-a-sweep.md
+# Derived from docs/docs/adr/0079-a-task-waiting-for-equipment-nobody-holds-is-reported-once-by-a-sweep.md
 # (and ADR 0072 decision 9): a Pending Task that needs equipment no usable open
 # session at its site can provide is reported, once per wait episode, by a
 # Clock-driven sweep, after a grace period counted from the first pass that saw

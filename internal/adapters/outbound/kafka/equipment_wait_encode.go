@@ -8,7 +8,7 @@ import (
 )
 
 // TaskWaitingForEquipmentData is the payload of a published
-// TaskWaitingForEquipment event (ADR 0077): a Pending task needs equipment
+// TaskWaitingForEquipment event (ADR 0079): a Pending task needs equipment
 // that no usable active session at its site can provide. No context consumes
 // it yet. Every field comes straight off the domain event, so the encoder
 // reads nothing. cpt is omitted when the task has none.

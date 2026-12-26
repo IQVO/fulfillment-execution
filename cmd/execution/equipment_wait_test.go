@@ -10,7 +10,7 @@ import (
 	"github.com/claudioed/fulfillment-execution/internal/application/usecases"
 )
 
-// EQUIPMENT_WAIT_GRACE (ADR 0077): a positive Go duration, five minutes when
+// EQUIPMENT_WAIT_GRACE (ADR 0079): a positive Go duration, five minutes when
 // unset; a typo fails the boot naming the variable, in every mode, before the
 // flip.
 func TestLoadEquipmentBootConfig_WaitGrace(t *testing.T) {

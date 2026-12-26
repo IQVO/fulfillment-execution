@@ -15,7 +15,7 @@ import (
 )
 
 // The Postgres TaskRepo passes the same equipment wait suite as the in-memory
-// double (ADR 0077).
+// double (ADR 0079).
 func TestTaskRepo_EquipmentWaitContract(t *testing.T) {
 	repotest.RunTaskEquipmentWait(t, func(t *testing.T) ports.TaskRepo {
 		return postgres.NewTaskRepo(outboxDB(t))
@@ -31,9 +31,9 @@ func waitColumnCount(t *testing.T, q func(ctx context.Context, sql string, args 
 	return n
 }
 
-// Migration 0033 adds the two nullable columns, no default, and steps back
+// Migration 0034 adds the two nullable columns, no default, and steps back
 // down and up again.
-func TestMigration0033_UpAndDown(t *testing.T) {
+func TestMigration0034_UpAndDown(t *testing.T) {
 	pool := outboxDB(t)
 	ctx := context.Background()
 	count := func(ctx context.Context, sql string, args ...any) (int, error) {

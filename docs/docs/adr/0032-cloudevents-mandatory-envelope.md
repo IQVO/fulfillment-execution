@@ -113,7 +113,7 @@ com.warehouse.wes.fulfillment-execution.workbatch.WorkBatchCompleted -> labor-pe
 com.warehouse.wes.fulfillment-execution.workbatch.WorkBatchAbandoned -> labor-performance (pick batching, ADR-0063; integration + analytics)
 com.warehouse.wes.fulfillment-execution.task.TaskTransportExhausted  -> none yet (exception-management does not consume it; ADR-0067; integration + analytics; published only with MATERIAL_FLOW_CONTROL_MODE=http)
 com.warehouse.wes.fulfillment-execution.task.TaskLeaseReleased        -> none yet (no context acts on it; ADR-0076; integration + analytics; published only with EQUIPMENT_REQUIREMENTS=on)
-com.warehouse.wes.fulfillment-execution.task.TaskWaitingForEquipment   -> none yet (no context acts on it; ADR-0077; integration + analytics; published only with EQUIPMENT_REQUIREMENTS=on)
+com.warehouse.wes.fulfillment-execution.task.TaskWaitingForEquipment   -> none yet (no context acts on it; ADR-0079; integration + analytics; published only with EQUIPMENT_REQUIREMENTS=on)
 ```
 
 **Published — analytics (`warehouse.fulfillment.analytics`):**
@@ -134,7 +134,7 @@ com.warehouse.wes.fulfillment-execution.workbatch.WorkBatchCompleted (ADR-0063)
 com.warehouse.wes.fulfillment-execution.workbatch.WorkBatchAbandoned (ADR-0063)
 com.warehouse.wes.fulfillment-execution.task.TaskTransportExhausted (ADR-0067, MATERIAL_FLOW_CONTROL_MODE=http)
 com.warehouse.wes.fulfillment-execution.task.TaskLeaseReleased (ADR-0076, EQUIPMENT_REQUIREMENTS=on)
-com.warehouse.wes.fulfillment-execution.task.TaskWaitingForEquipment (ADR-0077, EQUIPMENT_REQUIREMENTS=on)
+com.warehouse.wes.fulfillment-execution.task.TaskWaitingForEquipment (ADR-0079, EQUIPMENT_REQUIREMENTS=on)
 ```
 
 `ItemArrivedAtRebin` and `OrderConsolidated` (ADR-0016) remain in-process

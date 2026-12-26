@@ -120,7 +120,7 @@ The six `task` NOT COVERED mutants are the `break.go:55-61` ones listed above (u
 `.gremlins.yaml` stay at 90.0: they are shared by every package in the loop, and the lowest measured package
 (`package`, 93.48%) sets how far they can rise.
 
-## Equipment wait episode (ADR 0077, 2026-12-26)
+## Equipment wait episode (ADR 0079, 2026-12-26)
 
 The sweep that reports a task waiting for equipment nobody holds adds the wait episode to `internal/domain/task`
 (`NoteEquipmentWait`, `ReportEquipmentWait`, `EquipmentWaitDue`, `ClearEquipmentWaitSince`, and the end of the

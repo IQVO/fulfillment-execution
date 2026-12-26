@@ -40,7 +40,7 @@ type TaskRepo interface {
 	// through FindById, in the order it chooses.
 	FindClaimedByStation(ctx context.Context, stationId shared.StationId) ([]*task.Task, error)
 	// FindEquipmentWaitCandidates returns the Pending tasks the equipment
-	// wait sweep (ADR 0077) may have to report: at least one capability in
+	// wait sweep (ADR 0079) may have to report: at least one capability in
 	// an equipment namespace and no report in this episode, in ascending id
 	// order, those with an id greater than after (\"\" starts from the
 	// first), at most limit of them. A plain read with no lock: the sweep

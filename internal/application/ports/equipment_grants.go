@@ -65,7 +65,7 @@ type EquipmentReleaseObserver interface {
 	ReleaseWouldApply(ctx context.Context, taskType task.Type, reason string)
 }
 
-// EquipmentWaitObserver records what the equipment wait sweep did (ADR 0077).
+// EquipmentWaitObserver records what the equipment wait sweep did (ADR 0079).
 // Every method is a counter; a nil observer records nothing. No site, task,
 // station or unit id is ever passed.
 type EquipmentWaitObserver interface {

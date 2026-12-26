@@ -65,7 +65,7 @@ func TestPostgresStore_EquipmentCopyContract(t *testing.T) {
 	})
 }
 
-// ...and the GrantsAtSite suite the equipment wait sweep reads (ADR 0077).
+// ...and the GrantsAtSite suite the equipment wait sweep reads (ADR 0079).
 func TestPostgresStore_SiteGrantsContract(t *testing.T) {
 	pool := copyDB(t)
 	repotest.RunEquipmentSiteGrants(t, func(t *testing.T) repotest.EquipmentStore {

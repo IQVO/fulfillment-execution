@@ -1987,7 +1987,7 @@ paths:
       summary: Sweep the Pending tasks waiting for equipment nobody at their site holds and report each once
       description: >
         The Clock-driven stall fact of the equipment rule (this service's own
-        ADR 0077, on top of ADR 0072): scans the Pending tasks that need
+        ADR 0079, on top of ADR 0072): scans the Pending tasks that need
         equipment (`access:`, `hu:` or `equip:` capabilities) and publishes
         `TaskWaitingForEquipment`, on `warehouse.fulfillment.events` and
         `warehouse.fulfillment.analytics`, for each one whose needs are NOT

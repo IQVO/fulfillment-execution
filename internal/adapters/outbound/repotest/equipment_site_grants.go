@@ -9,7 +9,7 @@ import (
 	"github.com/claudioed/fulfillment-execution/internal/domain/shared"
 )
 
-// RunEquipmentSiteGrants runs the GrantsAtSite contract (ADR 0077): the read
+// RunEquipmentSiteGrants runs the GrantsAtSite contract (ADR 0079): the read
 // behind the equipment wait sweep. It returns the union of the capabilities of
 // every session open at the instant, on a usable unit of the site. The site is
 // the unit's: a session records no site of its own.

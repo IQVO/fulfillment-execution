@@ -14,7 +14,7 @@ var (
 	_ ports.EquipmentSiteGrants = (*PostgresStore)(nil)
 )
 
-// siteGrantsSQL is the union read of ADR 0077: the sessions open at the
+// siteGrantsSQL is the union read of ADR 0079: the sessions open at the
 // instant, on a unit whose site is the one asked for and whose status grants.
 // The unit row is required (INNER JOIN): the site is the unit's, and a session
 // whose unit has no row cannot be placed at any site. It must agree with

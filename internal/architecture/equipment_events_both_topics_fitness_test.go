@@ -2,7 +2,7 @@ package architecture
 
 // The two facts of the equipment rule that announce what a person or an order
 // relies on, TaskLeaseReleased ("this task is mine" undone, ADR 0076) and
-// TaskWaitingForEquipment (a task nobody can claim, ADR 0077), are announced on
+// TaskWaitingForEquipment (a task nobody can claim, ADR 0079), are announced on
 // BOTH topics: the integration stream and its analytics twin. events_fitness_test.go
 // is managed by the harness template and holds no both-topics rule, so this
 // test is its own file and covers exactly the events listed here; it is not
@@ -20,7 +20,7 @@ import (
 // decided it.
 var bothTopicsEvents = []struct{ name, adr string }{
 	{"TaskLeaseReleased", "ADR 0076"},
-	{"TaskWaitingForEquipment", "ADR 0077"},
+	{"TaskWaitingForEquipment", "ADR 0079"},
 }
 
 // mentionsSharedType reports whether the file refers to shared.<name> inside

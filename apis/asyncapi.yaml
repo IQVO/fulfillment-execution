@@ -62,7 +62,7 @@ channels:
         CloudEvents this bounded context publishes — plus the pick-batching WorkBatchFormed,
         WorkBatchCompleted and WorkBatchAbandoned (ADR 0063, published only with PICK_BATCH_MODE on)
         and TaskTransportExhausted (ADR 0067, published only with MATERIAL_FLOW_CONTROL_MODE=http),
-        and TaskLeaseReleased (ADR 0076) and TaskWaitingForEquipment (ADR 0077), both published only with
+        and TaskLeaseReleased (ADR 0076) and TaskWaitingForEquipment (ADR 0079), both published only with
         EQUIPMENT_REQUIREMENTS=on.
       tags:
       - name: fulfillment-execution
@@ -4557,7 +4557,7 @@ components:
       name: TaskWaitingForEquipment
       title: TaskWaitingForEquipment
       summary: A Pending task needs equipment that nobody at its site can provide.
-      description: "Raised once per wait episode by the equipment wait sweep (`POST /equipment-wait-sweeps`, ADR 0077), in the same transaction that records the report, through the transactional outbox (ADR-0020): a Pending task needs equipment (`access:`, `hu:`, `equip:` capabilities) that no usable active session at its site can provide, and the sweep has seen it so for at least the grace period. `missing_capabilities` is the task's equipment needs minus the union of the capabilities of every usable active session at the site. The episode ends when the task is claimed, released or its lease expires; the next wait is a new episode. The union can hide a case where no single station holds every need; the CPT miss still re-fires. Published once per episode on `warehouse.fulfillment.events` and `warehouse.fulfillment.analytics`, keyed by task id, only with `EQUIPMENT_REQUIREMENTS=on` (ADR 0077)."
+      description: "Raised once per wait episode by the equipment wait sweep (`POST /equipment-wait-sweeps`, ADR 0079), in the same transaction that records the report, through the transactional outbox (ADR-0020): a Pending task needs equipment (`access:`, `hu:`, `equip:` capabilities) that no usable active session at its site can provide, and the sweep has seen it so for at least the grace period. `missing_capabilities` is the task's equipment needs minus the union of the capabilities of every usable active session at the site. The episode ends when the task is claimed, released or its lease expires; the next wait is a new episode. The union can hide a case where no single station holds every need; the CPT miss still re-fires. Published once per episode on `warehouse.fulfillment.events` and `warehouse.fulfillment.analytics`, keyed by task id, only with `EQUIPMENT_REQUIREMENTS=on` (ADR 0079)."
       contentType: application/cloudevents+json
       tags:
       - name: task
@@ -4807,7 +4807,7 @@ components:
       name: AnalyticsTaskWaitingForEquipment
       title: TaskWaitingForEquipment
       summary: A Pending task needs equipment that nobody at its site can provide.
-      description: "A Pending task needs equipment that no usable active session at its site can provide, and has been seen so for at least the grace period (ADR 0077). Published on the internal `warehouse.fulfillment.analytics` topic (the same event as on the integration topic, same CloudEvents `type`) and consumed only by this service's own analytics projector."
+      description: "A Pending task needs equipment that no usable active session at its site can provide, and has been seen so for at least the grace period (ADR 0079). Published on the internal `warehouse.fulfillment.analytics` topic (the same event as on the integration topic, same CloudEvents `type`) and consumed only by this service's own analytics projector."
       contentType: application/cloudevents+json
       tags:
       - name: task

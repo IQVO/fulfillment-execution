@@ -1,6 +1,6 @@
 {{- /*
 Scheduler for the three REST-triggered sweeps (ADR-0003, ADR-0025, ADR-0037,
-ADR-0077): nothing in this service calls POST /task-lease-expirations,
+ADR-0079): nothing in this service calls POST /task-lease-expirations,
 POST /cpt-miss-sweeps or POST /equipment-wait-sweeps on a timer, by design -- a Kubernetes CronJob is
 the external scheduler ADR-0003 names. ON by default (sweeps.enabled=true,
 ADR-0037); set it false when an external caller drives the endpoints. No

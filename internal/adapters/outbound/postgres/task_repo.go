@@ -144,7 +144,7 @@ func (r *TaskRepo) Save(ctx context.Context, t *task.Task) error {
 // 0054; pick_site_id added by migration 0025, ADR 0062) and work_started_at
 // (migration 0026, ADR 0064) and order_site_id (migration 0028, ADR 0065)
 // and the transport block (migration 0029, plan 05b) and the equipment wait
-// episode (migration 0033, ADR 0077) come last.
+// episode (migration 0034, ADR 0079) come last.
 const taskColumns = `id, task_type, status, cpt, order_ref, required_capabilities, lease_station_id, lease_expiry, fragile, gift_wrap, claimed_at, ` +
 	`transfer_ref, demand_id, work_kind, site_id, sku, quantity, source_order_id, source_line_no, ` +
 	`relocation_plan_id, relocation_move_seq, relocation_kind, relocation_sku, relocation_from_bin, relocation_to_bin, ` +
@@ -194,7 +194,7 @@ func (r *TaskRepo) FindClaimableByType(ctx context.Context, taskType task.Type, 
 // SaveClaim is the compare-and-set behind at-most-once claiming: the
 // UPDATE only matches while the row is still claimable at now, so of N
 // stations racing for one task exactly one gets RowsAffected == 1. A claim
-// ends the task's equipment wait episode (ADR 0077): both stamps clear in the
+// ends the task's equipment wait episode (ADR 0079): both stamps clear in the
 // same statement.
 func (r *TaskRepo) SaveClaim(ctx context.Context, t *task.Task, now time.Time) (bool, error) {
 	lease := t.Lease()
@@ -250,7 +250,7 @@ func (r *TaskRepo) FindClaimedByStation(ctx context.Context, stationId shared.St
 // task.Task.IsCPTMissed's own status guard (the CPT clock runs while the
 // container is on its way, plan 05b D3).
 // FindEquipmentWaitCandidates returns the Pending tasks the stall sweep may have
-// to report (ADR 0077): at least one non-empty equipment capability, no report
+// to report (ADR 0079): at least one non-empty equipment capability, no report
 // in this episode, in ascending id order (COLLATE "C", the order Go sorts
 // strings in) after the given id. A plain read with no lock; the sweep locks and
 // re-checks each task through FindById.

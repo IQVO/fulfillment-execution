@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Assert the sweep CronJobs (ADR-0003, ADR-0025, ADR-0037, ADR-0077) render correctly.
+"""Assert the sweep CronJobs (ADR-0003, ADR-0025, ADR-0037, ADR-0079) render correctly.
 
 - DEFAULT values render one CronJob per sweep (sweeps are ON by default):
   expire-leases every minute, sweep-cpt-misses every 5 minutes,
-  equipment-waits every 5 minutes (ADR 0077), each POSTing
+  equipment-waits every 5 minutes (ADR 0079), each POSTing
   an empty body to this release's own Service at the documented endpoint,
   with concurrencyPolicy Forbid and bounded start/active deadlines + history.
 - sweeps.enabled=false renders no CronJob.
@@ -119,7 +119,7 @@ def check_budget_guard() -> list[str]:
 
 
 def check_equipment_waits_sweep() -> list[str]:
-    """The equipment wait sweep CronJob (ADR 0077).
+    """The equipment wait sweep CronJob (ADR 0079).
 
     On by default like its siblings, every five minutes, POSTing
     /equipment-wait-sweeps with the same fail-fast entrypoint and budget as the

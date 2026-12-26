@@ -6,7 +6,7 @@ import (
 	"github.com/claudioed/fulfillment-execution/internal/domain/task"
 )
 
-// equipmentWaitColumns is a task's wait episode as stored (migration 0033, ADR
+// equipmentWaitColumns is a task's wait episode as stored (migration 0034, ADR
 // 0077): when the stall sweep first saw it waiting for equipment nobody holds
 // and when it reported it. Both are NULL for a task that is not waiting.
 type equipmentWaitColumns struct {

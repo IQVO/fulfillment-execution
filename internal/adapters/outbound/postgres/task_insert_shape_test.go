@@ -82,7 +82,7 @@ func TestTaskInsert_TransportTail(t *testing.T) {
 	}
 }
 
-// TestTaskInsert_EquipmentWaitTail pins migration 0033's block: the two
+// TestTaskInsert_EquipmentWaitTail pins migration 0034's block: the two
 // equipment wait columns close taskColumns, the upsert updates both on
 // conflict, and the arguments carry the episode in that order.
 func TestTaskInsert_EquipmentWaitTail(t *testing.T) {

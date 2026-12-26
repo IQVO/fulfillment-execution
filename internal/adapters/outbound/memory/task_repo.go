@@ -141,7 +141,7 @@ func (r *TaskRepo) FindClaimedByStation(_ context.Context, stationId shared.Stat
 
 // FindEquipmentWaitCandidates implements ports.TaskRepo: the Pending tasks with
 // an equipment need and no report in this episode, ascending by id after the
-// given id, at most limit of them (ADR 0077).
+// given id, at most limit of them (ADR 0079).
 func (r *TaskRepo) FindEquipmentWaitCandidates(_ context.Context, after shared.TaskId, limit int) ([]*task.Task, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()

@@ -14,7 +14,7 @@ import (
 const (
 	// DefaultEquipmentWaitBatch bounds how many tasks one pass writes (stamps,
 	// clears and reports together), so a large backlog is worked off over
-	// several passes and a pass cannot hold the pool (ADR 0077 decision 6).
+	// several passes and a pass cannot hold the pool (ADR 0079 decision 6).
 	DefaultEquipmentWaitBatch = 100
 	// DefaultEquipmentWaitPage is how many candidates one unlocked read
 	// returns; the sweep pages through all of them by id.
@@ -23,7 +23,7 @@ const (
 
 // SweepEquipmentWaits is the Clock-driven sweep that reports a Pending task
 // waiting for equipment nobody at its site holds, once per wait episode, as
-// TaskWaitingForEquipment (ADR 0077). It never changes a task's lifecycle: it
+// TaskWaitingForEquipment (ADR 0079). It never changes a task's lifecycle: it
 // only stamps the task's wait episode and publishes a fact.
 //
 // The sweep reads its candidates without a lock, in id order, then handles each

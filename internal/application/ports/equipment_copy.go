@@ -98,7 +98,7 @@ type EquipmentSessions interface {
 func EquipmentStatusGrants(status string) bool { return status == "AVAILABLE" || status == "IN_USE" }
 
 // EquipmentSiteGrants is the read side of what equipment a SITE holds right now
-// (ADR 0077): the stall sweep asks whether anyone at the site could do a task
+// (ADR 0079): the stall sweep asks whether anyone at the site could do a task
 // that needs it, not whether one particular station can.
 type EquipmentSiteGrants interface {
 	// GrantsAtSite returns the union of the capabilities of every session
