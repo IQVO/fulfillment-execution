@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
@@ -39,4 +40,9 @@ func (t restoreQuery) RoundTrip(r *http.Request) (*http.Response, error) {
 // tracedTransport is otelhttp over base with the query kept off the span.
 func tracedTransport(base http.RoundTripper) http.RoundTripper {
 	return hideQuery{otelhttp.NewTransport(restoreQuery{base})}
+}
+
+// newTracedClient is the reports client's default *http.Client.
+func newTracedClient(timeout time.Duration) *http.Client {
+	return &http.Client{Timeout: timeout, Transport: tracedTransport(http.DefaultTransport)}
 }
