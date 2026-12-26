@@ -357,8 +357,9 @@ derived once, when it is created, and never change afterwards.
 9. The release runs inside the apply of the equipment event: if it fails, the whole event rolls back and the
    consumer retries the same message without end (it never dead-letters), so the equipment copy lags
    until the cause is fixed. The consumer's ERROR line for the failed apply names the message and the
-   cause. A deadlock error (`40P01`) in it is the one rare window with a concurrent completion of a batch
-   member (the ADR names it) and clears on the next retry; any other cause is the database or a code fault.
+   cause. A deadlock error (`40P01`) in it is not expected: the release and the completion of a batch
+   member lock tasks in the same ascending id order (ADR 0076 decision 5), so one means a path that breaks that
+   order; report it with the line. Any other cause is the database or a code fault.
 10. A Pending task whose equipment need nobody at its site holds is reported by the equipment wait sweep
    ([ADR-0079](../adr/0079-a-task-waiting-for-equipment-nobody-holds-is-reported-once-by-a-sweep.md)): the
    first pass that finds it uncovered only notes it (`tasks.equipment_wait_since`); once
