@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/claudioed/fulfillment-execution/internal/application/errdesc"
+
 	inboundkafka "github.com/claudioed/fulfillment-execution/internal/adapters/inbound/kafka"
 	"github.com/claudioed/fulfillment-execution/internal/adapters/outbound/packview"
 	"github.com/claudioed/fulfillment-execution/internal/application/ports"
@@ -78,7 +80,7 @@ func startPackLevelConsumer(consumer *inboundkafka.PackLevelConsumer, ctx contex
 		defer close(done)
 		logger.Info("pack level consumer starting", "topic", inboundkafka.ProductMasterTopic)
 		if err := consumer.Run(ctx); err != nil {
-			logger.Error("pack level consumer stopped", "error", err)
+			logger.Error("pack level consumer stopped", "error", errdesc.Safe(err))
 		}
 	}()
 	return done
