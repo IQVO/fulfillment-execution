@@ -124,6 +124,8 @@ func (p *Publisher) encodePackageManifested(ctx context.Context, ev shared.Packa
 		SourceOrderId: facts.sourceOrderId,
 		Cpt:           facts.cpt,
 		WeightG:       ev.WeightG,
+		Lines:         manifestLines(ev.Lines),
+		Container:     manifestContainer(ev.Container),
 	}
 	enc, err := p.encodeIntegration(entityPackage, "PackageManifested", string(ev.PackageId), ev.OccurredAt(), data)
 	if err != nil {
