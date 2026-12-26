@@ -366,6 +366,100 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /stations/{stationId}/equipment:
+    get:
+      operationId: getStationEquipment
+      x-pagination-exempt: view
+      tags: [Stations]
+      summary: Read the equipment the person at a station holds (read model)
+      description: >
+        What the person checked in at this station can claim with, answered from this service's local copy
+        of equipment-management facts alone (ADR 0078): nothing is requested from another service, nothing
+        is written and nothing is published. `registered` lists the units the occupant signed on to at this
+        station and is still signed on to; `granted` lists those whose unit is usable (anything but
+        AVAILABLE or IN_USE lends nothing, so a unit out of service is registered but not granted);
+        `effective` is the equipment capabilities (`access:`, `hu:`, `equip:`, sorted) of the union the claim
+        matches against, the station's registered capabilities plus the occupant's grants, computed by the
+        very function `POST /stations/{stationId}/task-claims` runs. Another occupant of the same station
+        sees none of the first one's units. `policy` is `EQUIPMENT_REQUIREMENTS` as configured: `off` answers
+        empty lists and reads nothing from the copy; `shadow` shows what `on` would use (the claim itself
+        still matches the registered capabilities only); `on` is exactly what the claim uses. The answer
+        changes when an equipment event is applied, so it is sent with `Cache-Control: no-store`. A copy that
+        cannot be read is a `500`, never a smaller answer. Ids are opaque; the unit's type is not part of
+        the answer because the copy does not keep it. Read-only, level L1; REST only (no MCP tool, no A2A skill).
+      parameters:
+        - name: stationId
+          in: path
+          required: true
+          description: The station id, as returned by `POST /stations`.
+          schema:
+            type: string
+            example: station-lift-1
+      responses:
+        "200":
+          description: The station's equipment right now.
+          headers:
+            Cache-Control:
+              description: Always `no-store`; the answer changes when an equipment event is applied.
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StationEquipmentResponse"
+              examples:
+                signedOn:
+                  summary: The occupant signed on to a reach truck (policy on)
+                  value:
+                    stationId: station-lift-1
+                    occupantId: worker-42
+                    policy: "on"
+                    registered:
+                      - sessionId: 0194f3c2-7b1a-7c3e-aa5d-000000000001
+                        unitId: 0194f3c2-7b1a-7c3e-8a5d-000000000001
+                        startedAt: "2026-01-01T11:50:00Z"
+                    granted:
+                      - sessionId: 0194f3c2-7b1a-7c3e-aa5d-000000000001
+                        unitId: 0194f3c2-7b1a-7c3e-8a5d-000000000001
+                        capabilities: [access:LIFT_HIGH, equip:reach-truck, hu:pallet]
+                    effective: [access:LIFT_HIGH, equip:reach-truck, hu:pallet]
+                unitOutOfService:
+                  summary: The unit left service; it is registered, nothing is granted
+                  value:
+                    stationId: station-lift-1
+                    occupantId: worker-42
+                    policy: "on"
+                    registered:
+                      - sessionId: 0194f3c2-7b1a-7c3e-aa5d-000000000001
+                        unitId: 0194f3c2-7b1a-7c3e-8a5d-000000000001
+                        startedAt: "2026-01-01T11:50:00Z"
+                    granted: []
+                    effective: []
+                policyOff:
+                  summary: The equipment policy is off (the default); the copy is not read
+                  value:
+                    stationId: station-lift-1
+                    occupantId: worker-42
+                    policy: "off"
+                    registered: []
+                    granted: []
+                    effective: []
+        "404":
+          description: No station is registered with this `stationId`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: https://errors.fulfillment-execution.warehouse-systems.dev/station-not-found
+                title: Station not found
+                status: 404
+                detail: "usecases: station not found"
+                instance: /stations/station-lift-1/equipment
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /stations/{stationId}/task-claims:
     post:
       operationId: claimNextTask
@@ -3074,6 +3168,75 @@ components:
             Omitted entirely (not defaulted to "") when the station has
             no recorded locationCode (ADR-0024).
           example: WH1-STOR-AMB-A07-01-01-A
+
+    StationEquipmentResponse:
+      type: object
+      required: [stationId, policy, registered, granted, effective]
+      properties:
+        stationId:
+          type: string
+          example: station-lift-1
+        occupantId:
+          type: string
+          description: The opaque id of the person checked in; omitted entirely when nobody is.
+          example: worker-42
+        policy:
+          type: string
+          enum: ["off", shadow, "on"]
+          description: The `EQUIPMENT_REQUIREMENTS` mode as configured.
+          example: "on"
+        registered:
+          type: array
+          description: >
+            The units the occupant signed on to at this station and is still signed on to, ordered by
+            start. Empty when nobody is checked in, when the occupant has none, or when the policy is `off`.
+          items:
+            $ref: "#/components/schemas/StationEquipmentSession"
+        granted:
+          type: array
+          description: The registered sessions whose unit is usable, with the capabilities that unit granted at sign-on.
+          items:
+            $ref: "#/components/schemas/StationEquipmentGrant"
+        effective:
+          type: array
+          description: >
+            The equipment capabilities (`access:`, `hu:`, `equip:`) of the station's registered capabilities
+            plus the occupant's grants, sorted. Capabilities outside those namespaces are not listed.
+          items:
+            type: string
+          example: [access:LIFT_HIGH, hu:pallet]
+
+    StationEquipmentSession:
+      type: object
+      required: [sessionId, unitId, startedAt]
+      properties:
+        sessionId:
+          type: string
+          example: 0194f3c2-7b1a-7c3e-aa5d-000000000001
+        unitId:
+          type: string
+          example: 0194f3c2-7b1a-7c3e-8a5d-000000000001
+        startedAt:
+          type: string
+          format: date-time
+          example: "2026-01-01T11:50:00Z"
+
+    StationEquipmentGrant:
+      type: object
+      required: [sessionId, unitId, capabilities]
+      properties:
+        sessionId:
+          type: string
+          example: 0194f3c2-7b1a-7c3e-aa5d-000000000001
+        unitId:
+          type: string
+          example: 0194f3c2-7b1a-7c3e-8a5d-000000000001
+        capabilities:
+          type: array
+          description: The capabilities the unit held at sign-on, sorted.
+          items:
+            type: string
+          example: [access:LIFT_HIGH, equip:reach-truck, hu:pallet]
 
     CheckInStationRequest:
       type: object

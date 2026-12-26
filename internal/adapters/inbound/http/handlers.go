@@ -57,6 +57,10 @@ type Handlers struct {
 	FormWorkBatch       *usecases.FormWorkBatch
 	RenewWorkBatchLease *usecases.RenewWorkBatchLease
 	GetWorkBatch        *usecases.GetWorkBatch
+	// GetStationEquipment backs GET /stations/{stationId}/equipment (ADR
+	// 0078): what the person at a station holds, from the local copies. Nil
+	// answers 404 like the other optional reads.
+	GetStationEquipment *usecases.GetStationEquipment
 }
 
 func toTaskResponse(t *task.Task) taskResponse {

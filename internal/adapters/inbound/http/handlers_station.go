@@ -6,6 +6,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/claudioed/fulfillment-execution/internal/application/usecases"
 	"github.com/claudioed/fulfillment-execution/internal/domain/shared"
 	"github.com/claudioed/fulfillment-execution/internal/domain/station"
 )
@@ -115,4 +116,38 @@ func (h *Handlers) PostArriveAtRebin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func toStationEquipmentResponse(e *usecases.StationEquipment) stationEquipmentResponse {
+	resp := stationEquipmentResponse{
+		StationId: string(e.StationId), OccupantId: e.OccupantId, Policy: string(e.Policy), Effective: e.Effective,
+		Registered: make([]stationEquipmentSession, len(e.Registered)),
+		Granted:    make([]stationEquipmentGrantEntry, len(e.Granted)),
+	}
+	for i, s := range e.Registered {
+		resp.Registered[i] = stationEquipmentSession{SessionId: s.SessionId, UnitId: s.UnitId, StartedAt: s.StartedAt}
+	}
+	for i, g := range e.Granted {
+		resp.Granted[i] = stationEquipmentGrantEntry{SessionId: g.SessionId, UnitId: g.UnitId, Capabilities: g.Capabilities}
+	}
+	return resp
+}
+
+// GetStationEquipmentHandler handles GET /stations/{stationId}/equipment: the
+// units the station's occupant signed on to, what they grant and the equipment
+// capabilities the claim would match against (ADR 0078). The answer changes
+// when an equipment event is applied, so it is never cached. The Handler suffix
+// avoids the field/method name collision with the use case.
+func (h *Handlers) GetStationEquipmentHandler(w http.ResponseWriter, r *http.Request) {
+	if h.GetStationEquipment == nil {
+		writeError(w, r, usecases.ErrStationNotFound)
+		return
+	}
+	e, err := h.GetStationEquipment.Execute(r.Context(), shared.StationId(chi.URLParam(r, "stationId")))
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, toStationEquipmentResponse(e))
 }
