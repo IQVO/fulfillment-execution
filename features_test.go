@@ -757,6 +757,7 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	w.registerWave2Steps(sc)
 	w.registerWave3Steps(sc)
 	w.registerRulesSteps(sc)
+	w.registerManifestLinesSteps(sc)
 	w.registerCloseoutSteps(sc)
 	w.registerTransportSteps(sc)
 	w.registerClaimCheckInSteps(sc)

@@ -374,6 +374,23 @@ type PackageManifested struct {
 	PackageId PackageId
 	OrderRef  OrderRef
 	WeightG   float64
+	// Lines is what the package holds and Container the own container it
+	// ships in (ADR 0077); both nil when unknown.
+	Lines     []PackageLine
+	Container *OwnContainerFact
+}
+
+// PackageLine is one SKU and its quantity in eaches inside a package.
+type PackageLine struct {
+	SKU      string
+	Quantity int
+}
+
+// WithContents returns the manifest carrying the package's lines and own
+// container (ADR 0077); nil leaves either unknown.
+func (e PackageManifested) WithContents(lines []PackageLine, container *OwnContainerFact) PackageManifested {
+	e.Lines, e.Container = lines, container
+	return e
 }
 
 func NewPackageManifested(id PackageId, orderRef OrderRef, at time.Time) PackageManifested {
