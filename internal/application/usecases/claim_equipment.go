@@ -71,6 +71,9 @@ type EquipmentClaims struct {
 	// Grants is the local copy of what each occupant's sign-on grants. Nil
 	// means nobody holds anything (the registered capabilities only).
 	Grants ports.EquipmentGrants
+	// Sessions lists an occupant's active sessions for the station equipment
+	// read (ADR 0078); the claim never reads it. Nil lists none.
+	Sessions ports.EquipmentActiveSessions
 	// Observer counts refusals, would-be refusals and grants read failures;
 	// nil records nothing.
 	Observer ports.EquipmentClaimObserver
@@ -104,6 +107,10 @@ type equipmentView struct {
 	occupant  *station.OccupantId
 	now       time.Time
 	effective shared.CapabilitySet
+	// grantsFailed is set when the grants read failed while building the
+	// view: effective is then the registered set only (the claim goes on,
+	// the station equipment read refuses to answer, ADR 0078).
+	grantsFailed bool
 }
 
 // equipmentFor builds the claim's equipment view, nil when the policy is
@@ -116,7 +123,7 @@ func (c *claimer) equipmentFor(ctx context.Context, st *station.Station, now tim
 	}
 	v := &equipmentView{cfg: &c.Equipment, station: st.Id(), occupant: st.Occupant(), now: now, effective: st.Capabilities()}
 	if c.Equipment.Policy.Mode == EquipmentOn {
-		v.effective, _ = c.effectiveWithGrants(ctx, v, st.Capabilities())
+		v.effective, v.grantsFailed = c.effectiveWithGrants(ctx, v, st.Capabilities())
 	}
 	return v
 }

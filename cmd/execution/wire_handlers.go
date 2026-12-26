@@ -111,7 +111,9 @@ func buildHandlers(storage storageAdapters, publisher ports.EventPublisher, cloc
 			UnitOfWork:     storage.uow,
 		},
 		GetInstalledCapacity: &usecases.GetInstalledCapacity{Stations: storage.stationRepo},
-		SweepCPTMisses:       &usecases.SweepCPTMisses{Tasks: storage.taskRepo, Publisher: publisher, Clock: clock, UnitOfWork: storage.uow},
+		// The station equipment read (ADR 0078) runs the claim's own rule.
+		GetStationEquipment: &usecases.GetStationEquipment{Stations: storage.stationRepo, Clock: clock, Equipment: equipment, Logger: logger},
+		SweepCPTMisses:      &usecases.SweepCPTMisses{Tasks: storage.taskRepo, Publisher: publisher, Clock: clock, UnitOfWork: storage.uow},
 		// Package read model (ADR-0033): GET /packages/{id} and
 		// GET /packages?orderRef=.
 		GetPackage:            &usecases.GetPackage{Packages: storage.packageRepo},

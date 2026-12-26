@@ -75,6 +75,7 @@ func NewRouter(h *Handlers, logger *slog.Logger, opts ...RouterOption) *chi.Mux 
 	post("/stations", h.PostRegisterStation)
 	post("/tasks", h.PostTask)
 	r.Get("/tasks", h.GetTasksHandler)
+	r.Get("/stations/{stationId}/equipment", h.GetStationEquipmentHandler)
 	post("/stations/{stationId}/task-claims", h.PostClaimNext)
 	post("/stations/{stationId}/work-batches", h.PostFormWorkBatch)
 	post("/work-batches/{batchId}/lease-renewals", h.PostWorkBatchLeaseRenewal)

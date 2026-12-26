@@ -132,6 +132,12 @@ const sidebar: SidebarsConfig = {
         },
         {
           type: "doc",
+          id: "api-reference/rest/get-station-equipment",
+          label: "Read the equipment the person at a station holds (read model)",
+          className: "api-method get",
+        },
+        {
+          type: "doc",
           id: "api-reference/rest/claim-next-task",
           label: "PULL-dispatch the best-fit pending task to this station",
           className: "api-method post",
@@ -452,6 +458,24 @@ const sidebar: SidebarsConfig = {
           type: "doc",
           id: "api-reference/rest/schemas/stationresponse",
           label: "StationResponse",
+          className: "schema",
+        },
+        {
+          type: "doc",
+          id: "api-reference/rest/schemas/stationequipmentresponse",
+          label: "StationEquipmentResponse",
+          className: "schema",
+        },
+        {
+          type: "doc",
+          id: "api-reference/rest/schemas/stationequipmentsession",
+          label: "StationEquipmentSession",
+          className: "schema",
+        },
+        {
+          type: "doc",
+          id: "api-reference/rest/schemas/stationequipmentgrant",
+          label: "StationEquipmentGrant",
           className: "schema",
         },
         {

@@ -359,3 +359,14 @@ derived once, when it is created, and never change afterwards.
    cause. A deadlock error (`40P01`) in it is not expected: the release and the completion of a batch
    member lock tasks in the same ascending id order (ADR 0076 decision 5), so one means a path that breaks that
    order; report it with the line. Any other cause is the database or a code fault.
+10. To see what the equipment copy holds for a person without claiming anything, read
+    `GET /stations/<station id>/equipment`
+    ([ADR-0078](../adr/0078-a-stations-equipment-is-readable-from-the-local-copies.md)). `registered` lists the units
+    the person checked in at that station signed on to, `granted` the ones whose unit is usable, and `effective`
+    the equipment capabilities a claim would match against. A unit that is registered but not granted is not
+    `AVAILABLE` or `IN_USE`; an empty `registered` for someone who did sign on means the sign-on event has not been
+    applied yet (check the consumer lag), the session was ended, or the associate id or station on it is not the
+    one checked in. The answer is `no-store`, and `policy` says which mode answered: under `shadow` the list shows
+    what `on` would use while claims still match the registered capabilities only; under `off` it is always
+    empty and the copy is not read. A `500` means the copy could not be read (the claim would have fallen back
+    silently; this read does not).

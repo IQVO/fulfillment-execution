@@ -13,6 +13,7 @@ package equipmentcopy
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/claudioed/fulfillment-execution/internal/application/ports"
 	"github.com/claudioed/fulfillment-execution/internal/domain/shared"
@@ -31,4 +32,15 @@ func sortedCapabilities(set shared.CapabilitySet) []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// sortActive orders sessions by start, then by session id compared bytewise
+// (the order Postgres gives with COLLATE "C").
+func sortActive(sessions []ports.EquipmentActiveSession) {
+	slices.SortFunc(sessions, func(a, b ports.EquipmentActiveSession) int {
+		if c := a.StartedAt.Compare(b.StartedAt); c != 0 {
+			return c
+		}
+		return strings.Compare(a.SessionId, b.SessionId)
+	})
 }

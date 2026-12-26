@@ -40,7 +40,10 @@ func parseEquipmentConsumerGroup(mode equipmentMode, raw string) (string, error)
 // consumer that feeds them. Its zero value is the policy off: nothing is
 // built, no table is read, no goroutine can start.
 type equipmentCopyWiring struct {
-	grants   ports.EquipmentGrants
+	grants ports.EquipmentGrants
+	// sessions is the read of an occupant's active sessions behind GET
+	// /stations/{stationId}/equipment (ADR 0078), over the same store.
+	sessions ports.EquipmentActiveSessions
 	apply    *usecases.ApplyEquipmentEvent
 	consumer *inboundkafka.EquipmentConsumer
 	close    func()
@@ -78,7 +81,7 @@ func buildEquipmentCopy(cfg equipmentBootConfig, storage storageAdapters, rel re
 	}
 	logger.Info("equipment copy configured", "mode", string(cfg.mode),
 		"topic", inboundkafka.EquipmentTopic, "consumer_group", cfg.equipmentGroup)
-	return equipmentCopyWiring{grants: store, apply: apply, consumer: consumer, close: func() { _ = consumer.Close() }}, nil
+	return equipmentCopyWiring{grants: store, sessions: store, apply: apply, consumer: consumer, close: func() { _ = consumer.Close() }}, nil
 }
 
 // buildLeaseRelease builds the release that runs inside every equipment apply
@@ -115,7 +118,7 @@ func (w equipmentCopyWiring) claims(cfg equipmentBootConfig, logger *slog.Logger
 	}
 	claims := usecases.EquipmentClaims{
 		Policy: usecases.EquipmentPolicy{Mode: usecases.EquipmentMode(cfg.mode), Sites: cfg.sites},
-		Grants: w.grants,
+		Grants: w.grants, Sessions: w.sessions,
 	}
 	metrics, err := observability.NewEquipmentMetrics()
 	if err != nil {

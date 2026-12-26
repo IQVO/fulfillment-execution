@@ -33,10 +33,11 @@ type PostgresStore struct {
 }
 
 var (
-	_ ports.EquipmentCopy       = (*PostgresStore)(nil)
-	_ ports.EquipmentGrants     = (*PostgresStore)(nil)
-	_ ports.EquipmentUnitLookup = (*PostgresStore)(nil)
-	_ ports.EquipmentSessions   = (*PostgresStore)(nil)
+	_ ports.EquipmentCopy           = (*PostgresStore)(nil)
+	_ ports.EquipmentGrants         = (*PostgresStore)(nil)
+	_ ports.EquipmentUnitLookup     = (*PostgresStore)(nil)
+	_ ports.EquipmentSessions       = (*PostgresStore)(nil)
+	_ ports.EquipmentActiveSessions = (*PostgresStore)(nil)
 )
 
 // NewPostgresStore constructs a PostgresStore over pool.
@@ -83,6 +84,17 @@ ON CONFLICT (session_id) DO UPDATE SET ended_at = EXCLUDED.ended_at
 WHERE equipment_session_copy.ended_at IS NULL`
 	// The occupant and the station must both match, the instant must fall
 	// in [started_at, ended_at), and the unit must be usable or unknown.
+	// The same match as grantsSQL, one row per session, with the unit's status
+	// (NULL when the copy has no row for it). Ordered like the memory store.
+	activeSessionsSQL = `
+SELECT s.session_id, s.unit_id, s.started_at, s.capabilities, u.status
+FROM equipment_session_copy s
+LEFT JOIN equipment_unit_copy u ON u.unit_id = s.unit_id
+WHERE s.station_id = $1
+  AND s.associate_id = $2
+  AND s.started_at <= $3
+  AND (s.ended_at IS NULL OR $3 < s.ended_at)
+ORDER BY s.started_at, s.session_id COLLATE "C"`
 	grantsSQL = `
 SELECT s.capabilities
 FROM equipment_session_copy s
@@ -205,4 +217,36 @@ func (s *PostgresStore) StationOfSession(ctx context.Context, sessionId string) 
 		return "", false, fmt.Errorf("equipmentcopy: read station of session %s: %w", sessionId, err)
 	}
 	return shared.StationId(*st), true, nil
+}
+
+// ActiveSessionsOf implements ports.EquipmentActiveSessions.
+func (s *PostgresStore) ActiveSessionsOf(ctx context.Context, stationId shared.StationId, occupant station.OccupantId, when time.Time) ([]ports.EquipmentActiveSession, error) {
+	rows, err := s.q(ctx).Query(ctx, activeSessionsSQL, string(stationId), string(occupant), when)
+	if err != nil {
+		return nil, fmt.Errorf("equipmentcopy: read active sessions at station %s: %w", stationId, err)
+	}
+	defer rows.Close()
+	out := []ports.EquipmentActiveSession{}
+	for rows.Next() {
+		var (
+			rec    ports.EquipmentActiveSession
+			caps   []string
+			status *string
+		)
+		if err := rows.Scan(&rec.SessionId, &rec.UnitId, &rec.StartedAt, &caps, &status); err != nil {
+			return nil, fmt.Errorf("equipmentcopy: scan active sessions at station %s: %w", stationId, err)
+		}
+		rec.Capabilities = make(shared.CapabilitySet, len(caps))
+		for _, c := range caps {
+			rec.Capabilities[shared.Capability(c)] = struct{}{}
+		}
+		if status != nil {
+			rec.UnitStatus, rec.UnitKnown = *status, true
+		}
+		out = append(out, rec)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("equipmentcopy: read active sessions at station %s: %w", stationId, err)
+	}
+	return out, nil
 }
