@@ -335,8 +335,8 @@ func (p *Publisher) Encode(ctx context.Context, evts ...shared.DomainEvent) ([]E
 			encs, err = p.encodeTaskClaimed(ctx, ev)
 		case shared.TaskCPTMissed:
 			encs, err = p.encodeTaskCPTMissed(ev)
-		case shared.TaskTransportExhausted:
-			encs, err = p.encodeTaskTransportExhausted(ev)
+		case shared.TaskTransportExhausted, shared.TaskLeaseReleased:
+			encs, err = p.encodeStallFact(e)
 		case shared.PackageManifested:
 			encs, err = p.encodePackageManifested(ctx, ev)
 		case shared.PackageDiverted:
@@ -398,7 +398,7 @@ func transferFactOf(e shared.DomainEvent) (id shared.TaskId, d shared.TaskTransf
 // wire message, so Publish can skip a foreign event before opening a span.
 func inIntegrationContract(e shared.DomainEvent) bool {
 	switch e.(type) {
-	case shared.TaskCompleted, shared.TaskCPTMissed, shared.TaskTransportExhausted, shared.PackageManifested,
+	case shared.TaskCompleted, shared.TaskCPTMissed, shared.TaskTransportExhausted, shared.TaskLeaseReleased, shared.PackageManifested,
 		shared.PackageDiverted, shared.WeightDiscrepancyDetected,
 		shared.TaskAvailable, shared.TaskClaimed,
 		shared.TransferPicked, shared.TransferDispatched, shared.TransferArrived,
