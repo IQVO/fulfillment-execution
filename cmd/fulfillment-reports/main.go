@@ -17,6 +17,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/claudioed/fulfillment-execution/internal/application/errdesc"
+
 	inboundhttp "github.com/claudioed/fulfillment-execution/internal/adapters/inbound/http"
 	"github.com/claudioed/fulfillment-execution/internal/adapters/outbound/analyticsstore"
 	"github.com/claudioed/fulfillment-execution/internal/adapters/outbound/bootretry"
@@ -28,7 +30,7 @@ var errMissingAnalyticsURL = errors.New("ANALYTICS_DATABASE_URL is required")
 
 func main() {
 	if err := run(); err != nil {
-		slog.Error("fulfillment-reports exited with error", "error", err)
+		slog.Error("fulfillment-reports exited with error", "error", errdesc.Safe(err))
 		os.Exit(1)
 	}
 }
@@ -41,14 +43,14 @@ func run() error {
 	serviceName := getenv("OTEL_SERVICE_NAME", "fulfillment-reports")
 	otelShutdown, err := observability.Setup(rootCtx, serviceName, observability.ServiceVersion(), observability.Endpoint())
 	if err != nil {
-		logger.Error("opentelemetry setup degraded", "error", err)
+		logger.Error("opentelemetry setup degraded", "error", errdesc.Safe(err))
 	}
 	if otelShutdown != nil {
 		defer func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 			if err := otelShutdown(ctx); err != nil {
-				logger.Error("opentelemetry shutdown failed", "error", err)
+				logger.Error("opentelemetry shutdown failed", "error", errdesc.Safe(err))
 			}
 		}()
 	} else {
@@ -81,7 +83,7 @@ func run() error {
 		return err
 	}
 	if err := analyticsstore.RecordPoolStats(pool); err != nil {
-		logger.Error("analytics pgxpool metrics unavailable", "error", err)
+		logger.Error("analytics pgxpool metrics unavailable", "error", errdesc.Safe(err))
 	}
 
 	handlers := &inboundhttp.ReportsHandlers{Store: analyticsstore.NewPostgresReport(pool)}
@@ -92,7 +94,7 @@ func run() error {
 	go func() {
 		logger.Info("reports server listening", "addr", httpAddr)
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			logger.Error("reports server failed", "error", err)
+			logger.Error("reports server failed", "error", errdesc.Safe(err))
 		}
 	}()
 
