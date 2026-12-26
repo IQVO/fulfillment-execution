@@ -25,7 +25,7 @@ import (
 	"github.com/claudioed/fulfillment-execution/internal/domain/workbatch"
 )
 
-// The lease release against a real Postgres (ADR 0075): the release shares the
+// The lease release against a real Postgres (ADR 0076): the release shares the
 // transaction of the equipment copy apply, publishes through the real outbox
 // encoders of both topics, and its row locks behave under concurrency.
 
@@ -463,7 +463,7 @@ func applyUntilDone(t *testing.T, apply *usecases.ApplyEquipmentEvent, req useca
 	return 0
 }
 
-// A release aborted by the database (the deadlock window of ADR 0075) rolls the
+// A release aborted by the database (the deadlock window of ADR 0076) rolls the
 // event back, and applying the same event again (what the consumer does until it works) succeeds:
 // one release, one fact per topic, the mark present at the end.
 func TestLeaseRelease_Postgres_AnAbortedReleaseIsRetriedToSuccess(t *testing.T) {
@@ -572,7 +572,7 @@ func TestLeaseRelease_Postgres_TheDeadlockWindowWithACompletionResolvesBothWays(
 	}
 	<-done
 	if deadlocks == 0 {
-		t.Fatal("the interleaving must make Postgres abort one side (deadlock window of ADR 0075)")
+		t.Fatal("the interleaving must make Postgres abort one side (deadlock window of ADR 0076)")
 	}
 	t.Logf("deadlocks observed and retried: %d, completion answered: %v", deadlocks, completeErr)
 

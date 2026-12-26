@@ -13,7 +13,7 @@ import (
 )
 
 // LeaseReleaseTrigger is what an applied equipment event REALLY changed in the
-// copy (ADR 0075 decision 2). The zero value triggers nothing.
+// copy (ADR 0076 decision 2). The zero value triggers nothing.
 type LeaseReleaseTrigger struct {
 	// SessionEnded is set when EndSession reported changed: the sign-off that
 	// ended a session.
@@ -26,7 +26,7 @@ type LeaseReleaseTrigger struct {
 func (t LeaseReleaseTrigger) none() bool { return t.SessionEnded == nil && t.UnitUnusable == "" }
 
 // ReleaseLeasesWithoutEquipment returns to the pool the leased tasks whose
-// equipment the station no longer holds (ADR 0075). It runs INSIDE the unit of
+// equipment the station no longer holds (ADR 0076). It runs INSIDE the unit of
 // work of ApplyEquipmentEvent: it opens none of its own, so a failure anywhere
 // fails the whole event, the transaction rolls back with the processed-event
 // mark, and the consumer retries the message.

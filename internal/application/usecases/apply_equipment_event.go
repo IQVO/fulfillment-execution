@@ -55,7 +55,7 @@ type ApplyEquipmentEvent struct {
 	// retry re-applies.
 	UnitOfWork ports.UnitOfWork
 	// Release, when non-nil, returns to the pool the leases whose equipment
-	// this event took away (ADR 0075). It runs inside the SAME unit of work,
+	// this event took away (ADR 0076). It runs inside the SAME unit of work,
 	// after the copy writes, so a failed release fails and retries the whole
 	// event. Nil (the policy off) releases nothing and reads nothing.
 	Release *ReleaseLeasesWithoutEquipment

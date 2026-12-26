@@ -18,7 +18,7 @@ import (
 	"github.com/claudioed/fulfillment-execution/internal/domain/workbatch"
 )
 
-// The fixture of the lease release (ADR 0075): in-memory repos, the real
+// The fixture of the lease release (ADR 0076): in-memory repos, the real
 // in-memory equipment copy (grants and session reads), a recording observer
 // and a buffered publisher. Names start with rl so they never collide with the
 // other fixtures of this package.

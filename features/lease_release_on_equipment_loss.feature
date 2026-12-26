@@ -1,4 +1,4 @@
-# Derived from docs/docs/adr/0075-a-lease-is-released-when-the-equipment-it-needs-goes-away.md
+# Derived from docs/docs/adr/0076-a-lease-is-released-when-the-equipment-it-needs-goes-away.md
 # (and ADR 0072 decisions 8 and 9): when the equipment a leased Task needs goes
 # away from its Station, because the person signed off or the unit left service,
 # the Task returns to the pool in the same step that applies the equipment fact,

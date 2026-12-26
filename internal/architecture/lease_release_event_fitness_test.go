@@ -1,7 +1,7 @@
 package architecture
 
 // TaskLeaseReleased undoes a state a person relies on ("this task is mine"),
-// so it is announced on BOTH topics (ADR 0075): the integration stream and its
+// so it is announced on BOTH topics (ADR 0076): the integration stream and its
 // analytics twin. events_fitness_test.go is managed by the harness template
 // and holds no both-topics rule, so this test is its own file and covers this
 // one event; it is not retroactive for the events that predate it.
@@ -46,7 +46,7 @@ func TestTaskLeaseReleasedIsPublishedOnBothTopics(t *testing.T) {
 		_, f := parseFile(t, filepath.Join(dir, file))
 		for _, fn := range fns {
 			if !mentionsSharedType(f, fn, leaseReleasedEvent) {
-				t.Errorf("%s", archViolation(file, "TaskLeaseReleased is published on both topics (ADR 0075)",
+				t.Errorf("%s", archViolation(file, "TaskLeaseReleased is published on both topics (ADR 0076)",
 					file+": "+fn+" does not handle shared."+leaseReleasedEvent))
 			}
 		}
@@ -67,7 +67,7 @@ func TestTaskLeaseReleasedIsInTheAsyncAPIOnBothChannels(t *testing.T) {
 		"com.warehouse.wes.fulfillment-execution.task.TaskLeaseReleased",
 	} {
 		if !strings.Contains(spec, want) {
-			t.Errorf("%s", archViolation("apis/asyncapi.yaml", "TaskLeaseReleased is documented on both topics (ADR 0075)",
+			t.Errorf("%s", archViolation("apis/asyncapi.yaml", "TaskLeaseReleased is documented on both topics (ADR 0076)",
 				"apis/asyncapi.yaml does not contain "+want))
 		}
 	}

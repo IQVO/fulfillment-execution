@@ -152,7 +152,7 @@ func TestWorkBatchRepo_OpenLookups(t *testing.T) {
 
 // FindOpenByTaskId answers the WHOLE open batch of the task, not a batch cut down
 // to the one member asked for: the completion and release hooks read the next open
-// member and the "no member remains" rule off it (ADR 0063, ADR 0075).
+// member and the "no member remains" rule off it (ADR 0063, ADR 0076).
 func TestWorkBatchRepo_FindOpenByTaskIdLoadsEveryMemberOfTheBatch(t *testing.T) {
 	pool := newPool(t)
 	repo := postgres.NewWorkBatchRepo(pool)

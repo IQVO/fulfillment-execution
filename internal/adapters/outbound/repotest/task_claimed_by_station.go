@@ -10,7 +10,7 @@ import (
 	"github.com/claudioed/fulfillment-execution/internal/domain/task"
 )
 
-// RunTaskClaimedByStation runs the FindClaimedByStation contract (ADR 0075): the
+// RunTaskClaimedByStation runs the FindClaimedByStation contract (ADR 0076): the
 // read behind the lease release. It returns the tasks a station holds a lease
 // on, in ascending id order, whether or not the lease has expired (the release
 // re-checks under the row lock); nothing else.

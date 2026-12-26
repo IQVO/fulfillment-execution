@@ -16,7 +16,7 @@ import (
 )
 
 // The Postgres TaskRepo passes the same FindClaimedByStation suite as the
-// in-memory double (ADR 0075).
+// in-memory double (ADR 0076).
 func TestTaskRepo_ClaimedByStationContract(t *testing.T) {
 	repotest.RunTaskClaimedByStation(t, func(t *testing.T) ports.TaskRepo {
 		return postgres.NewTaskRepo(outboxDB(t))

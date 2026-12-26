@@ -267,7 +267,7 @@ func testRelease() releaseDeps {
 	return releaseDeps{publisher: events.NewBufferedPublisher(), clock: memory.NewFixedClock(time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC))}
 }
 
-// The lease release is part of the equipment apply (ADR 0075): off builds none
+// The lease release is part of the equipment apply (ADR 0076): off builds none
 // (the consumer does not even exist); shadow and on build it over the same
 // store the grants come from, the storage repositories, the publisher and clock
 // run() built, the policy and a counter.

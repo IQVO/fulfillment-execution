@@ -92,7 +92,7 @@ func (r *WorkBatchRepo) FindOpenByStation(ctx context.Context, stationId shared.
 // and loads EVERY member of it: the completion hook reads the next open member
 // and the release and expiry hooks decide "no member remains" off the whole
 // batch, so a batch cut down to the one member asked for would complete or
-// abandon it too early (ADR 0075).
+// abandon it too early (ADR 0076).
 func (r *WorkBatchRepo) FindOpenByTaskId(ctx context.Context, taskId shared.TaskId) (*workbatch.WorkBatch, error) {
 	rows, err := querierFrom(ctx, r.pool).Query(ctx, `
 		SELECT b.id, b.station_id, b.cpt, b.status, b.version, b.formed_at, b.completed_at, b.abandoned_at,

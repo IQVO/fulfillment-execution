@@ -75,7 +75,7 @@ type EquipmentUnitLookup interface {
 }
 
 // EquipmentSessions is the read side of the session copy the lease release
-// needs (ADR 0075): which stations are affected when a unit stops granting or a
+// needs (ADR 0076): which stations are affected when a unit stops granting or a
 // session ends. Both reads see the writes of the unit of work bound to ctx.
 type EquipmentSessions interface {
 	// StationsWithOpenSessionOn returns the distinct stations that hold an
@@ -92,7 +92,7 @@ type EquipmentSessions interface {
 // EquipmentStatusGrants reports whether a unit of that status lends the
 // capabilities of its sessions: only AVAILABLE and IN_USE do (ADR 0074 decision
 // 7). It is the ONE definition: the copy adapters grant by it and the lease
-// release (ADR 0075) releases by it, so the two can never disagree about which
+// release (ADR 0076) releases by it, so the two can never disagree about which
 // statuses count as the equipment going away. A unit with no status row is
 // usable and never reaches this function.
 func EquipmentStatusGrants(status string) bool { return status == "AVAILABLE" || status == "IN_USE" }

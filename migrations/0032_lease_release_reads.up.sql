@@ -1,4 +1,4 @@
--- ADR 0075: the reads the lease release needs.
+-- ADR 0076: the reads the lease release needs.
 --
 -- idx_tasks_lease_station serves FindClaimedByStation: a station's leased
 -- tasks, in id order. tasks.lease_station_id had no index; the index is partial

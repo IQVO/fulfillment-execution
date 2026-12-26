@@ -44,7 +44,7 @@ type equipmentCopyWiring struct {
 	close    func()
 }
 
-// releaseDeps is what the lease release (ADR 0075) needs from run() beyond the
+// releaseDeps is what the lease release (ADR 0076) needs from run() beyond the
 // storage: the publisher and the clock it built earlier.
 type releaseDeps struct {
 	publisher ports.EventPublisher
@@ -80,7 +80,7 @@ func buildEquipmentCopy(cfg equipmentBootConfig, storage storageAdapters, rel re
 }
 
 // buildLeaseRelease builds the release that runs inside every equipment apply
-// (ADR 0075), over the same copy the claim reads and the same repositories,
+// (ADR 0076), over the same copy the claim reads and the same repositories,
 // publisher and clock the rest of the process uses. It is built only for the
 // shadow and on modes (the caller is the same gate that builds the consumer), so
 // off builds nothing. A missing counter is logged, never fatal.

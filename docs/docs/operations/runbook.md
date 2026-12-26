@@ -344,7 +344,7 @@ derived once, when it is created, and never change afterwards.
    registered capabilities (a WARN names it): equipment work is not claimable then and everything else is.
 
 8. A leased task goes back to the pool when its equipment goes away
-   ([ADR-0075](../adr/0075-a-lease-is-released-when-the-equipment-it-needs-goes-away.md)). A sign-off that ended a session, or a unit that
+   ([ADR-0076](../adr/0076-a-lease-is-released-when-the-equipment-it-needs-goes-away.md)). A sign-off that ended a session, or a unit that
    left service while someone is signed on to it, releases every task leased at the affected station
    whose equipment need the station no longer holds; a task that needs nothing in the `access:`, `hu:`
    and `equip:` namespaces, or whose need another unit of the same person still meets, keeps its lease.

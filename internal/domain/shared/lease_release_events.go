@@ -3,7 +3,7 @@ package shared
 import "time"
 
 // The reasons a lease is released by this service rather than by its holder
-// or by the clock (ADR 0075). They are the wire vocabulary of
+// or by the clock (ADR 0076). They are the wire vocabulary of
 // TaskLeaseReleased.reason.
 const (
 	// LeaseReleaseEquipmentUnavailable: the unit that gave the station the
@@ -15,7 +15,7 @@ const (
 )
 
 // TaskLeaseReleased is raised when this service returns a leased task to the
-// pool because the equipment it needs went away from the station (ADR 0075).
+// pool because the equipment it needs went away from the station (ADR 0076).
 // It undoes "this task is mine", so it is published on both topics; TaskAvailable
 // follows it for the re-entry into the pool. No context consumes it yet.
 //

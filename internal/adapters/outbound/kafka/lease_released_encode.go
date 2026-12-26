@@ -8,7 +8,7 @@ import (
 )
 
 // TaskLeaseReleasedData is the payload of a published TaskLeaseReleased event
-// (ADR 0075): a leased task went back to the pool because the equipment it
+// (ADR 0076): a leased task went back to the pool because the equipment it
 // needs went away from the station. No context consumes it yet. Every field
 // comes straight off the domain event, so the encoder reads nothing.
 type TaskLeaseReleasedData struct {

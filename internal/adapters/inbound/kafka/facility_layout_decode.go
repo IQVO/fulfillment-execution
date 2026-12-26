@@ -86,7 +86,7 @@ func decodeFacilityLayout(raw []byte) (usecases.FacilityLayoutRequest, bool, err
 	switch e.Type() {
 	case TypeAisleAccessProfileDeclared:
 		var data aisleAccessProfileDeclaredData
-		if err := e.DataAs(&data); err != nil {
+		if err := cloudevents.DataAs(e, &data); err != nil {
 			return req, false, invalidLayout(e.ID(), "undecodable data: %v", err)
 		}
 		rec, err := aisleRecord(data)
@@ -96,7 +96,7 @@ func decodeFacilityLayout(raw []byte) (usecases.FacilityLayoutRequest, bool, err
 		return usecases.FacilityLayoutRequest{EventId: e.ID(), Change: usecases.AisleAccessDeclared, Aisle: rec}, true, nil
 	case TypeLocationSlotHandlingUnitDeclared, TypeLocationSlotRegistered, TypeLocationSlotDecommissioned:
 		var data slotEventData
-		if err := e.DataAs(&data); err != nil {
+		if err := cloudevents.DataAs(e, &data); err != nil {
 			return req, false, invalidLayout(e.ID(), "undecodable data: %v", err)
 		}
 		req, ok, err := slotRequest(e.Type(), data)
@@ -122,7 +122,7 @@ func aisleRecord(d aisleAccessProfileDeclaredData) (ports.AisleAccessRecord, err
 		return ports.AisleAccessRecord{}, errors.New("declaredAt is required")
 	}
 	if d.AccessClass != "" && !classToken.MatchString(d.AccessClass) {
-		return ports.AisleAccessRecord{}, fmt.Errorf("accessClass %q is not a class token", d.AccessClass)
+		return ports.AisleAccessRecord{}, errors.New("accessClass is not a class token")
 	}
 	levels, err := levelAccess(d.LevelAccess)
 	if err != nil {
@@ -145,7 +145,7 @@ func levelAccess(raw map[string]any) (map[string]string, error) {
 	for key, v := range raw {
 		class, ok := v.(string)
 		if !levelKey.MatchString(key) || !ok || !classToken.MatchString(class) {
-			return nil, fmt.Errorf("levelAccess entry %q: %v is not a level key and a class token", key, v)
+			return nil, errors.New("a levelAccess entry is not a level key and a class token")
 		}
 		levels[key] = class
 	}
@@ -182,7 +182,7 @@ func slotRequest(typ string, d slotEventData) (usecases.FacilityLayoutRequest, b
 
 func unitChange(code, unit string, at time.Time) (usecases.FacilityLayoutRequest, bool, error) {
 	if !classToken.MatchString(unit) {
-		return usecases.FacilityLayoutRequest{}, false, fmt.Errorf("handlingUnit %q is not a unit token", unit)
+		return usecases.FacilityLayoutRequest{}, false, errors.New("handlingUnit is not a unit token")
 	}
 	return slotChange(usecases.SlotHandlingUnitSet, code, unit, at), true, nil
 }

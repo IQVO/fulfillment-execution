@@ -3,14 +3,15 @@ id: observability
 title: Observability
 sidebar_label: Observability
 sidebar_position: 3
-description: Every OpenTelemetry metric instrument the five long-running binaries emit (name, type, unit, attributes), span names, structured log fields and key log messages, the OTLP exporter settings, the Grafana dashboard in warehouse-infra, and suggested alerts.
+description: Every OpenTelemetry metric instrument the binaries emit (name, type, unit, attributes), span names, structured log fields and key log messages, the OTLP exporter settings, the Grafana dashboard in warehouse-infra, and suggested alerts.
 ---
 
 # Observability
 
-All five long-running binaries (everything but the short-lived `cmd/sweep`) share one telemetry setup,
+All six binaries (including the short-lived `cmd/sweep`) share one telemetry setup,
 `internal/observability/telemetry.go` (`observability.Setup`), following the
-fleet metrics convention ([ADR-0019](../adr/0019-standard-metrics-convention.md)).
+fleet metrics convention ([ADR-0019](../adr/0019-standard-metrics-convention.md)) and the
+observability standard ([ADR-0075](../adr/0075-fleet-observability-standard-v2.md)).
 
 ## How telemetry leaves the process
 
@@ -26,7 +27,8 @@ fleet metrics convention ([ADR-0019](../adr/0019-standard-metrics-convention.md)
   `opentelemetry error` line.
 - **Resource attributes:** `service.name` (`OTEL_SERVICE_NAME`; defaults
   `fulfillment-execution`, `fulfillment-execution-mcp`,
-  `fulfillment-projector`, `fulfillment-reports`), `service.version`
+  `fulfillment-projector`, `fulfillment-reports`, `fulfillment-execution-a2a`,
+  `fulfillment-execution-sweep`), `service.version`
   (`SERVICE_VERSION`, default `dev`), `deployment.environment.name`
   (`ENVIRONMENT`, default `local`).
 - **Propagation:** W3C `traceparent` plus baggage, over HTTP headers and over
@@ -51,8 +53,8 @@ changes state.
 
 | Instrument(s) | Type | Unit | Attributes | Source | Emitted from |
 | --- | --- | --- | --- | --- | --- |
-| `http.server.request.duration` | Float64 histogram (buckets 5ms … 10s) | `s` | `http.method`, `http.scheme`, `http.route` (the chi pattern). **No status-code attribute.** | `github.com/riandyrn/otelchi/metric` v0.12.3 | `cmd/execution`, `cmd/fulfillment-reports`, `cmd/mcp` routers. The projector's admin server is not instrumented. |
-| `pgxpool.acquires`, `pgxpool.acquire_duration`, `pgxpool.acquired_connections`, `pgxpool.canceled_acquires`, `pgxpool.constructing_connections`, `pgxpool.empty_acquire`, `pgxpool.empty_acquire_wait_time`, `pgxpool.idle_connections`, `pgxpool.max_connections`, `pgxpool.max_idle_destroys`, `pgxpool.max_lifetime_destroys`, `pgxpool.new_connections`, `pgxpool.total_connections` | observable counters / up-down counters / gauge | – | – | `github.com/exaring/otelpgx` v0.12.0 `RecordStats` | `cmd/execution` (with `DATABASE_URL`), `cmd/fulfillment-projector`, `cmd/fulfillment-reports`. `cmd/mcp` does **not** register pool stats. |
+| `http.server.request.duration` | Float64 histogram (buckets 5ms … 10s) | `s` | `http.method`, `http.scheme`, `http.route` (the chi pattern). **No status-code attribute.** | `github.com/riandyrn/otelchi/metric` v0.12.3 | `cmd/execution`, `cmd/fulfillment-reports`, `cmd/mcp`, `cmd/a2a` routers; `/healthz` and `/readyz` excluded. The projector's admin server is not instrumented. |
+| `pgxpool.acquires`, `pgxpool.acquire_duration`, `pgxpool.acquired_connections`, `pgxpool.canceled_acquires`, `pgxpool.constructing_connections`, `pgxpool.empty_acquire`, `pgxpool.empty_acquire_wait_time`, `pgxpool.idle_connections`, `pgxpool.max_connections`, `pgxpool.max_idle_destroys`, `pgxpool.max_lifetime_destroys`, `pgxpool.new_connections`, `pgxpool.total_connections` | observable counters / up-down counters / gauge | – | – | `github.com/exaring/otelpgx` v0.12.0 `RecordStats` | `cmd/execution` (with `DATABASE_URL`), `cmd/fulfillment-projector`, `cmd/fulfillment-reports`. `cmd/mcp`, `cmd/a2a`. |
 | `go.memory.used`, `go.memory.limit`, `go.memory.allocated`, `go.memory.allocations`, `go.memory.gc.goal`, `go.goroutine.count`, `go.processor.limit`, `go.config.gogc` | runtime observables | various | – | `go.opentelemetry.io/contrib/instrumentation/runtime` v0.71.0 | all five long-running binaries |
 
 There is no metric for consumer lag, outbox backlog or DLQ volume. Use the
@@ -67,20 +69,20 @@ and the log lines below.
 | `kafka.consume warehouse.work-planning.events` | consumer | `WorkReleased` consumer | Parent is the producer's span from the message headers, so a release in wes-work-planning and the task created here share one trace. The span covers all in-process retries. Attributes `messaging.system=kafka`, `messaging.destination.name`, `messaging.operation.name=process`. |
 | `kafka.consume warehouse.product-master.events` | consumer | `ProductClassified` consumer and the pack-level consumer | Same attributes. |
 | `kafka.consume warehouse.fulfillment.analytics` | consumer | projector | Same attributes. |
-| `kafka.publish warehouse.fulfillment.events`, `kafka.publish warehouse.fulfillment.analytics` | producer | publishers in **direct** mode only (`EVENT_PUBLISHER=kafka` without `DATABASE_URL`) | With the outbox, the trace context of the request's span is written into the stored headers at encode time, so the downstream consumer span still joins the request's trace, but no publish span is recorded. |
-| `mcp.tool <tool name>`, for example `mcp.tool complete_task` | internal | every MCP tool call | Attribute `mcp.tool.name`; status `Error` with the message when the tool fails. |
+| `kafka.publish <topic>` | producer | the outbox relay (one per message), the direct publishers and dead-letter writes | The relay's parent is the trace stored with the outbox row. |
+| `kafka.consume warehouse.process-path.events` | consumer | process-path catalogue consumer | Same attributes. |
+| `mcp.tool <tool name>`, for example `mcp.tool complete_task` | internal | every MCP `tools/call`, refused ones included | Unknown names are `mcp.tool unknown`; status `Error` carries no argument text. |
+| `a2a.skill <skill>` | internal | every A2A skill request | Unknown skills are `a2a.skill unknown`. |
+| `sweep.run` | internal | `cmd/sweep` | The POST is a client child span, so the API's server span joins the trace. |
+| `HTTP <METHOD>` | client | every outbound HTTP client (`otelhttp`) | |
 | SQL spans (`query SELECT ...` and friends) | client | every pgx pool (`otelpgx`) | Statements are recorded in parameterised form; parameter values are not recorded. |
-
-The outbox relay, the process-path catalogue consumer and the sweeps'
-CronJob pods create no spans of their own (the sweep requests are traced
-server-side as `POST /task-lease-expirations` and `POST /cpt-miss-sweeps`).
 
 **Trace continuity across the outbox (gap fix D27).** Both encoders inject
 the W3C `traceparent`/`tracestate` of the writing use case's context into the
 message headers at encode time (`observability.InjectKafkaTrace`); the
 `OutboxPublisher` stores them in `outbox_events.headers` (JSONB, migration
-`0009`) in the same transaction; the relay sends the stored headers unchanged,
-even though its own pass runs without the request's context; and every
+`0009`) in the same transaction; the relay parents its publish span
+on the stored context and sends that span's `traceparent`; and every
 consumer that starts a span extracts first (`observability.ExtractKafkaTrace`).
 A row written without an active span has no `traceparent` and relays with
 exactly its stored headers. Pinned by the integration tests
@@ -96,8 +98,8 @@ carries an active span also has **`trace_id`** and **`span_id`**
 (`internal/observability/slogotel.go`), which is how a log line links to its
 trace.
 
-The request logger writes one `http request` line per request on
-`cmd/execution` and `cmd/fulfillment-reports`, with `method`, `path`
+The request logger writes one `http request` line per non-probe request on
+every HTTP server, with `method`, `path`
 (CR/LF stripped), `status`, `duration_ms`, `bytes` and `request_id`; status
 `5xx` logs at `ERROR`, everything else at `INFO`. Example from a local run:
 

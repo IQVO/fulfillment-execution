@@ -5,15 +5,12 @@ import (
 	"net/http"
 	"os"
 	"strings"
-	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/riandyrn/otelchi"
-	otelchimetric "github.com/riandyrn/otelchi/metric"
 
+	"github.com/claudioed/fulfillment-execution/internal/adapters/httpobs"
 	"github.com/claudioed/fulfillment-execution/internal/observability"
 )
 
@@ -40,11 +37,6 @@ func WithIdempotencyPool(pool *pgxpool.Pool) RouterOption {
 	return func(cfg *routerConfig) { cfg.idempotencyPool = pool }
 }
 
-// healthzPath is the kubelet's liveness probe path. The routers below exclude
-// it from otelchi spans and the otelchimetric RED histogram: probes fire every
-// few seconds per pod and would otherwise dominate traces and dashboards.
-const healthzPath = "/healthz"
-
 // NewRouter builds the chi router for every Fulfillment Execution endpoint.
 // A nil logger falls back to slog.Default() rather than panicking.
 func NewRouter(h *Handlers, logger *slog.Logger, opts ...RouterOption) *chi.Mux {
@@ -57,39 +49,7 @@ func NewRouter(h *Handlers, logger *slog.Logger, opts ...RouterOption) *chi.Mux 
 	}
 
 	r := chi.NewRouter()
-	r.Use(middleware.RequestID)
-	// otelchi runs before the logger so every log line emitted downstream
-	// sits inside the request span and picks up its trace_id/span_id.
-	// WithChiRoutes makes the span name the route pattern
-	// (POST /tasks/{id}/completions) rather than the raw path, keeping span
-	// names low-cardinality.
-	//
-	// http.server.request.duration comes from the sanctioned
-	// otelchimetric middleware (ADR-0019), directly after otelchi and
-	// ahead of the request logger.
-	serviceName := observability.ServiceName()
-	// Probe endpoints (/healthz) fire every few seconds per pod; excluding them
-	// from otelchi spans and the otelchimetric RED histogram keeps dashboards and
-	// traces free of health-check noise.
-	r.Use(otelchi.Middleware(
-		serviceName,
-		otelchi.WithChiRoutes(r),
-		otelchi.WithRequestMethodInSpanName(true),
-		otelchi.WithFilter(func(r *http.Request) bool { return r.URL.Path != healthzPath }),
-	))
-	requestDuration := otelchimetric.NewServerRequestDuration(otelchimetric.NewBaseConfig(serviceName))
-	r.Use(func(next http.Handler) http.Handler {
-		instrumented := requestDuration(next)
-		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			if req.URL.Path == healthzPath {
-				next.ServeHTTP(w, req)
-				return
-			}
-			instrumented.ServeHTTP(w, req)
-		})
-	})
-	r.Use(RequestLogger(logger))
-	r.Use(middleware.Recoverer)
+	httpobs.Use(r, observability.ServiceName(), logger)
 	r.Use(corsMiddleware())
 	// A NUL (U+0000) in a path, query or body is a client error: Postgres
 	// text cannot hold it. Before any route-scoped idempotency middleware.
@@ -143,39 +103,6 @@ func NewRouter(h *Handlers, logger *slog.Logger, opts ...RouterOption) *chi.Mux 
 	post("/paths/{pathId}/work-requests", h.PostWorkRequest)
 
 	return r
-}
-
-// RequestLogger returns chi middleware that logs one structured line per
-// request via logger, including status, duration, response size and the
-// chi request id. Responses with a 5xx status are logged at Error level;
-// everything else logs at Info level.
-//
-// It logs through the *Context flavours of the slog API so that, when the
-// logger is wrapped in observability.NewSlogHandler, each line also carries
-// the trace_id/span_id of the request span otelchi started upstream.
-func RequestLogger(logger *slog.Logger) func(http.Handler) http.Handler {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			start := time.Now()
-			ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
-
-			next.ServeHTTP(ww, r)
-
-			attrs := []any{
-				"method", sanitizeForLog(r.Method),
-				"path", sanitizeForLog(r.URL.Path),
-				statusKey, ww.Status(),
-				"duration_ms", time.Since(start).Milliseconds(),
-				"bytes", ww.BytesWritten(),
-				"request_id", sanitizeForLog(middleware.GetReqID(r.Context())),
-			}
-			if ww.Status() >= 500 {
-				logger.ErrorContext(r.Context(), "http request", attrs...)
-			} else {
-				logger.InfoContext(r.Context(), "http request", attrs...)
-			}
-		})
-	}
 }
 
 // sanitizeForLog strips CR/LF from an attacker-controlled value (here,

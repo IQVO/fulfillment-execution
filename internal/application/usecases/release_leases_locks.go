@@ -11,7 +11,7 @@ import (
 )
 
 // ErrLockOrder is returned when the lease release asks for a task lock out of
-// ascending id order (ADR 0075 decision 4). It is a programming error, never a
+// ascending id order (ADR 0076 decision 4). It is a programming error, never a
 // runtime condition: it rolls the unit of work back like any failure.
 var ErrLockOrder = errors.New("usecases: the lease release asked for a task lock out of ascending id order")
 

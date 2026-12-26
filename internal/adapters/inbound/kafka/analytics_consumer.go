@@ -8,7 +8,6 @@ import (
 
 	kafkago "github.com/segmentio/kafka-go"
 	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/codes"
 	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
 	"go.opentelemetry.io/otel/trace"
 
@@ -103,6 +102,7 @@ func (c *AnalyticsConsumer) Run(ctx context.Context) error {
 			return nil
 		}
 		if err := c.Handle(ctx, msg); err != nil {
+			ctx := spanContextOf(ctx, err)
 			if errors.Is(err, cloudevents.ErrNotCloudEvent) {
 				c.Logger.WarnContext(ctx, "skipping analytics message that is not a valid CloudEvent",
 					"topic", msg.Topic, "partition", msg.Partition, "offset", msg.Offset, "error", sanitizeErr(err))
@@ -137,9 +137,7 @@ func (c *AnalyticsConsumer) Handle(ctx context.Context, msg kafkago.Message) err
 	defer span.End()
 
 	if err := c.HandleMessage(ctx, msg.Value); err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
-		return err
+		return failSpan(span, err)
 	}
 	return nil
 }
@@ -178,7 +176,7 @@ func (c *AnalyticsConsumer) HandleMessage(ctx context.Context, raw []byte) error
 	}
 
 	var data analyticsData
-	if err := e.DataAs(&data); err != nil {
+	if err := cloudevents.DataAs(e, &data); err != nil {
 		return fmt.Errorf("analytics: decode data: %w", err)
 	}
 

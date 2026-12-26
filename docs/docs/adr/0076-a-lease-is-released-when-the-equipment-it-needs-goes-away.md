@@ -1,12 +1,12 @@
 ---
-id: 0075-a-lease-is-released-when-the-equipment-it-needs-goes-away
-slug: /adr/0075-a-lease-is-released-when-the-equipment-it-needs-goes-away
+id: 0076-a-lease-is-released-when-the-equipment-it-needs-goes-away
+slug: /adr/0076-a-lease-is-released-when-the-equipment-it-needs-goes-away
 title: 75. A lease is released when the equipment it needs goes away
 sidebar_label: "75. Lease release on equipment loss"
-description: "ADR 0075 — when a sign-off ends a session or a unit leaves service, in the same unit of work as the equipment copy write, every task leased at the affected station whose equipment needs are no longer held there returns to the pool (TaskLeaseReleased on both topics, TaskAvailable, and the work-batch detach); the release locks its tasks in ascending id under its own guard, is idempotent by state, counts only under shadow, and has no consumer yet."
+description: "ADR 0076 — when a sign-off ends a session or a unit leaves service, in the same unit of work as the equipment copy write, every task leased at the affected station whose equipment needs are no longer held there returns to the pool (TaskLeaseReleased on both topics, TaskAvailable, and the work-batch detach); the release locks its tasks in ascending id under its own guard, is idempotent by state, counts only under shadow, and has no consumer yet."
 ---
 
-# 75. A lease is released when the equipment it needs goes away
+# 76. A lease is released when the equipment it needs goes away
 
 ## Status
 

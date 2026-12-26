@@ -86,6 +86,16 @@ spec:
                   value: {{ printf "%ds" (int $s.maxBackoffSeconds) | quote }}
                 - name: SIDECAR_QUIT_URL
                   value: {{ $s.sidecarQuitUrl | default "" | quote }}
+                {{- if $root.Values.otel.enabled }}
+                - name: OTEL_EXPORTER_OTLP_ENDPOINT
+                  value: {{ $root.Values.otel.endpoint | quote }}
+                - name: OTEL_SERVICE_NAME
+                  value: {{ printf "%s-sweep" $root.Values.otel.serviceName | quote }}
+                - name: SERVICE_VERSION
+                  value: {{ $root.Values.image.tag | default $root.Chart.AppVersion | quote }}
+                - name: ENVIRONMENT
+                  value: {{ $root.Values.environment | quote }}
+                {{- end }}
               resources:
                 {{- toYaml $root.Values.sweeps.resources | nindent 16 }}
           {{- with $root.Values.nodeSelector }}

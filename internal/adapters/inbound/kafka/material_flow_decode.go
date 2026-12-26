@@ -84,7 +84,7 @@ func decodeMaterialFlowFact(raw []byte) (usecases.TransportFact, bool, error) {
 		return usecases.TransportFact{}, false, nil
 	}
 	var data map[string]json.RawMessage
-	if err := e.DataAs(&data); err != nil {
+	if err := cloudevents.DataAs(e, &data); err != nil {
 		return usecases.TransportFact{}, false, invalidFact(e.ID(), "data: %v", err)
 	}
 	fact, err := buildFact(e.ID(), rule, data)
@@ -111,7 +111,7 @@ func buildFact(id string, rule consumedFact, data map[string]json.RawMessage) (u
 	}
 	at, err := time.Parse(time.RFC3339Nano, got[atFields[rule.kind]])
 	if err != nil {
-		return usecases.TransportFact{}, invalidFact(id, "%s: %v", atFields[rule.kind], err)
+		return usecases.TransportFact{}, invalidFact(id, "%s: not an RFC 3339 timestamp", atFields[rule.kind])
 	}
 	return usecases.TransportFact{
 		EventID: id, Kind: rule.kind, RequestID: got[fieldRequestID],

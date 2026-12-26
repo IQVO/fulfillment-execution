@@ -197,7 +197,7 @@ func (c *InterleavingHintConsumer) handleUntilDone(ctx context.Context, msg kafk
 			return false
 		}
 		wait := policy.NextBackOff()
-		c.logger.ErrorContext(ctx, "applying InterleavingHintIssued failed; retrying the same message",
+		c.logger.ErrorContext(spanContextOf(ctx, err), "applying InterleavingHintIssued failed; retrying the same message",
 			"topic", msg.Topic, "partition", msg.Partition, "offset", msg.Offset, "retry_in", wait.String(), "error", sanitizeErr(err))
 		select {
 		case <-ctx.Done():
@@ -231,7 +231,7 @@ func decodeInterleavingHintIssued(raw []byte) (usecases.InterleavingHintRequest,
 		return usecases.InterleavingHintRequest{}, false, nil
 	}
 	var data InterleavingHintIssuedData
-	if err := e.DataAs(&data); err != nil {
+	if err := cloudevents.DataAs(e, &data); err != nil {
 		return usecases.InterleavingHintRequest{}, false, fmt.Errorf("%w: event %s: %w", ErrInvalidInterleavingHint, e.ID(), err)
 	}
 	if data.HintId == "" || data.StationId == "" || data.SiteId == "" {

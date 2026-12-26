@@ -1,6 +1,6 @@
 package main_test
 
-// Step definitions for the lease release (ADR 0075): the equipment events go
+// Step definitions for the lease release (ADR 0076): the equipment events go
 // through the real consumer and ApplyEquipmentEvent, whose release runs over the
 // world's own repositories, so the task, the batch and the published facts are
 // the ones the use cases produce.

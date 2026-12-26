@@ -288,4 +288,19 @@ expect_refusal "a2a without kafka brokers" "kafka.brokers is required" "${base[@
 expect_refusal "empty kafka.brokers" "kafka.brokers is required" "${base[@]}" --set kafka.brokers=
 expect_refusal "empty WORK_RELEASED group" "config.workReleasedConsumerGroup is required" "${base[@]}" --set config.workReleasedConsumerGroup=
 
+# Observability standard v2 (ADR 0075): every component that runs a binary of
+# this image renders the telemetry env, with its own service name.
+names=()
+for template in deployment.yaml reports-deployment.yaml projector-deployment.yaml mcp-deployment.yaml a2a-deployment.yaml sweeps-cronjob.yaml; do
+  rendered="$(render "${everything[@]}" --show-only "templates/$template")"
+  for var in OTEL_EXPORTER_OTLP_ENDPOINT OTEL_SERVICE_NAME SERVICE_VERSION ENVIRONMENT; do
+    grep -q -- "- name: $var$" <<<"$rendered" || grep -q 'configMapRef:' <<<"$rendered" \
+      || fail "$template does not render $var"
+  done
+  name="$(env_value "$rendered" OTEL_SERVICE_NAME)"
+  [[ -z "$name" ]] || names+=("$name")
+done
+[[ -z "$(printf '%s\n' "${names[@]}" | sort | uniq -d)" ]] || fail "OTEL_SERVICE_NAME must differ per component: ${names[*]}"
+[[ " ${names[*]} " == *" fulfillment-execution-sweep "* ]] || fail "the sweep CronJobs need their own OTEL_SERVICE_NAME"
+
 echo "PASS: fulfillment-execution chart render assertions"

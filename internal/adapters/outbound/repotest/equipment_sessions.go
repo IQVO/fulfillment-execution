@@ -7,7 +7,7 @@ import (
 	"github.com/claudioed/fulfillment-execution/internal/domain/shared"
 )
 
-// The session reads the lease release needs (ADR 0075): which stations hold an
+// The session reads the lease release needs (ADR 0076): which stations hold an
 // OPEN session on a unit, and which station a session belongs to.
 
 func openStations(t *testing.T, s EquipmentStore, unit string) []shared.StationId {

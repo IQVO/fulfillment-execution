@@ -513,7 +513,7 @@ interactions:
       purpose: "Analytics copy of WorkBatchAbandoned for the throughput read model and the data platform."
       criticality: best-effort
       onFailure: "outbox-retry"
-  # --- ReleaseLeasesWithoutEquipment (ADR-0075): runs inside the equipment copy apply, only with EQUIPMENT_REQUIREMENTS=on
+  # --- ReleaseLeasesWithoutEquipment (ADR-0076): runs inside the equipment copy apply, only with EQUIPMENT_REQUIREMENTS=on
   - id: release-leases-publish-task-lease-released
     technology: event.publish
     operation:

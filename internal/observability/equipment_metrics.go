@@ -18,7 +18,7 @@ import (
 const needKey = attribute.Key("equipment.need")
 
 // releaseReasonKey carries why a lease was released: EQUIPMENT_UNAVAILABLE or
-// EQUIPMENT_SIGNED_OFF (ADR 0075), a closed vocabulary, never an id.
+// EQUIPMENT_SIGNED_OFF (ADR 0076), a closed vocabulary, never an id.
 const releaseReasonKey = attribute.Key("release.reason")
 
 // EquipmentMetrics is the outbound adapter satisfying

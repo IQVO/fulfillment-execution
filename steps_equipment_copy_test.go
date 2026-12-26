@@ -32,7 +32,7 @@ type equipmentFeed struct {
 	consumer *inboundkafka.EquipmentConsumer
 	versions map[string]int
 	events   int
-	// release is the lease release the real apply carries (ADR 0075), over the
+	// release is the lease release the real apply carries (ADR 0076), over the
 	// world's own repositories; its policy follows the scenario's mode.
 	release *usecases.ReleaseLeasesWithoutEquipment
 	obs     *releaseCounter

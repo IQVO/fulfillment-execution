@@ -62,7 +62,7 @@ channels:
         CloudEvents this bounded context publishes — plus the pick-batching WorkBatchFormed,
         WorkBatchCompleted and WorkBatchAbandoned (ADR 0063, published only with PICK_BATCH_MODE on)
         and TaskTransportExhausted (ADR 0067, published only with MATERIAL_FLOW_CONTROL_MODE=http),
-        and TaskLeaseReleased (ADR 0075, published only with EQUIPMENT_REQUIREMENTS=on).
+        and TaskLeaseReleased (ADR 0076, published only with EQUIPMENT_REQUIREMENTS=on).
       tags:
       - name: fulfillment-execution
       message:
@@ -586,7 +586,7 @@ components:
       summary: A task entered or re-entered the open-task pool and is claimable.
       description: 'Raised in the same transaction as the state change, through the transactional outbox
         (ADR-0020), whenever a task ENTERS the pool (released from WorkReleased, or created through
-        the API) or RE-ENTERS it (the lease-expiry sweep, or the lease release of ADR-0075, returned a
+        the API) or RE-ENTERS it (the lease-expiry sweep, or the lease release of ADR-0076, returned a
         claimed task to Pending, with a new `available_at`). Never raised on an idempotent replay or a rejected command. Published
         on `warehouse.fulfillment.events`, keyed by task id. Consumed by task-interleaving (its local
         copy of the open-task pool). A task whose location this service cannot determine is NOT announced
@@ -3739,7 +3739,7 @@ components:
       summary: Every member left the walk without completing (ADR 0063).
       description: Raised when the last still-open member detaches — its lease expired and the
         task returned to the pool through the existing sweep, or its lease was released because
-        the equipment it needs went away from the station (ADR 0075) — in the same transaction that
+        the equipment it needs went away from the station (ADR 0076) — in the same transaction that
         flips the batch to ABANDONED. The tasks themselves are NOT lost — each detaches through
         the same path as a lease expiry and stays claimable. Published on
         `warehouse.fulfillment.events`, keyed (and `subject`-ed) by batch id. Published only
@@ -4477,7 +4477,7 @@ components:
       name: TaskLeaseReleased
       title: TaskLeaseReleased
       summary: A leased task went back to the pool because the equipment it needs went away from the station.
-      description: "Raised in the same transaction as the release and the equipment copy write, through the transactional outbox (ADR-0020): the lease the station held on a task is gone because the equipment the task needs is no longer held there (`EQUIPMENT_UNAVAILABLE`: the unit left service; `EQUIPMENT_SIGNED_OFF`: the person signed off). The task is Pending again and a TaskAvailable follows; the person learns from `409 task-not-claimed` on the next renew or complete. Published once per release on `warehouse.fulfillment.events` and `warehouse.fulfillment.analytics`, keyed by task id, only with `EQUIPMENT_REQUIREMENTS=on` (ADR 0075)."
+      description: "Raised in the same transaction as the release and the equipment copy write, through the transactional outbox (ADR-0020): the lease the station held on a task is gone because the equipment the task needs is no longer held there (`EQUIPMENT_UNAVAILABLE`: the unit left service; `EQUIPMENT_SIGNED_OFF`: the person signed off). The task is Pending again and a TaskAvailable follows; the person learns from `409 task-not-claimed` on the next renew or complete. Published once per release on `warehouse.fulfillment.events` and `warehouse.fulfillment.analytics`, keyed by task id, only with `EQUIPMENT_REQUIREMENTS=on` (ADR 0076)."
       contentType: application/cloudevents+json
       tags:
       - name: task
@@ -4642,7 +4642,7 @@ components:
       name: AnalyticsTaskLeaseReleased
       title: TaskLeaseReleased
       summary: A leased task went back to the pool because the equipment it needs went away from the station.
-      description: "A leased task was returned to the pool because the unit that gave the station its equipment left service, or the person at the station signed off (ADR 0075). Published on the internal `warehouse.fulfillment.analytics` topic (the same event as on the integration topic, same CloudEvents `type`) and consumed only by this service's own analytics projector."
+      description: "A leased task was returned to the pool because the unit that gave the station its equipment left service, or the person at the station signed off (ADR 0076). Published on the internal `warehouse.fulfillment.analytics` topic (the same event as on the integration topic, same CloudEvents `type`) and consumed only by this service's own analytics projector."
       contentType: application/cloudevents+json
       tags:
       - name: task

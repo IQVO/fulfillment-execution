@@ -19,6 +19,8 @@ import (
 	"strings"
 	"time"
 
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
 
@@ -50,6 +52,7 @@ var _ ports.EquipmentCommandPort = (*Client)(nil)
 func NewClient(baseURL string, doer HTTPDoer) *Client {
 	if doer == nil {
 		doer = &http.Client{
+			Transport:     otelhttp.NewTransport(http.DefaultTransport),
 			Timeout:       DefaultTimeout,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		}

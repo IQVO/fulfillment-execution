@@ -53,7 +53,7 @@ type EquipmentNeedsObserver interface {
 	NeedsReadFailed(ctx context.Context, taskType task.Type)
 }
 
-// EquipmentReleaseObserver records what the lease release did (ADR 0075). Every
+// EquipmentReleaseObserver records what the lease release did (ADR 0076). Every
 // method is a counter; a nil observer records nothing. The reason is one of the
 // shared.LeaseRelease* constants, a closed vocabulary; no station, unit,
 // occupant or task id is ever passed.

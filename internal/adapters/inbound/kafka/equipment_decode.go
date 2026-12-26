@@ -96,21 +96,21 @@ func decodeEquipment(raw []byte) (usecases.EquipmentRequest, bool, error) {
 	switch e.Type() {
 	case TypeEquipmentSignedOn:
 		var d signedOnData
-		if err := e.DataAs(&d); err != nil {
+		if err := cloudevents.DataAs(e, &d); err != nil {
 			return req, false, invalidEquipment(e.ID(), "undecodable data: %v", err)
 		}
 		req, err = signedOnRequest(d)
 		ok = true
 	case TypeEquipmentSignedOff:
 		var d signedOffData
-		if err := e.DataAs(&d); err != nil {
+		if err := cloudevents.DataAs(e, &d); err != nil {
 			return req, false, invalidEquipment(e.ID(), "undecodable data: %v", err)
 		}
 		req, err = signedOffRequest(d)
 		ok = true
 	case TypeEquipmentAvailabilityChanged:
 		var d availabilityChangedData
-		if err := e.DataAs(&d); err != nil {
+		if err := cloudevents.DataAs(e, &d); err != nil {
 			return req, false, invalidEquipment(e.ID(), "undecodable data: %v", err)
 		}
 		req, err = availabilityRequest(d, e.Time())
@@ -137,7 +137,7 @@ func unitStatus(f unitFacts, status string, at time.Time) (ports.EquipmentUnitSt
 	case blank(f.Site):
 		return ports.EquipmentUnitStatus{}, errors.New("site is required")
 	case !statusToken.MatchString(status):
-		return ports.EquipmentUnitStatus{}, fmt.Errorf("status %q is not a status token", status)
+		return ports.EquipmentUnitStatus{}, errors.New("status is not a status token")
 	case f.Version < 1:
 		return ports.EquipmentUnitStatus{}, fmt.Errorf("version %d is below 1", f.Version)
 	case at.IsZero():
@@ -161,7 +161,7 @@ func signedOnRequest(d signedOnData) (usecases.EquipmentRequest, error) {
 	for _, raw := range *d.Capabilities {
 		c, ok := parseCapability(raw)
 		if !ok {
-			return usecases.EquipmentRequest{}, fmt.Errorf("capability %q is outside the capability grammar", raw)
+			return usecases.EquipmentRequest{}, errors.New("a capability is outside the capability grammar")
 		}
 		caps[c] = struct{}{}
 	}

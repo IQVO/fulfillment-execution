@@ -15,7 +15,7 @@ import (
 // member. DetachMember is idempotent, so a repeated pass changes nothing.
 //
 // It is the one body shared by the lease-expiry sweep and the lease release
-// (ADR 0075): a task that goes back to the pool for any reason keeps its batch
+// (ADR 0076): a task that goes back to the pool for any reason keeps its batch
 // in step the same way, in the caller's unit of work. A nil repository is the
 // configuration without batching and does nothing.
 func detachBatchMember(ctx context.Context, batches ports.WorkBatchRepo, taskId shared.TaskId, now time.Time) ([]shared.DomainEvent, error) {
