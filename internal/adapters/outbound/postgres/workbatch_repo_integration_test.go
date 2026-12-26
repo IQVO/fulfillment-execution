@@ -149,3 +149,24 @@ func TestWorkBatchRepo_OpenLookups(t *testing.T) {
 		t.Fatalf("FindByTaskId detached member = %v, %v", byTask, err)
 	}
 }
+
+// FindOpenByTaskId answers the WHOLE open batch of the task, not a batch cut down
+// to the one member asked for: the completion and release hooks read the next open
+// member and the "no member remains" rule off it (ADR 0063, ADR 0076).
+func TestWorkBatchRepo_FindOpenByTaskIdLoadsEveryMemberOfTheBatch(t *testing.T) {
+	pool := newPool(t)
+	repo := postgres.NewWorkBatchRepo(pool)
+	ctx := context.Background()
+	if err := repo.Save(ctx, formedBatch(t, "wb-all", time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC))); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	for _, asked := range []shared.TaskId{"wb-t1", "wb-t2"} {
+		b, err := repo.FindOpenByTaskId(ctx, asked)
+		if err != nil || b == nil {
+			t.Fatalf("FindOpenByTaskId(%s) = %v, %v", asked, b, err)
+		}
+		if got := len(b.Members()); got != 2 {
+			t.Fatalf("FindOpenByTaskId(%s) loaded %d members, want the batch's 2", asked, got)
+		}
+	}
+}

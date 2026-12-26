@@ -2,6 +2,7 @@ package equipmentcopy
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"time"
 
@@ -39,6 +40,7 @@ var (
 	_ ports.EquipmentCopy       = (*MemoryStore)(nil)
 	_ ports.EquipmentGrants     = (*MemoryStore)(nil)
 	_ ports.EquipmentUnitLookup = (*MemoryStore)(nil)
+	_ ports.EquipmentSessions   = (*MemoryStore)(nil)
 )
 
 // NewMemoryStore constructs an empty MemoryStore.
@@ -129,4 +131,33 @@ func (s *MemoryStore) GrantsFor(_ context.Context, stationId shared.StationId, o
 func (s *MemoryStore) usable(row sessionRow) bool {
 	unit, ok := s.units[row.unitId]
 	return !ok || usableStatus(unit.status)
+}
+
+// StationsWithOpenSessionOn implements ports.EquipmentSessions.
+func (s *MemoryStore) StationsWithOpenSessionOn(_ context.Context, unitId string) ([]shared.StationId, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	seen := map[shared.StationId]struct{}{}
+	for _, row := range s.sessions {
+		if row.unitId == unitId && row.until == nil && row.stationId != "" {
+			seen[shared.StationId(row.stationId)] = struct{}{}
+		}
+	}
+	out := make([]shared.StationId, 0, len(seen))
+	for st := range seen {
+		out = append(out, st)
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
+// StationOfSession implements ports.EquipmentSessions.
+func (s *MemoryStore) StationOfSession(_ context.Context, sessionId string) (shared.StationId, bool, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	row, ok := s.sessions[sessionId]
+	if !ok || row.stationId == "" {
+		return "", false, nil
+	}
+	return shared.StationId(row.stationId), true, nil
 }

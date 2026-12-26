@@ -17,6 +17,7 @@ type EquipmentStore interface {
 	ports.EquipmentCopy
 	ports.EquipmentGrants
 	ports.EquipmentUnitLookup
+	ports.EquipmentSessions
 }
 
 var equipBase = time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
@@ -72,6 +73,13 @@ func RunEquipmentCopy(t *testing.T, fresh func(t *testing.T) EquipmentStore) {
 		{"TheGrantsReadAreACopyTheCallerMayChange", grantsCopyOnRead},
 		{"TimesCompareAtMicrosecondPrecision", microseconds},
 		{"AUnitStatusRoundTrips", statusRoundTrip},
+		{"OpenStationsOfAUnitAreDistinctAndSorted", openStationsOfAUnit},
+		{"OpenStationsSkipEndedAndStationlessSessions", openStationsSkipEndedAndStationless},
+		{"TwoOpenSessionsAtOneStationNameItOnce", openStationsDistinct},
+		{"AnUnknownUnitHasNoOpenStations", openStationsOfAnUnknownUnit},
+		{"TheStationOfASessionOutlivesItsEnd", stationOfSession},
+		{"AnUnknownOrStationlessSessionHasNoStation", stationOfSessionUnknownOrStationless},
+		{"APlaceholderSessionIsHeldWhereItWasSignedOff", stationOfAPlaceholderIsTheSignOffsStation},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) { c.run(t, fresh(t)) })

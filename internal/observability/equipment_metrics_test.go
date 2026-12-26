@@ -91,3 +91,37 @@ func TestEquipmentMetrics_CountsDerivedNeedsAndFailedReads(t *testing.T) {
 		t.Errorf("read failure labelled %q, want RELOCATE", typ.AsString())
 	}
 }
+
+func TestEquipmentMetrics_CountsLeaseReleasesAndWouldBeReleases(t *testing.T) {
+	reader := installTestMeterProvider(t)
+	m, err := observability.NewEquipmentMetrics()
+	if err != nil {
+		t.Fatalf("NewEquipmentMetrics: %v", err)
+	}
+	ctx := context.Background()
+	m.LeaseReleased(ctx, task.Replenish, "EQUIPMENT_UNAVAILABLE")
+	m.LeaseReleased(ctx, task.Replenish, "EQUIPMENT_UNAVAILABLE")
+	m.LeaseReleased(ctx, task.Pick, "EQUIPMENT_SIGNED_OFF")
+	m.ReleaseWouldApply(ctx, task.Relocate, "EQUIPMENT_SIGNED_OFF")
+
+	read := func(name string) map[string]int64 {
+		got := map[string]int64{}
+		for _, dp := range sumPoints(t, findMetric(t, reader, name)) {
+			typ, ok1 := dp.Attributes.Value(attribute.Key("task.type"))
+			reason, ok2 := dp.Attributes.Value(attribute.Key("release.reason"))
+			if !ok1 || !ok2 || dp.Attributes.Len() != 2 {
+				t.Fatalf("%s point attributes = %v, want exactly task.type and release.reason", name, dp.Attributes)
+			}
+			got[typ.AsString()+" "+reason.AsString()] = dp.Value
+		}
+		return got
+	}
+	released := read("fulfillment.equipment.lease_releases")
+	if released["REPLENISH EQUIPMENT_UNAVAILABLE"] != 2 || released["PICK EQUIPMENT_SIGNED_OFF"] != 1 || len(released) != 2 {
+		t.Errorf("lease_releases = %v", released)
+	}
+	would := read("fulfillment.equipment.releases_would_apply")
+	if would["RELOCATE EQUIPMENT_SIGNED_OFF"] != 1 || len(would) != 1 {
+		t.Errorf("releases_would_apply = %v", would)
+	}
+}

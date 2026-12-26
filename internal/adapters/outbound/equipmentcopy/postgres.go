@@ -36,6 +36,7 @@ var (
 	_ ports.EquipmentCopy       = (*PostgresStore)(nil)
 	_ ports.EquipmentGrants     = (*PostgresStore)(nil)
 	_ ports.EquipmentUnitLookup = (*PostgresStore)(nil)
+	_ ports.EquipmentSessions   = (*PostgresStore)(nil)
 )
 
 // NewPostgresStore constructs a PostgresStore over pool.
@@ -166,4 +167,42 @@ func (s *PostgresStore) GrantsFor(ctx context.Context, stationId shared.StationI
 		return nil, fmt.Errorf("equipmentcopy: read grants at station %s: %w", stationId, err)
 	}
 	return out, nil
+}
+
+// StationsWithOpenSessionOn implements ports.EquipmentSessions. The partial
+// index equipment_session_copy_open_unit_idx (migration 0032) serves it.
+func (s *PostgresStore) StationsWithOpenSessionOn(ctx context.Context, unitId string) ([]shared.StationId, error) {
+	rows, err := s.q(ctx).Query(ctx, `
+SELECT DISTINCT station_id COLLATE "C" FROM equipment_session_copy
+WHERE unit_id = $1 AND ended_at IS NULL AND station_id IS NOT NULL
+ORDER BY 1`, unitId)
+	if err != nil {
+		return nil, fmt.Errorf("equipmentcopy: read open sessions of unit %s: %w", unitId, err)
+	}
+	defer rows.Close()
+	out := []shared.StationId{}
+	for rows.Next() {
+		var st string
+		if err := rows.Scan(&st); err != nil {
+			return nil, fmt.Errorf("equipmentcopy: scan open sessions of unit %s: %w", unitId, err)
+		}
+		out = append(out, shared.StationId(st))
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("equipmentcopy: read open sessions of unit %s: %w", unitId, err)
+	}
+	return out, nil
+}
+
+// StationOfSession implements ports.EquipmentSessions.
+func (s *PostgresStore) StationOfSession(ctx context.Context, sessionId string) (shared.StationId, bool, error) {
+	var st *string
+	err := s.q(ctx).QueryRow(ctx, `SELECT station_id FROM equipment_session_copy WHERE session_id = $1`, sessionId).Scan(&st)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && st == nil) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("equipmentcopy: read station of session %s: %w", sessionId, err)
+	}
+	return shared.StationId(*st), true, nil
 }

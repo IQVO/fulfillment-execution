@@ -33,6 +33,12 @@ type TaskRepo interface {
 	// FindAllClaimed returns every task currently in the Claimed state, for
 	// the lease-expiry sweep.
 	FindAllClaimed(ctx context.Context) ([]*task.Task, error)
+	// FindClaimedByStation returns every task in the Claimed state whose
+	// lease belongs to the station, in ascending id order, expired leases
+	// included (the caller decides under the row lock). It is a plain read
+	// with no lock: the lease release (ADR 0076) takes its locks afterwards,
+	// through FindById, in the order it chooses.
+	FindClaimedByStation(ctx context.Context, stationId shared.StationId) ([]*task.Task, error)
 	// FindOpenPastCPT returns every task still open (Pending or Claimed —
 	// i.e. not Completed, see task.Task.IsCPTMissed) whose CPT is at or
 	// before now, for the CPT-missed sweep (ADR-0025). Order is

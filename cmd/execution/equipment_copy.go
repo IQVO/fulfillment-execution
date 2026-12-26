@@ -41,8 +41,16 @@ func parseEquipmentConsumerGroup(mode equipmentMode, raw string) (string, error)
 // built, no table is read, no goroutine can start.
 type equipmentCopyWiring struct {
 	grants   ports.EquipmentGrants
+	apply    *usecases.ApplyEquipmentEvent
 	consumer *inboundkafka.EquipmentConsumer
 	close    func()
+}
+
+// releaseDeps is what the lease release (ADR 0076) needs from run() beyond the
+// storage: the publisher and the clock it built earlier.
+type releaseDeps struct {
+	publisher ports.EventPublisher
+	clock     ports.Clock
 }
 
 func (w equipmentCopyWiring) enabled() bool { return w.consumer != nil }
@@ -54,7 +62,7 @@ func (w equipmentCopyWiring) enabled() bool { return w.consumer != nil }
 // and builds (but does not start) the warehouse.equipment-management.events
 // consumer. A storage without a Postgres pool is then an error: there is no
 // in-memory copy at runtime.
-func buildEquipmentCopy(cfg equipmentBootConfig, storage storageAdapters, brokers []string, logger *slog.Logger) (equipmentCopyWiring, error) {
+func buildEquipmentCopy(cfg equipmentBootConfig, storage storageAdapters, rel releaseDeps, brokers []string, logger *slog.Logger) (equipmentCopyWiring, error) {
 	if cfg.mode != equipmentShadow && cfg.mode != equipmentOn {
 		return equipmentCopyWiring{close: func() {}}, nil
 	}
@@ -62,14 +70,34 @@ func buildEquipmentCopy(cfg equipmentBootConfig, storage storageAdapters, broker
 		return equipmentCopyWiring{}, errNoDatabase
 	}
 	store := equipmentcopy.NewPostgresStore(storage.pool)
-	apply := &usecases.ApplyEquipmentEvent{Processed: storage.processedEvents, Copy: store, UnitOfWork: storage.uow}
+	apply := &usecases.ApplyEquipmentEvent{Processed: storage.processedEvents, Copy: store, UnitOfWork: storage.uow,
+		Release: buildLeaseRelease(cfg, storage, store, rel, logger)}
 	consumer, err := inboundkafka.NewEquipmentConsumer(brokers, inboundkafka.EquipmentTopic, cfg.equipmentGroup, apply, logger)
 	if err != nil {
 		return equipmentCopyWiring{}, err
 	}
 	logger.Info("equipment copy configured", "mode", string(cfg.mode),
 		"topic", inboundkafka.EquipmentTopic, "consumer_group", cfg.equipmentGroup)
-	return equipmentCopyWiring{grants: store, consumer: consumer, close: func() { _ = consumer.Close() }}, nil
+	return equipmentCopyWiring{grants: store, apply: apply, consumer: consumer, close: func() { _ = consumer.Close() }}, nil
+}
+
+// buildLeaseRelease builds the release that runs inside every equipment apply
+// (ADR 0076), over the same copy the claim reads and the same repositories,
+// publisher and clock the rest of the process uses. It is built only for the
+// shadow and on modes (the caller is the same gate that builds the consumer), so
+// off builds nothing. A missing counter is logged, never fatal.
+func buildLeaseRelease(cfg equipmentBootConfig, storage storageAdapters, store *equipmentcopy.PostgresStore, rel releaseDeps, logger *slog.Logger) *usecases.ReleaseLeasesWithoutEquipment {
+	uc := &usecases.ReleaseLeasesWithoutEquipment{
+		Tasks: storage.taskRepo, Stations: storage.stationRepo, Batches: storage.workBatchRepo,
+		Sessions: store, Grants: store, Publisher: rel.publisher, Clock: rel.clock,
+		Policy: usecases.EquipmentPolicy{Mode: usecases.EquipmentMode(cfg.mode), Sites: cfg.sites}, Logger: logger,
+	}
+	if metrics, err := observability.NewEquipmentMetrics(); err != nil {
+		logger.Error("equipment metrics unavailable; lease releases will not be counted", "error", err)
+	} else {
+		uc.Observer = metrics
+	}
+	return uc
 }
 
 // claims is the equipment rule ClaimNext and FormWorkBatch run (ADR 0072): the
@@ -121,8 +149,8 @@ func startEquipmentConsumer(w equipmentCopyWiring, ctx context.Context, logger *
 // wireEquipmentCopy builds the equipment copy and the rule the claim paths run
 // over it (a pair run() needs together; extracted from lookupSources for its
 // size). On error nothing is left open.
-func wireEquipmentCopy(cfg equipmentBootConfig, storage storageAdapters, brokers []string, logger *slog.Logger) (equipmentCopyWiring, usecases.EquipmentClaims, error) {
-	copyWiring, err := buildEquipmentCopy(cfg, storage, brokers, logger)
+func wireEquipmentCopy(cfg equipmentBootConfig, storage storageAdapters, rel releaseDeps, brokers []string, logger *slog.Logger) (equipmentCopyWiring, usecases.EquipmentClaims, error) {
+	copyWiring, err := buildEquipmentCopy(cfg, storage, rel, brokers, logger)
 	if err != nil {
 		return equipmentCopyWiring{}, usecases.EquipmentClaims{}, err
 	}

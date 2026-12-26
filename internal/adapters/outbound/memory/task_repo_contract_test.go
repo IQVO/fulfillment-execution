@@ -12,3 +12,8 @@ import (
 func TestTaskRepo_TransportContract(t *testing.T) {
 	repotest.RunTaskTransport(t, func(*testing.T) ports.TaskRepo { return memory.NewTaskRepo() })
 }
+
+// ...and the FindClaimedByStation suite the lease release reads (ADR 0076).
+func TestTaskRepo_ClaimedByStationContract(t *testing.T) {
+	repotest.RunTaskClaimedByStation(t, func(*testing.T) ports.TaskRepo { return memory.NewTaskRepo() })
+}
