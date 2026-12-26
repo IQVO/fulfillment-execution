@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"slices"
 
+	"github.com/claudioed/fulfillment-execution/internal/application/errdesc"
+
 	"github.com/claudioed/fulfillment-execution/internal/application/ports"
 	"github.com/claudioed/fulfillment-execution/internal/domain/equipmentneed"
 	"github.com/claudioed/fulfillment-execution/internal/domain/shared"
@@ -77,7 +79,7 @@ func (d *NeedsDeriver) Apply(ctx context.Context, t *task.Task) error {
 			return fmt.Errorf("derive equipment needs of task %s: %w", logSafe(string(t.Id())), view.err)
 		}
 		d.logger().WarnContext(ctx, "equipment needs not derived (shadow): a layout copy could not be read",
-			"task_id", logSafe(string(t.Id())), "task_type", logSafe(string(t.Type())), "error", logSafe(view.err.Error()))
+			"task_id", logSafe(string(t.Id())), "task_type", logSafe(string(t.Type())), "error", logSafe(errdesc.Safe(view.err)))
 		return nil
 	}
 	if len(needs) == 0 {

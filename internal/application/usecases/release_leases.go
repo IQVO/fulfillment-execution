@@ -6,6 +6,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/claudioed/fulfillment-execution/internal/application/errdesc"
 	"github.com/claudioed/fulfillment-execution/internal/application/ports"
 	"github.com/claudioed/fulfillment-execution/internal/domain/shared"
 	"github.com/claudioed/fulfillment-execution/internal/domain/station"
@@ -80,7 +81,7 @@ func (uc *ReleaseLeasesWithoutEquipment) Execute(ctx context.Context, trig Lease
 	n, err := uc.execute(ctx, trig)
 	if err != nil && uc.Policy.Mode == EquipmentShadow {
 		uc.logger().WarnContext(ctx, "equipment release (shadow): could not compute what policy on would release; the event is applied anyway",
-			"error", logSafe(err.Error()))
+			"error", logSafe(errdesc.Safe(err)))
 		return 0, nil
 	}
 	return n, err

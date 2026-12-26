@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/claudioed/fulfillment-execution/internal/application/errdesc"
+
 	"github.com/claudioed/fulfillment-execution/internal/adapters/outbound/bootretry"
 	"github.com/claudioed/fulfillment-execution/internal/adapters/outbound/filecatalog"
 	"github.com/claudioed/fulfillment-execution/internal/adapters/outbound/kafkacatalog"
@@ -85,7 +87,7 @@ func loadCatalogue(rootCtx, consumerCtx context.Context, brokers []string, logge
 		defer close(done)
 		logger.Info("process-path catalogue consumer running", "topic", kafkacatalog.Topic)
 		if err := kafkaCatalogue.Run(consumerCtx); err != nil {
-			logger.Error("process-path catalogue consumer stopped", "error", err)
+			logger.Error("process-path catalogue consumer stopped", "error", errdesc.Safe(err))
 		}
 	}()
 	return loadedCatalogue{catalogue: kafkaCatalogue, kafka: kafkaCatalogue, wait: catalogueWaiter(kafkaCatalogue, logger), done: done}, nil

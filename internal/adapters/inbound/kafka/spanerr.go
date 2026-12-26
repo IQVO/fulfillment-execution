@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"regexp"
 
+	"github.com/claudioed/fulfillment-execution/internal/application/errdesc"
+
 	"github.com/jackc/pgx/v5/pgconn"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
@@ -32,7 +34,7 @@ func describe(err error) string {
 	case errors.Is(err, errPayloadContract):
 		return errPayloadContract.Error()
 	default:
-		return err.Error()
+		return errdesc.Safe(err)
 	}
 }
 

@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/claudioed/fulfillment-execution/internal/application/errdesc"
+
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/codes"
 
@@ -164,7 +166,7 @@ func (r runner) runMain(ctx context.Context, lookup lookupFunc) int {
 	cfg, err := loadConfig(lookup)
 	var code int
 	if err != nil {
-		r.logger.ErrorContext(ctx, "sweep: invalid configuration", "error", err)
+		r.logger.ErrorContext(ctx, "sweep: invalid configuration", "error", errdesc.Safe(err))
 		code = exitConfig
 	} else {
 		code = r.sweep(ctx, cfg)
@@ -279,12 +281,12 @@ func (r runner) quitSidecar(ctx context.Context, url string) {
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, http.NoBody)
 	if err != nil {
-		r.logger.WarnContext(ctx, "sweep: invalid sidecar quit URL", "url", url, "error", err)
+		r.logger.WarnContext(ctx, "sweep: invalid sidecar quit URL", "url", url, "error", errdesc.Safe(err))
 		return
 	}
 	resp, err := r.client.Do(req)
 	if err != nil {
-		r.logger.DebugContext(ctx, "sweep: sidecar quit not delivered (no sidecar?)", "url", url, "error", err)
+		r.logger.DebugContext(ctx, "sweep: sidecar quit not delivered (no sidecar?)", "url", url, "error", errdesc.Safe(err))
 		return
 	}
 	_ = resp.Body.Close()
