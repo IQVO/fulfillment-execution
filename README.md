@@ -259,6 +259,7 @@ curl localhost:8093/.well-known/agent-card.json
 | `INVENTORY_STORAGE_BASE_URL` | (required) | Base URL of inventory-storage; completing a `BREAK_CASE` task calls `POST /containers/{lpn}/case-breaks` on it; boot error when unset |
 | `PICK_BATCH_MODE` | `off` | Pick-batching gate ([ADR-0063](docs/docs/adr/0063-work-batches-formed-at-assignment-behind-a-mode-gate.md)): `off`, `shadow` or `on`; only `on` forms work batches (otherwise `503 batch-mode-off`); any other value is a boot error. `PICK_BATCH_MAXIMUM` (default `4`) caps a batch |
 | `FACILITY_LAYOUT_CONSUMER_GROUP` | (unset) | Stable consumer group of the consumer of facility-layout's `warehouse.facility.events` that fills the layout copy ([ADR-0073](docs/docs/adr/0073-facility-layout-facts-are-copied-locally-to-derive-equipment-needs.md)); required (boot error when unset) while `EQUIPMENT_REQUIREMENTS` is `shadow` or `on`, unused with the default `off`, which starts no such consumer (chart: `fulfillment-execution-facility-layout`) |
+| `EQUIPMENT_WAIT_GRACE` | `5m` | How long the equipment wait sweep must have seen a Pending task waiting for equipment nobody at its site holds before it reports it ([ADR-0077](docs/docs/adr/0077-a-task-waiting-for-equipment-nobody-holds-is-reported-once-by-a-sweep.md)); a positive Go duration, read in every mode (a typo fails the boot naming the variable), used only with `EQUIPMENT_REQUIREMENTS` `shadow` or `on` |
 | `EQUIPMENT_CONSUMER_GROUP` | (unset) | Stable consumer group of the consumer of equipment-management's `warehouse.equipment-management.events` that fills the equipment copy the claim reads ([ADR-0074](docs/docs/adr/0074-equipment-sessions-and-unit-status-are-copied-locally-to-grant-station-capabilities.md)); required (boot error when unset) while `EQUIPMENT_REQUIREMENTS` is `shadow` or `on`, unused with the default `off`, which starts no such consumer (chart: `fulfillment-execution-equipment`) |
 | `MATERIAL_FLOW_CONTROL_MODE` | `off` | The relationship-1 edge to material-flow-control ([ADR-0067](docs/docs/adr/0067-fulfillment-execution-requests-container-transports-from-material-flow-control.md)): `off` never calls MFC and starts no consumer or dispatcher (tasks behave as before); `http` requests container transports and applies MFC's facts. `permissive` and anything else is a boot error |
 | `MATERIAL_FLOW_CONTROL_BASE_URL` | (unset) | MFC REST base URL; required, as an http(s) URL with a host, when the mode is `http` (chart: `http://material-flow-control.warehouse-systems.svc.cluster.local`) |
@@ -387,6 +388,7 @@ implementation for Go. The feature files live under `features/`:
 | `features/claim_requires_equipment.feature` | `EQUIPMENT_REQUIREMENTS` on: a task whose equipment needs the occupant does not hold gets `409 equipment-required` (RETRYABLE, clears on sign-on, grants follow the occupant, work-batches too); off and shadow keep `no-claimable-task` (ADR 0072) |
 | `features/claim_with_equipment_events.feature` | The real equipment-management consumer feeds the copy the claim reads: a sign-on lets the occupant claim equipment work (the producer publishes `access:LIFT_HIGH`, the string a task derives), another occupant, a sign-off, a unit out of service or not usable do not, a claim before the event is refused and succeeds after it, tomorrow's sign-on is a new session, an old status changes nothing, shadow never refuses (ADR 0074) |
 | `features/lease_release_on_equipment_loss.feature` | A sign-off or a unit leaving service returns the leased Task that needed that equipment to the pool, in the same step as the equipment event, with `TaskLeaseReleased` and `TaskAvailable`; a Task needing nothing, or whose need a second unit still meets, keeps its lease; `shadow` only counts; a redelivered sign-off releases once (ADR-0076) |
+| `features/equipment_wait_sweep.feature` | `POST /equipment-wait-sweeps` through the real route and the real equipment consumer: the first pass only notes a Pending task whose equipment nobody at its site holds, the report (`TaskWaitingForEquipment`, once per wait episode) comes after the grace, a covering truck, a claim or a release end the episode, a union of two trucks hides the wait (the stated limit), shadow only counts, off is a no-op (ADR 0077) |
 | `features/claim_derived_need_published_grant.feature` | The whole path with nothing hand-written: the need derived from facility-layout's access class and the grant published by equipment-management are the same `access:LIFT_HIGH`, so the sign-on satisfies the claim; a sign-on without the class does not (ADR 0074) |
 | `features/equipment_needs_at_creation.feature` | `EQUIPMENT_REQUIREMENTS` on, shadow, off at creation: a released replenishment, relocation, pick or case break gets the `access:` and `hu:` needs of its aisle level and slot stamped once (shadow only counts), a missing profile means none, a read error fails the release until the copy reads again, a profile declared later does not change an existing task (ADR 0072) |
 | `features/lease.feature` | Lease renewal before expiry, and lease expiry returning a Task to the pool |
@@ -573,11 +575,12 @@ curl -s localhost:8080/queues/PICK/depth
 curl -sX POST -H "Idempotency-Key: $(uuidgen)" localhost:8080/task-lease-expirations
 ```
 
-Nothing in the service calls this (or `POST /cpt-miss-sweeps`) on a
-timer. In Kubernetes the Helm chart runs both as `CronJob`s, **on by default**
-(`sweeps.enabled: true`; `expire-leases` every minute, `sweep-cpt-misses` every
-5 minutes; override via `sweeps.expireLeases.schedule` /
-`sweeps.cptMisses.schedule`; `concurrencyPolicy: Forbid`; ADR-0037). Set
+Nothing in the service calls this (or `POST /cpt-miss-sweeps` or
+`POST /equipment-wait-sweeps`) on a timer. In Kubernetes the Helm chart runs
+all three as `CronJob`s, **on by default**
+(`sweeps.enabled: true`; `expire-leases` every minute, `sweep-cpt-misses` and
+`equipment-waits` every 5 minutes; override via `sweeps.expireLeases.schedule` /
+`sweeps.cptMisses.schedule` / `sweeps.equipmentWaits.schedule`; `concurrencyPolicy: Forbid`; ADR-0037). Set
 `sweeps.enabled=false` if an external caller drives the endpoints instead.
 `sweep-cpt-misses` re-publishes `TaskCPTMissed` for every overdue task on every
 pass, so `TaskCPTMissed` volume scales with that cadence — keep it coarse.
@@ -613,6 +616,7 @@ are kept in a two-way 1:1 match (19 operations) by
 | `GET` | `/capacity/{capability}` | `GetInstalledCapacity` |
 | `POST` | `/task-lease-expirations` | `ExpireLeases` |
 | `POST` | `/cpt-miss-sweeps` | `SweepCPTMisses` |
+| `POST` | `/equipment-wait-sweeps` | `SweepEquipmentWaits` |
 | `POST` | `/rebin/arrivals` | `ArriveAtRebin` |
 | `GET` | `/healthz` | liveness |
 | `GET` | `/readyz` | readiness |
