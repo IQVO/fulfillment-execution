@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/claudioed/fulfillment-execution/internal/application/errdesc"
+
 	"github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/a2aproject/a2a-go/v2/a2asrv"
 	"go.opentelemetry.io/otel"
@@ -347,7 +349,7 @@ func problemFromUseCase(err error) *problem {
 			return &problem{Type: problemTypeBase + c.slug, Title: c.title, Detail: err.Error(), Status: c.status}
 		}
 	}
-	slog.Error("a2a skill failed", "error", logReplacer.Replace(err.Error()))
+	slog.Error("a2a skill failed", "error", logReplacer.Replace(errdesc.Safe(err)))
 	return &problem{Type: problemTypeBase + "internal-error", Title: "Internal server error", Detail: "the skill failed; see server logs (trace id in the response metadata)", Status: 500}
 }
 

@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/claudioed/fulfillment-execution/internal/application/errdesc"
+
 	"github.com/claudioed/fulfillment-execution/internal/application/ports"
 	"github.com/claudioed/fulfillment-execution/internal/domain/shared"
 	"github.com/claudioed/fulfillment-execution/internal/domain/task"
@@ -91,7 +93,7 @@ func (uc *DispatchTransport) quarantine(ctx context.Context, cmd ports.Transport
 	spent := !now.Before(cmd.CreatedAt.Add(uc.Config.Retry.AttemptDeadline))
 	transportLogger(uc.Logger).ErrorContext(ctx, "transport command failed to dispatch, quarantined",
 		"command_id", logSafe(cmd.ID), "task_id", logSafe(cmd.TaskID), "kind", string(cmd.Kind),
-		"attempts", cmd.Attempts+1, "closed", spent, "error", logSafe(cause.Error()))
+		"attempts", cmd.Attempts+1, "closed", spent, "error", logSafe(errdesc.Safe(cause)))
 	if spent && cmd.Kind == ports.TransportCommandRequest {
 		if err := atomically(ctx, uc.UnitOfWork, func(ctx context.Context) error { return uc.exhaustRow(ctx, cmd, now, cause) }); err == nil {
 			return nil
@@ -130,7 +132,7 @@ func (uc *DispatchTransport) exhaustRow(ctx context.Context, cmd ports.Transport
 		// The task row is unreadable (the usual poison): the aggregate can not
 		// be moved, but the operators are still told, from the row alone.
 		_, attempt, _ := parseTransportRequestID(cmd.Payload.RequestID)
-		detail := logSafe(cause.Error() + "; task unreadable: " + readErr.Error())
+		detail := logSafe(errdesc.Safe(cause) + "; task unreadable: " + errdesc.Safe(readErr))
 		return uc.Publisher.Publish(ctx, shared.NewTaskTransportExhausted(shared.TaskId(cmd.TaskID), "", cmd.Payload.ContainerID,
 			attempt, cmd.Payload.RequestID, reasonDispatchFailed, detail, now))
 	}
@@ -143,7 +145,7 @@ func (uc *DispatchTransport) exhaustRow(ctx context.Context, cmd ports.Transport
 		}
 		return err
 	}
-	return uc.saga().stall(ctx, t, TransportAction{Kind: Stall, Reason: reasonDispatchFailed, Detail: logSafe(cause.Error())}, now)
+	return uc.saga().stall(ctx, t, TransportAction{Kind: Stall, Reason: reasonDispatchFailed, Detail: logSafe(errdesc.Safe(cause))}, now)
 }
 
 func (uc *DispatchTransport) saga() *transportSaga {

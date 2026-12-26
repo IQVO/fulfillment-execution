@@ -4,6 +4,8 @@ import (
 	"context"
 	"log/slog"
 	"time"
+
+	"github.com/claudioed/fulfillment-execution/internal/application/errdesc"
 )
 
 // transportPass is one dispatcher pass (usecases.DispatchTransport.RunOnce).
@@ -68,7 +70,7 @@ func drainTransport(ctx context.Context, pass transportPass, logger *slog.Logger
 	for ctx.Err() == nil {
 		n, err := pass.RunOnce(ctx)
 		if err != nil && ctx.Err() == nil {
-			logger.Error("transport dispatch pass failed", "processed", n, "error", err)
+			logger.Error("transport dispatch pass failed", "processed", n, "error", errdesc.Safe(err))
 		}
 		if n == 0 {
 			if err != nil {

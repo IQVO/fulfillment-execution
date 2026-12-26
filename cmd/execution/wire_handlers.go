@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/claudioed/fulfillment-execution/internal/application/errdesc"
+
 	inboundhttp "github.com/claudioed/fulfillment-execution/internal/adapters/inbound/http"
 	inboundkafka "github.com/claudioed/fulfillment-execution/internal/adapters/inbound/kafka"
 	outbounda2a "github.com/claudioed/fulfillment-execution/internal/adapters/outbound/a2a"
@@ -53,7 +55,7 @@ type outboundLookups struct {
 func buildOutboundLookups(classification ports.ProductClassificationLookup, packs ports.PackViewLookup, inventoryStorageURL string, logger *slog.Logger) outboundLookups {
 	circuitBreakerMetrics, cbmErr := observability.NewCircuitBreakerMetrics()
 	if cbmErr != nil {
-		logger.Warn("circuit breaker metrics unavailable; breakers will run without the circuit_breaker.state gauge", "error", cbmErr)
+		logger.Warn("circuit breaker metrics unavailable; breakers will run without the circuit_breaker.state gauge", "error", errdesc.Safe(cbmErr))
 	}
 	return outboundLookups{
 		classification: classification,
@@ -157,7 +159,7 @@ func startWorkReleasedConsumer(consumer *inboundkafka.Consumer, ctx context.Cont
 		defer close(consumerDone)
 		logger.Info("kafka consumer starting", "topic", workReleasedTopic, "brokers", brokers)
 		if err := consumer.Run(ctx); err != nil {
-			logger.Error("kafka consumer stopped", "error", err)
+			logger.Error("kafka consumer stopped", "error", errdesc.Safe(err))
 		}
 	}()
 	return consumerDone

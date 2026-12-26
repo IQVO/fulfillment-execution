@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/claudioed/fulfillment-execution/internal/application/errdesc"
+
 	inboundkafka "github.com/claudioed/fulfillment-execution/internal/adapters/inbound/kafka"
 	"github.com/claudioed/fulfillment-execution/internal/adapters/outbound/productclassificationcopy"
 	"github.com/claudioed/fulfillment-execution/internal/application/ports"
@@ -111,7 +113,7 @@ func startProductClassifiedConsumer(consumer *inboundkafka.ProductClassifiedCons
 		defer close(done)
 		logger.Info("product classification consumer starting", "topic", inboundkafka.ProductMasterTopic)
 		if err := consumer.Run(ctx); err != nil {
-			logger.Error("product classification consumer stopped", "error", err)
+			logger.Error("product classification consumer stopped", "error", errdesc.Safe(err))
 		}
 	}()
 	return done

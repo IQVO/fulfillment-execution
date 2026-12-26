@@ -17,6 +17,8 @@ import (
 	"os"
 	"strings"
 
+	"github.com/claudioed/fulfillment-execution/internal/application/errdesc"
+
 	"go.opentelemetry.io/contrib/instrumentation/runtime"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc"
@@ -122,7 +124,7 @@ func Setup(ctx context.Context, serviceName, serviceVersion, otlpEndpoint string
 	// the structured logger instead of the stdlib default, so telemetry
 	// problems are as greppable as everything else this service logs.
 	otel.SetErrorHandler(otel.ErrorHandlerFunc(func(err error) {
-		slog.Warn("opentelemetry error", "error", err)
+		slog.Warn("opentelemetry error", "error", errdesc.Safe(err))
 	}))
 
 	otel.SetTracerProvider(tracerProvider)
