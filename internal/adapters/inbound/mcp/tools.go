@@ -7,10 +7,6 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/codes"
-	"go.opentelemetry.io/otel/trace"
 
 	"github.com/claudioed/fulfillment-execution/internal/application/usecases"
 	"github.com/claudioed/fulfillment-execution/internal/domain/shared"
@@ -296,25 +292,18 @@ func (d Deps) registerTools(server *mcp.Server) {
 }
 
 // addTool registers one tool. It centralises the cross-cutting concern
-// every tool shares: a span per call, and mapping a handler error onto
-// the span before returning it.
+// every tool shares: its name joins the set traceToolCalls may put in a
+// span name.
 func addTool[In, Out any](
 	server *mcp.Server,
 	tool *mcp.Tool,
 	handle func(context.Context, In) (Out, error),
 ) {
+	registeredTools.Store(tool.Name, struct{}{})
 	mcp.AddTool(server, tool, func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
 		var zero Out
-		ctx, span := otel.Tracer(tracerName).Start(ctx, "mcp.tool "+tool.Name,
-			trace.WithAttributes(
-				attribute.String("mcp.tool.name", tool.Name),
-			),
-		)
-		defer span.End()
-
 		out, err := handle(ctx, in)
 		if err != nil {
-			span.SetStatus(codes.Error, err.Error())
 			return nil, zero, err
 		}
 		return nil, out, nil

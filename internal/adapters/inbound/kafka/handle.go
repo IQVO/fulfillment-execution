@@ -8,7 +8,6 @@ import (
 
 	kafkago "github.com/segmentio/kafka-go"
 	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/codes"
 	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
 	"go.opentelemetry.io/otel/trace"
 
@@ -51,15 +50,13 @@ func handleConsumedEvent[T any](ctx context.Context, msg kafkago.Message, logger
 			"topic", msg.Topic, "partition", msg.Partition, "offset", msg.Offset, "error", sanitizeErr(err))
 		return nil
 	case err != nil:
-		return err
+		return failSpan(span, err)
 	case !ok:
 		return nil
 	}
 
 	if err := apply(ctx, req); err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
-		return fmt.Errorf("kafka: apply %s %s: %w", applyWhat, idOf(req), err)
+		return failSpan(span, fmt.Errorf("kafka: apply %s %s: %w", applyWhat, idOf(req), err))
 	}
 	return nil
 }

@@ -126,9 +126,9 @@ func storedTraceparent(t *testing.T, ctx context.Context, pool *pgxpool.Pool, ev
 
 // TestOutboxTrace_TraceparentCrossesTheOutboxToKafka: a use case runs inside
 // a request span; the outbox row stores that span's traceparent; the relay
-// (a later pass, no span of its own) sends it as a Kafka header; and a
-// consumer extracting it the way this repo's consumers do
-// (observability.ExtractKafkaTrace) lands on the request's trace and span.
+// publishes under a producer span parented to it; and a consumer extracting
+// the header the way this repo's consumers do
+// (observability.ExtractKafkaTrace) lands on the request's trace.
 func TestOutboxTrace_TraceparentCrossesTheOutboxToKafka(t *testing.T) {
 	tracer := installW3CTracing(t)
 	s := newOutboxStack(t)
@@ -160,17 +160,18 @@ func TestOutboxTrace_TraceparentCrossesTheOutboxToKafka(t *testing.T) {
 	}
 
 	msg := readOneMessage(t, ctx, brokers, outboundkafka.AnalyticsTopic)
+	// The relay publishes under its own producer span on the stored trace.
 	got, ok := headerValue(msg.Headers, "traceparent")
-	if !ok || got != wantTraceparent {
-		t.Fatalf("Kafka traceparent = %q (present=%v), want %q", got, ok, wantTraceparent)
+	if !ok || got == wantTraceparent {
+		t.Fatalf("Kafka traceparent = %q (present=%v), want the publish span's, not %q", got, ok, wantTraceparent)
 	}
 	if ct, _ := headerValue(msg.Headers, "content-type"); ct == "" {
 		t.Fatalf("content-type header lost on the outbox path: %+v", msg.Headers)
 	}
 
 	parent := trace.SpanContextFromContext(observability.ExtractKafkaTrace(context.Background(), msg.Headers))
-	if parent.TraceID() != want.TraceID() || parent.SpanID() != want.SpanID() || !parent.IsRemote() {
-		t.Fatalf("consumer would parent on %s/%s (remote=%v), want the request span %s/%s",
+	if parent.TraceID() != want.TraceID() || !parent.IsRemote() {
+		t.Fatalf("consumer would parent on %s/%s (remote=%v), want the request trace %s (request span %s)",
 			parent.TraceID(), parent.SpanID(), parent.IsRemote(), want.TraceID(), want.SpanID())
 	}
 }

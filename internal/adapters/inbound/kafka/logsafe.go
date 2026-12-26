@@ -18,5 +18,5 @@ func sanitizeErr(err error) string {
 	if err == nil {
 		return ""
 	}
-	return sanitizeLog(err.Error())
+	return sanitizeLog(describe(err))
 }

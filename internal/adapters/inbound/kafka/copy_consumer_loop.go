@@ -94,7 +94,7 @@ func (c *copyConsumerLoop) handleUntilDone(ctx context.Context, msg kafkago.Mess
 			return false
 		}
 		wait := policy.NextBackOff()
-		c.logger.ErrorContext(ctx, c.failure,
+		c.logger.ErrorContext(spanContextOf(ctx, err), c.failure,
 			"topic", msg.Topic, "partition", msg.Partition, "offset", msg.Offset, "retry_in", wait.String(), "error", sanitizeErr(err))
 		select {
 		case <-ctx.Done():

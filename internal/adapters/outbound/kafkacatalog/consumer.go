@@ -33,6 +33,13 @@ import (
 	"sync"
 	"time"
 
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/codes"
+	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
+	"go.opentelemetry.io/otel/trace"
+
+	"github.com/claudioed/fulfillment-execution/internal/observability"
+
 	kafkago "github.com/segmentio/kafka-go"
 
 	"github.com/claudioed/fulfillment-execution/internal/adapters/kafka/cloudevents"
@@ -336,7 +343,7 @@ func (c *Consumer) Run(ctx context.Context) error {
 			}
 			return err
 		}
-		if err := c.handle(msg); err != nil {
+		if ctx, err := c.consume(ctx, msg); err != nil {
 			level := slog.LevelError
 			if errors.Is(err, cloudevents.ErrNotCloudEvent) {
 				level = slog.LevelWarn
@@ -346,6 +353,29 @@ func (c *Consumer) Run(ctx context.Context) error {
 		}
 		c.checkReady(msg)
 	}
+}
+
+// consume handles msg inside a CONSUMER span on the producer's trace and
+// returns the span context so the failure line carries its trace_id.
+func (c *Consumer) consume(ctx context.Context, msg kafkago.Message) (context.Context, error) {
+	ctx, span := otel.Tracer(observability.InstrumentationName).Start(
+		observability.ExtractKafkaTrace(ctx, msg.Headers),
+		"kafka.consume "+msg.Topic,
+		trace.WithSpanKind(trace.SpanKindConsumer),
+		trace.WithAttributes(
+			semconv.MessagingSystemKafka,
+			semconv.MessagingDestinationName(msg.Topic),
+			semconv.MessagingOperationName("process"),
+		),
+	)
+	defer span.End()
+	err := c.handle(msg)
+	if err != nil {
+		// Decode errors from cloudevents never quote the payload.
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+	}
+	return ctx, err
 }
 
 func (c *Consumer) checkReady(msg kafkago.Message) {
@@ -379,13 +409,13 @@ func (c *Consumer) handle(msg kafkago.Message) error {
 	switch e.Type() {
 	case TypeProcessPathCreated, TypeProcessPathUpdated:
 		var data pathData
-		if err := e.DataAs(&data); err != nil {
+		if err := cloudevents.DataAs(e, &data); err != nil {
 			return fmt.Errorf("kafkacatalog: decode %s data: %w", e.Type(), err)
 		}
 		c.applyUpsert(data)
 	case TypeProcessPathDeactivated:
 		var data pathData
-		if err := e.DataAs(&data); err != nil {
+		if err := cloudevents.DataAs(e, &data); err != nil {
 			return fmt.Errorf("kafkacatalog: decode %s data: %w", e.Type(), err)
 		}
 		c.applyDeactivated(data.PathId)

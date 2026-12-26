@@ -189,7 +189,7 @@ func (c *ProductClassifiedConsumer) handleUntilDone(ctx context.Context, msg kaf
 			return false
 		}
 		wait := policy.NextBackOff()
-		c.logger.ErrorContext(ctx, "applying ProductClassified failed; retrying the same message",
+		c.logger.ErrorContext(spanContextOf(ctx, err), "applying ProductClassified failed; retrying the same message",
 			"topic", msg.Topic, "partition", msg.Partition, "offset", msg.Offset, "retry_in", wait.String(), "error", sanitizeErr(err))
 		select {
 		case <-ctx.Done():
@@ -223,7 +223,7 @@ func decodeProductClassified(raw []byte) (usecases.ProductClassifiedRequest, boo
 		return usecases.ProductClassifiedRequest{}, false, nil
 	}
 	var data ProductClassifiedData
-	if err := e.DataAs(&data); err != nil {
+	if err := cloudevents.DataAs(e, &data); err != nil {
 		return usecases.ProductClassifiedRequest{}, false, fmt.Errorf("%w: event %s: %w", ErrInvalidProductClassified, e.ID(), err)
 	}
 	if data.SKU == "" {

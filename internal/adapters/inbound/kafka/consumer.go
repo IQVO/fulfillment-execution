@@ -154,6 +154,7 @@ func (c *Consumer) settle(ctx context.Context, msg kafkago.Message) bool {
 	if ctx.Err() != nil {
 		return false
 	}
+	ctx = spanContextOf(ctx, err)
 	if errors.Is(err, cloudevents.ErrNotCloudEvent) {
 		// Deterministic poison message (not a valid CloudEvents
 		// 1.0 event, e.g. the retired flat envelope): never
@@ -181,19 +182,35 @@ func (c *Consumer) SendToDeadLetter(ctx context.Context, msg kafkago.Message, ca
 	}
 	headers := append([]kafkago.Header{}, msg.Headers...)
 	headers = append(headers,
-		kafkago.Header{Key: "x-dlq-error", Value: []byte(cause.Error())},
+		kafkago.Header{Key: "x-dlq-error", Value: []byte(deadLetterReason(cause))},
 		kafkago.Header{Key: "x-dlq-original-topic", Value: []byte(msg.Topic)},
 		kafkago.Header{Key: "x-dlq-original-partition", Value: []byte(strconv.Itoa(msg.Partition))},
 		kafkago.Header{Key: "x-dlq-original-offset", Value: []byte(strconv.FormatInt(msg.Offset, 10))},
 		kafkago.Header{Key: "x-dlq-failed-at", Value: []byte(time.Now().UTC().Format(time.RFC3339Nano))},
 	)
+	// The dead letter is a published message: its own producer span, parented
+	// to the failed consume span, replaces the inbound traceparent.
+	dlqTopic := DeadLetterTopic(msg.Topic)
+	ctx, span := otel.Tracer(observability.InstrumentationName).Start(spanContextOf(ctx, cause),
+		"kafka.publish "+dlqTopic,
+		trace.WithSpanKind(trace.SpanKindProducer),
+		trace.WithAttributes(
+			semconv.MessagingSystemKafka,
+			semconv.MessagingDestinationName(dlqTopic),
+			semconv.MessagingOperationName("publish"),
+		),
+	)
+	defer span.End()
+	observability.InjectKafkaTrace(ctx, &headers)
 	dlqMsg := kafkago.Message{
-		Topic:   DeadLetterTopic(msg.Topic),
+		Topic:   dlqTopic,
 		Key:     msg.Key,
 		Value:   msg.Value,
 		Headers: headers,
 	}
 	if err := c.DeadLetter.WriteMessages(ctx, dlqMsg); err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "dead-letter publish failed")
 		c.Logger.ErrorContext(ctx, "failed to publish message to dead-letter topic",
 			"dlq_topic", dlqMsg.Topic, "original_error", sanitizeErr(cause), "dlq_error", sanitizeErr(err))
 	}
@@ -241,9 +258,7 @@ func (c *Consumer) Handle(ctx context.Context, msg kafkago.Message) error {
 	defer span.End()
 
 	if err := c.handleMessageWithRetry(ctx, msg.Value); err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
-		return err
+		return failSpan(span, err)
 	}
 	return nil
 }
@@ -280,7 +295,7 @@ func (c *Consumer) handleMessageWithRetry(ctx context.Context, raw []byte) error
 		// an unknown work_kind, an invalid relocation move): like an
 		// unknown path_id, retrying can never fix it. Returned as a
 		// permanent error, so Run dead-letters it.
-		return rerr
+		return contractError{rerr}
 	}
 
 	return backoff.Retry(func() error {

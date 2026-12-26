@@ -364,7 +364,7 @@ func TestClassifyStatusBoundaries(t *testing.T) {
 		{499, false, false}, {500, false, true}, {503, false, true},
 	}
 	for _, c := range cases {
-		err := classifyStatus(c.status, nil)
+		err := classifyStatus(c.status)
 		if (err == nil) != c.ok {
 			t.Errorf("status %d: ok = %v, want %v", c.status, err == nil, c.ok)
 			continue

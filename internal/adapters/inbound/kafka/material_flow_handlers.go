@@ -8,7 +8,6 @@ import (
 
 	kafkago "github.com/segmentio/kafka-go"
 	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/codes"
 	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
 	"go.opentelemetry.io/otel/trace"
 
@@ -62,18 +61,14 @@ func (c *MaterialFlowConsumer) Handle(ctx context.Context, msg kafkago.Message) 
 
 	fact, ok, err := decodeMaterialFlowFact(msg.Value)
 	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
-		return err
+		return failSpan(span, err)
 	}
 	if !ok {
 		c.logSkippedType(ctx, msg)
 		return nil
 	}
 	if err := c.apply.Execute(ctx, fact); err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
-		return fmt.Errorf("kafka: apply %s %s: %w", fact.Kind, sanitizeLog(fact.EventID), err)
+		return failSpan(span, fmt.Errorf("kafka: apply %s %s: %w", fact.Kind, sanitizeLog(fact.EventID), err))
 	}
 	return nil
 }

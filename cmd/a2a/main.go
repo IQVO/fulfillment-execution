@@ -273,6 +273,9 @@ func buildStorage(ctx context.Context, databaseURL, migrationsDatabaseURL, migra
 		pool.Close()
 		return storage{}, noop, err
 	}
+	if err := postgres.RecordPoolStats(pool); err != nil {
+		logger.Error("pgxpool metrics unavailable", "error", err)
+	}
 	return storage{
 		tasks:    postgres.NewTaskRepo(pool),
 		stations: postgres.NewStationRepo(pool),

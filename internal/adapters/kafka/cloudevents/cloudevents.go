@@ -95,13 +95,13 @@ func ContentTypeHeader() kafkago.Header {
 func Decode(value []byte) (ce.Event, error) {
 	var e ce.Event
 	if err := unmarshalEnvelope(value, &e); err != nil {
-		return ce.Event{}, fmt.Errorf("%w: %w", ErrNotCloudEvent, err)
+		return ce.Event{}, fmt.Errorf("%w: %s", ErrNotCloudEvent, describeJSONError(err))
 	}
 	if e.SpecVersion() != SpecVersion {
-		return ce.Event{}, fmt.Errorf("%w: specversion %q", ErrNotCloudEvent, e.SpecVersion())
+		return ce.Event{}, fmt.Errorf("%w: unsupported specversion", ErrNotCloudEvent)
 	}
 	if err := e.Validate(); err != nil {
-		return ce.Event{}, fmt.Errorf("%w: %w", ErrNotCloudEvent, err)
+		return ce.Event{}, fmt.Errorf("%w: invalid envelope attributes", ErrNotCloudEvent)
 	}
 	return e, nil
 }
