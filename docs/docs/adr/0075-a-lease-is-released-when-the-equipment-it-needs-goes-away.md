@@ -122,7 +122,7 @@ What the code looks like at this step, checked against `develop`:
 10. **The rollout gate.** `EQUIPMENT_REQUIREMENTS=off` builds nothing (the consumer is not even built, so
     nothing calls the release). `shadow` computes the release and applies none of it: it counts each task that
     `on` would have released in `fulfillment.equipment.releases_would_apply` (attributes `task.type` and
-    `release.reason`) and logs it at DEBUG with every external value passed through `logSafe`. `on` releases and
+    `release.reason`) and logs it at DEBUG with every external value passed through `logSafe`. A failure of that computation under `shadow` is logged at WARN and never fails the equipment event: the mode that only counts cannot stall the copy (a failed statement inside the Postgres transaction still fails it, like any database failure). `on` releases and
     counts `fulfillment.equipment.lease_releases` with the same attributes. No station, unit, occupant or task
     id is ever a metric attribute.
 11. **No consumer acts on it yet.** `TaskLeaseReleased` carries `x-no-consumer-reason` in the AsyncAPI document:
@@ -132,7 +132,7 @@ What the code looks like at this step, checked against `develop`:
 12. **Reads added.** `TaskRepo.FindClaimedByStation(stationId)` and, on the copy, a read of the stations that
     hold an open session on a unit and a read of a session's station (`ports.EquipmentSessions`), each in the
     in-memory and the Postgres adapter and in the one contract suite both pass. Migration 0032 adds
-    `idx_tasks_lease_station` on `tasks (lease_station_id)` (partial, for the claimed rows) and a partial index
+    `idx_tasks_lease_station` on `tasks (lease_station_id, id)` (partial, for the claimed rows, so a station's leased tasks come out in id order) and a partial index
     on open sessions by unit.
 
 ## Consequences

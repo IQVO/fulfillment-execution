@@ -443,3 +443,26 @@ func TestReleaseLeases_ShadowLogsStripLineBreaks(t *testing.T) {
 		}
 	}
 }
+
+// Under shadow a failing computation never fails the equipment event: it is
+// logged at WARN and the apply goes on. Under on the same failure is returned.
+func TestReleaseLeases_ShadowNeverFailsTheEventOnAFailedRead(t *testing.T) {
+	f := newRLFixture(usecases.EquipmentShadow)
+	rec := &logRecorder{}
+	f.uc.Logger = newRecordingLogger(rec)
+	f.signOn("s1", rlUnit1, rlStation, rlWho, rlLiftCaps)
+	f.leased("t1", rlStation, "access:LIFT_HIGH")
+	end := f.signOff("s1", rlUnit1, rlStation, rlWho, epoch)
+	f.uc.Sessions = failSessions{f.store}
+
+	if n, err := f.uc.Execute(f.ctx, usecases.LeaseReleaseTrigger{SessionEnded: &end}); err != nil || n != 0 {
+		t.Fatalf("shadow: %d %v, want 0 and no error", n, err)
+	}
+	if len(rec.lines) == 0 {
+		t.Fatal("the failure must be logged")
+	}
+	f.uc.Policy.Mode = usecases.EquipmentOn
+	if _, err := f.uc.Execute(f.ctx, usecases.LeaseReleaseTrigger{SessionEnded: &end}); !errors.Is(err, errRL) {
+		t.Fatalf("on: err = %v, want the failure", err)
+	}
+}

@@ -69,10 +69,24 @@ type candidate struct {
 
 // Execute releases what the trigger made uncovered and returns how many tasks
 // went back to the pool. Under shadow it returns 0 after counting.
+//
+// Under shadow nothing is changed, so a failure of the computation never fails
+// the equipment event: it is logged at WARN and the event applies (the policy
+// that only counts must not be able to stall the copy).
 func (uc *ReleaseLeasesWithoutEquipment) Execute(ctx context.Context, trig LeaseReleaseTrigger) (int, error) {
 	if !uc.Policy.active() || trig.none() {
 		return 0, nil
 	}
+	n, err := uc.execute(ctx, trig)
+	if err != nil && uc.Policy.Mode == EquipmentShadow {
+		uc.logger().WarnContext(ctx, "equipment release (shadow): could not compute what policy on would release; the event is applied anyway",
+			"error", logSafe(err.Error()))
+		return 0, nil
+	}
+	return n, err
+}
+
+func (uc *ReleaseLeasesWithoutEquipment) execute(ctx context.Context, trig LeaseReleaseTrigger) (int, error) {
 	now := uc.Clock.Now()
 	at := now
 	if trig.SessionEnded != nil && trig.SessionEnded.EndedAt.After(at) {
@@ -98,7 +112,7 @@ func (uc *ReleaseLeasesWithoutEquipment) Execute(ctx context.Context, trig Lease
 		uc.countWouldApply(ctx, cands)
 		return 0, nil
 	}
-	return uc.release(ctx, cands)
+	return uc.release(ctx, cands, now)
 }
 
 // affected is a station and why it is looked at.
@@ -195,7 +209,7 @@ func (uc *ReleaseLeasesWithoutEquipment) needsMissing(t *task.Task, held shared.
 
 // release locks every candidate in ascending id order, then returns each
 // still-leased one to the pool, detaches its batch member and publishes.
-func (uc *ReleaseLeasesWithoutEquipment) release(ctx context.Context, cands []candidate) (int, error) {
+func (uc *ReleaseLeasesWithoutEquipment) release(ctx context.Context, cands []candidate, now time.Time) (int, error) {
 	locks := newOrderedTaskLocks(uc.Tasks)
 	locked := make([]*task.Task, len(cands))
 	for i, c := range cands {
@@ -205,7 +219,6 @@ func (uc *ReleaseLeasesWithoutEquipment) release(ctx context.Context, cands []ca
 		}
 		locked[i] = t
 	}
-	now := uc.Clock.Now()
 	released := 0
 	for i, c := range cands {
 		t := locked[i]
