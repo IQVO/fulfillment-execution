@@ -113,7 +113,7 @@ type TransferDetails struct {
 // exact (case-sensitive): every writer persists the canonical constant.
 func ParseType(value string) (Type, error) {
 	switch Type(value) {
-	case Pick, Pack, Slam, Rebin, Dispatch, Arrival, Relocate, Replenish, BreakCase:
+	case Pick, Pack, Slam, Rebin, Dispatch, Arrival, Relocate, Replenish, BreakCase, Count:
 		return Type(value), nil
 	default:
 		return "", ErrUnknownType
@@ -235,6 +235,10 @@ type Task struct {
 	// shortage is the accepted short-pick report of a SHORTED task (ADR
 	// 0080); nil for every other task.
 	shortage *PickShortage
+	// count is the bin count a COUNT task executes and countedQuantity what
+	// the operator reported (ADR 0081); nil for every other task.
+	count           *CountWork
+	countedQuantity *int
 	// wait is the task's current equipment wait episode (ADR 0079): empty
 	// unless the stall sweep saw the task waiting for equipment nobody holds.
 	wait equipmentWait

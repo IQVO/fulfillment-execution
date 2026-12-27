@@ -16,6 +16,7 @@
 //	TASK_INTERLEAVING_CONSUMER_GROUP       stable group of the InterleavingHintIssued consumer (REQUIRED)
 //	PRODUCT_CLASSIFICATION_MODE            kafka (default); permissive/off/http are boot errors
 //	TASK_INTERLEAVING_MODE                 kafka (default); permissive/off are boot errors
+//	COUNT_TASKS_MODE                       off (default) | on — COUNT tasks from released work (ADR 0081)
 //	PICK_BATCH_MODE                        off (default) | shadow | on — the pick-batching
 //	                                       rollout gate (ADR 0063); anything else is a boot
 //	                                       error. PICK_BATCH_MAXIMUM (default 4) is the D4
@@ -188,7 +189,7 @@ func run(ctx context.Context) error {
 		Catalogue:  catalogue.catalogue,
 		UnitOfWork: storage.uow,
 		// The WorkReleased wire names a container, never a station (W0.3a).
-		PickStation: cfg.transport.pickStation,
+		PickStation: cfg.transport.pickStation, CountTasks: cfg.countTasks,
 	}, logger)
 	defer closeConsumer()
 

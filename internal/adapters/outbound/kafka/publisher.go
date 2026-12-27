@@ -107,6 +107,12 @@ type TaskCompletedData struct {
 	// inventory-storage applies the move as a RelocateStock with reason
 	// REPLENISHMENT and source_ref = request_ref (its ADR 0041).
 	RequestRef string `json:"request_ref,omitempty"`
+	// CountRef and CountedQuantity are the additive COUNT fields (ADR 0081),
+	// present only on a COUNT task's TaskCompleted, which also carries
+	// from_bin (the counted bin) and sku when one SKU was counted.
+	// counted_quantity is a pointer because 0 is an empty bin.
+	CountRef        string `json:"count_ref,omitempty"`
+	CountedQuantity *int   `json:"counted_quantity,omitempty"`
 	// BatchId and BatchSize are the additive pick-batching fields (ADR
 	// 0063): the work batch the completed PICK's task was a member of, and
 	// how many tasks that walk held. Omitted on every non-batched

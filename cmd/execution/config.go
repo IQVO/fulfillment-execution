@@ -28,6 +28,7 @@ type bootConfig struct {
 	// default "migrations", the directory the image ships).
 	migrationsPath    string
 	kafkaBrokers      []string
+	countTasks        bool
 	workReleasedGroup string
 	classification    classificationConfig
 	interleaving      interleavingConfig
@@ -130,6 +131,9 @@ func loadBootConfig(env func(string) string) (bootConfig, error) {
 	if cfg.equipment, err = loadEquipmentBootConfig(env); err != nil {
 		errs = append(errs, err)
 	}
+	// COUNT_TASKS_MODE (ADR 0081): off|on, default off; a typo fails the boot.
+	cfg.countTasks, err = parseCountTasksMode(env("COUNT_TASKS_MODE"))
+	errs = append(errs, err) // errors.Join drops a nil
 	if err := errors.Join(errs...); err != nil {
 		return bootConfig{}, fmt.Errorf("invalid configuration: %w", err)
 	}
@@ -162,4 +166,17 @@ func parseClaimRequiresCheckIn(v string) (bool, error) {
 		return false, nil
 	}
 	return true, fmt.Errorf("CLAIM_REQUIRES_CHECKIN: %q is not true or false", v)
+}
+
+// parseCountTasksMode reads COUNT_TASKS_MODE: unset or "off" refuses COUNT
+// work, "on" creates COUNT tasks (ADR 0081).
+func parseCountTasksMode(raw string) (bool, error) {
+	switch strings.TrimSpace(raw) {
+	case "", string(equipmentOff):
+		return false, nil
+	case "on":
+		return true, nil
+	default:
+		return false, fmt.Errorf("COUNT_TASKS_MODE: %q is not off or on", raw)
+	}
 }

@@ -128,6 +128,9 @@ func (t *Task) Complete(stationId shared.StationId, now time.Time) error {
 	if t.taskType == Replenish {
 		return ErrReplenishmentConfirmationRequired
 	}
+	if t.taskType == Count {
+		return ErrCountConfirmationRequired
+	}
 	if t.taskType == BreakCase {
 		return ErrCaseBreakCompletionRequired
 	}

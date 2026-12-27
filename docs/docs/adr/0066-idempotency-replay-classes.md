@@ -123,6 +123,8 @@ exactly one **replay class**, declared ON THE CATALOGUE ENTRY:
 | `not-relocation-task` | 422 | FINAL | |
 | `replenishment-confirmation-required` | 422 | FINAL | |
 | `invalid-replenishment-confirmation` | 422 | FINAL | |
+| `count-confirmation-required` | 422 | FINAL | |
+| `invalid-count-confirmation` | 422 | FINAL | |
 | `pick-shortage-not-a-pick-task` | 422 | FINAL | |
 | `pick-shortage-bin-required` | 422 | FINAL | |
 | `invalid-pick-shortage` | 422 | FINAL | |
