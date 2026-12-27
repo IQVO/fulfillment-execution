@@ -91,3 +91,12 @@ checks.positive_data_acceptance.expected-statuses = ["2xx", "400", "401", "403",
 include-operation-id = "formWorkBatch"
 checks.not_a_server_error.expected-statuses = ["2xx", "4xx", "5xx"]
 checks.positive_data_acceptance.expected-statuses = ["2xx", "4xx", "5xx"]
+
+# reportPickShortage (POST /tasks/{id}/pick-shortages): binId / sku are
+# required only when the task's pick plan does not name them, and must match
+# it when it does (ADR-0080). That depends on stored task state, which
+# OpenAPI 3.0.3 cannot express; the 422 is documented on the operation and the
+# rule is tested by the pick-shortage unit and HTTP tests.
+[[operations]]
+include-operation-id = "reportPickShortage"
+checks.positive_data_acceptance.expected-statuses = ["2xx", "401", "403", "404", "409", "422", "429", "5xx"]
