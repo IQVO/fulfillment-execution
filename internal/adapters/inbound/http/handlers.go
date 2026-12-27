@@ -90,6 +90,7 @@ func toTaskResponse(t *task.Task) taskResponse {
 	}
 	resp.Relocation = toRelocationResponse(t)
 	resp.Replenishment = toReplenishmentResponse(t)
+	resp.Count = toCountResponse(t)
 	resp.Transport = toTransportResponse(t)
 	return resp
 }

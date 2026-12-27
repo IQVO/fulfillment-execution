@@ -109,6 +109,7 @@ func rulesCatalogue() *pathcatalog.Catalogue {
 		{Id: "BREAK_CASE", MatchPrefix: "break", Direct: true, RequiredCapabilities: []string{"break"}},
 		{Id: "RELOCATE", MatchPrefix: "relocate", Direct: true, RequiredCapabilities: []string{"relocate"}},
 		{Id: "REPLENISH", MatchPrefix: "replenish", Direct: true, RequiredCapabilities: []string{"replenish"}},
+		{Id: "COUNT", MatchPrefix: "count", Direct: true, RequiredCapabilities: []string{"count"}},
 	})
 }
 
@@ -597,6 +598,7 @@ func (w *world) registerRulesSteps(sc *godog.ScenarioContext) {
 	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
 		w.rules = rulesState{}
 		w.w2.workConsumer.Apply.Catalogue = rulesCatalogue()
+		w.w2.workConsumer.Apply.CountTasks = true
 		// The harness leaves the pick-scan, case-break and work-request use
 		// cases unwired; wire them the way cmd/execution/wire_handlers.go
 		// does, against doubles, so the documented rules of those surfaces

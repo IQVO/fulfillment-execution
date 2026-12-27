@@ -101,6 +101,12 @@ func (uc *CreateTask) ExecuteCaseBreak(ctx context.Context, cpt shared.CPT, orde
 	return uc.save(ctx, task.NewCaseBreakTask(uc.NewId(), cpt, orderRef, required, brk), TransportInput{})
 }
 
+// ExecuteCount creates a COUNT task (ADR 0081), released by the WorkReleased
+// consumer on the COUNT path.
+func (uc *CreateTask) ExecuteCount(ctx context.Context, cpt shared.CPT, orderRef shared.OrderRef, required shared.CapabilitySet, work task.CountWork) (*task.Task, error) {
+	return uc.save(ctx, task.NewCountTask(uc.NewId(), cpt, orderRef, required, work), TransportInput{})
+}
+
 // ExecuteRelocation creates a RELOCATE task carrying the slot-plan move
 // (ADR 0047), released by the WorkReleased consumer on the RELOCATE path.
 func (uc *CreateTask) ExecuteRelocation(ctx context.Context, cpt shared.CPT, orderRef shared.OrderRef, required shared.CapabilitySet, move task.RelocationMove) (*task.Task, error) {

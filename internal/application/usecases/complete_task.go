@@ -2,6 +2,7 @@ package usecases
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/claudioed/fulfillment-execution/internal/application/ports"
@@ -170,22 +171,28 @@ func (uc *CompleteTask) completeBatchMember(ctx context.Context, locks *orderedT
 	return nil, nil
 }
 
-// completeAggregate routes the completion: a RELOCATE or REPLENISH task
-// takes the confirmation, any other task takes none.
+// completeAggregate routes the completion: a RELOCATE, REPLENISH or COUNT
+// task takes the confirmation, any other task takes none.
 func completeAggregate(t *task.Task, stationId shared.StationId, now time.Time, in task.RelocationConfirmation) error {
-	if t.Type() == task.Relocate && in.HasInput() {
+	if !in.HasInput() {
+		// A RELOCATE, REPLENISH or COUNT task is rejected by Complete
+		// itself (its ...ConfirmationRequired error, after the claim rules).
+		return t.Complete(stationId, now)
+	}
+	if t.Type() == task.Count {
+		return t.CompleteCount(stationId, now, in)
+	}
+	if in.CountedQuantity != nil {
+		return fmt.Errorf("%w: countedQuantity applies only to COUNT tasks", task.ErrInvalidCountConfirmation)
+	}
+	switch t.Type() {
+	case task.Relocate:
 		return t.CompleteRelocation(stationId, now, in)
-	}
-	if t.Type() == task.Replenish && in.HasInput() {
+	case task.Replenish:
 		return t.CompleteReplenishment(stationId, now, in)
-	}
-	if t.Type() != task.Relocate && t.Type() != task.Replenish && in.HasInput() {
+	default:
 		return task.ErrNotRelocationTask
 	}
-	// No inputs: a RELOCATE or REPLENISH task is rejected by Complete itself
-	// (ErrRelocationConfirmationRequired / ErrReplenishmentConfirmationRequired,
-	// after the claim rules).
-	return t.Complete(stationId, now)
 }
 
 // taskCompletedFor builds the TaskCompleted of a just-completed task: a
@@ -196,6 +203,11 @@ func completeAggregate(t *task.Task, stationId shared.StationId, now time.Time, 
 func taskCompletedFor(t *task.Task, stationId shared.StationId, now time.Time) shared.TaskCompleted {
 	if ev, ok := replenishmentCompletedFor(t, stationId, now); ok {
 		return ev
+	}
+	if work, counted := t.Count(), t.CountedQuantity(); work != nil && counted != nil {
+		return shared.NewCountTaskCompleted(t.Id(), stationId, now, shared.TaskCount{
+			Ref: work.CountTaskId, Bin: work.Bin, SKU: work.SKU, CountedQuantity: *counted,
+		})
 	}
 	move, result := t.Relocation(), t.RelocationResult()
 	if move == nil || result == nil {

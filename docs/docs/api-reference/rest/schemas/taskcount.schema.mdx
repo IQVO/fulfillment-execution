@@ -1,0 +1,33 @@
+---
+id: taskcount
+title: "TaskCount"
+description: "The bin count a COUNT task executes (ADR-0081), from WorkReleased.data.count. It carries no expected quantity: the count is blind."
+sidebar_label: "TaskCount"
+hide_title: true
+hide_table_of_contents: true
+schema: true
+sample: {"countTaskId":"ct-1","bin":"WH1-STOR-AMB-A01-01-01-A","sku":"SKU-1","reason":"SHORT_PICK","countedQuantity":0}
+custom_edit_url: null
+---
+
+import Schema from "@theme/Schema";
+import Heading from "@theme/Heading";
+
+<Heading
+  as={"h1"}
+  className={"openapi__heading"}
+  children={"TaskCount"}
+>
+</Heading>
+
+
+
+The bin count a COUNT task executes (ADR-0081), from WorkReleased.data.count. It carries no expected quantity: the count is blind.
+
+
+<Schema
+  {...require("./taskcount.Schema.json")}
+>
+  
+</Schema>
+            

@@ -1,6 +1,7 @@
 package http
 
 import (
+	"math"
 	"strings"
 	"time"
 
@@ -37,7 +38,7 @@ func isValidTaskType(v string) bool {
 // POST /tasks (ADR 0055).
 func isClaimableTaskType(v string) bool {
 	switch task.Type(v) {
-	case task.Relocate, task.Replenish, task.BreakCase:
+	case task.Relocate, task.Replenish, task.BreakCase, task.Count:
 		return true
 	}
 	return isValidTaskType(v)
@@ -79,9 +80,30 @@ type taskResponse struct {
 	// Replenishment is the pick-face replenishment move of a REPLENISH
 	// task (ADR 0050), omitted for every other task type.
 	Replenishment *replenishmentResponse `json:"replenishment,omitempty"`
+	// Count is the work of a COUNT task (ADR 0081), omitted for every other
+	// type. It carries no expected quantity.
+	Count *countResponse `json:"count,omitempty"`
 	// Transport is the task's material-flow-control transport correlation
 	// (plan 05b, D13), omitted entirely for a task that never engaged it.
 	Transport *transportResponse `json:"transport,omitempty"`
+}
+
+// countResponse is a COUNT task's work, plus the counted quantity once the
+// task is completed.
+type countResponse struct {
+	CountTaskId     string `json:"countTaskId"`
+	Bin             string `json:"bin"`
+	SKU             string `json:"sku,omitempty"`
+	Reason          string `json:"reason,omitempty"`
+	CountedQuantity *int   `json:"countedQuantity,omitempty"`
+}
+
+func toCountResponse(t *task.Task) *countResponse {
+	c := t.Count()
+	if c == nil {
+		return nil
+	}
+	return &countResponse{CountTaskId: c.CountTaskId, Bin: c.Bin, SKU: c.SKU, Reason: c.Reason, CountedQuantity: t.CountedQuantity()}
 }
 
 // replenishmentResponse is a REPLENISH task's planned move, plus the
@@ -192,6 +214,8 @@ type completeTaskRequest struct {
 	Quantity  *int    `json:"quantity,omitempty"`
 	FromBin   *string `json:"fromBin,omitempty"`
 	ToBin     *string `json:"toBin,omitempty"`
+	// CountedQuantity is the result of a COUNT task; 0 is an empty bin.
+	CountedQuantity *int `json:"countedQuantity,omitempty"`
 }
 
 func (r completeTaskRequest) validate() string {
@@ -200,6 +224,8 @@ func (r completeTaskRequest) validate() string {
 		return stationIDRequired
 	case r.Quantity != nil && *r.Quantity < 1:
 		return "quantity must be at least 1"
+	case r.CountedQuantity != nil && (*r.CountedQuantity < 0 || *r.CountedQuantity > math.MaxInt32):
+		return "countedQuantity must be between 0 and 2147483647"
 	case r.FromBin != nil && isBlankPerContract(*r.FromBin):
 		return "fromBin must not be blank"
 	case r.ToBin != nil && isBlankPerContract(*r.ToBin):
@@ -242,6 +268,7 @@ func (r completeTaskRequest) confirmation() task.RelocationConfirmation {
 	if r.ToBin != nil {
 		c.ToBin = *r.ToBin
 	}
+	c.CountedQuantity = r.CountedQuantity
 	return c
 }
 

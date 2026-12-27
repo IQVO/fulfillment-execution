@@ -115,6 +115,18 @@ type WorkReleasedData struct {
 	// CaseBreak, when present, is the sealed-case break of work released on
 	// the BREAK_CASE path (ADR 0054). Absent on every other release.
 	CaseBreak *WorkReleasedCaseBreak `json:"case_break,omitempty"`
+	// Count, when present, is the bin count of work released on the COUNT
+	// path (ADR 0081). Absent on every other release.
+	Count *WorkReleasedCount `json:"count,omitempty"`
+}
+
+// WorkReleasedCount is WorkReleased.data.count (wes-work-planning ADR 0063).
+// sku is absent when the whole bin is to be counted.
+type WorkReleasedCount struct {
+	CountTaskId string `json:"count_task_id"`
+	Bin         string `json:"bin"`
+	SKU         string `json:"sku,omitempty"`
+	Reason      string `json:"reason"`
 }
 
 // WorkReleasedPick is WorkReleased.data.pick (ADR 0054). quantity is in

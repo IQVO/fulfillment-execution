@@ -315,7 +315,7 @@ func addTool[In, Out any](
 // untrusted, so an unknown value is rejected rather than silently defaulted.
 func parseProcessPath(s string) (task.Type, error) {
 	switch task.Type(s) {
-	case task.Pick, task.Pack, task.Slam, task.Relocate, task.Replenish, task.BreakCase:
+	case task.Pick, task.Pack, task.Slam, task.Relocate, task.Replenish, task.BreakCase, task.Count:
 		return task.Type(s), nil
 	default:
 		return "", fmt.Errorf("unknown process path %q: must be PICK, PACK, SLAM, RELOCATE, REPLENISH or BREAK_CASE", s)

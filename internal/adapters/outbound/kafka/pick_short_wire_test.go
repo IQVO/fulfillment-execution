@@ -33,8 +33,8 @@ func TestPickShortReportedWire(t *testing.T) {
 		requested int
 		want      string
 	}{
-		"t-1": {6, `{"task_id":"t-1","sku":"SKU-1","bin":"BIN-1","reason":"INSUFFICIENT","picked_quantity":0,"requested_quantity":6,"order_ref":"ORD-1","line_no":2,"site_id":"WH1"}`},
-		"t-2": {0, `{"task_id":"t-2","sku":"SKU-1","bin":"BIN-1","reason":"INSUFFICIENT","picked_quantity":0}`},
+		"t-1": {6, `{"task_id":"t-1","sku":"SKU-1","bin":"BIN-1","reason":"INSUFFICIENT","picked_quantity":0,"requested_quantity":6,"order_ref":"ORD-1","line_no":2,"site_id":"WH1","work_unit_id":"ORD-1-line-2"}`},
+		"t-2": {0, `{"task_id":"t-2","sku":"SKU-1","bin":"BIN-1","reason":"INSUFFICIENT","picked_quantity":0,"work_unit_id":"wu-2"}`},
 	} {
 		encs, err := p.Encode(ctx, shared.NewPickShortReported(shared.TaskId(id), at, "SKU-1", "BIN-1", "INSUFFICIENT", 0, c.requested))
 		if err != nil || len(encs) != 1 {
