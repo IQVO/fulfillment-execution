@@ -74,7 +74,7 @@ func TestIdempotency_KeyIsGlobalAcrossRoutes(t *testing.T) {
 	if rec := postKeyed(router, "/tasks", "key-global-1", validTaskBody); rec.Code != http.StatusCreated {
 		t.Fatalf("first = %d (%s)", rec.Code, rec.Body.String())
 	}
-	for _, path := range []string{"/stations", "/task-lease-expirations", "/cpt-miss-sweeps", "/tasks/task-1/scans"} {
+	for _, path := range []string{"/stations", "/task-lease-expirations", "/cpt-miss-sweeps", "/equipment-wait-sweeps", "/tasks/task-1/scans"} {
 		rec := postKeyed(router, path, "key-global-1", validTaskBody)
 		if rec.Code != http.StatusConflict || slugOf(t, rec) != "idempotency-key-reused" {
 			t.Fatalf("same key on %s = %d %s, want 409 idempotency-key-reused", path, rec.Code, rec.Body.String())
@@ -117,7 +117,7 @@ func TestIdempotency_EveryPostRouteRequiresAKey(t *testing.T) {
 	for _, path := range []string{
 		"/stations", "/tasks", "/stations/s1/task-claims", "/stations/s1/check-ins", "/stations/s1/check-outs",
 		"/tasks/t1/lease-renewals", "/tasks/t1/completions", "/tasks/t1/scans", "/tasks/t1/case-breaks",
-		"/tasks/t1/package-seals", "/packages/p1/slam-runs", "/task-lease-expirations", "/cpt-miss-sweeps",
+		"/tasks/t1/package-seals", "/packages/p1/slam-runs", "/task-lease-expirations", "/cpt-miss-sweeps", "/equipment-wait-sweeps",
 		"/rebin/arrivals", "/paths/path-1/work-requests",
 	} {
 		rec := postKeyed(router, path, "", `{}`)

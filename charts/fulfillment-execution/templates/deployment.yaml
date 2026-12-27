@@ -126,6 +126,12 @@ spec:
             - name: EQUIPMENT_CONSUMER_GROUP
               value: {{ required "config.equipmentConsumerGroup is required" .Values.config.equipmentConsumerGroup | quote }}
             {{- end }}
+            # The equipment wait sweep's grace (ADR 0079): read in every mode,
+            # used only while the policy is shadow or on.
+            {{- if not (hasKey $extra "EQUIPMENT_WAIT_GRACE") }}
+            - name: EQUIPMENT_WAIT_GRACE
+              value: {{ required "config.equipmentWaitGrace is required" .Values.config.equipmentWaitGrace | quote }}
+            {{- end }}
             # WCS relationship 1 (plan 05b, ADR 0067): the edge to
             # material-flow-control. MATERIAL_FLOW_CONTROL_MODE is off|http and
             # defaults to off (no call, no consumer, no dispatcher: tasks

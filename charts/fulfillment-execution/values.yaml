@@ -242,6 +242,13 @@ config:
   # shadow or on and ignores it in off; the chart always renders it so flipping
   # the mode is one value. A new group starts at the earliest offset. extraEnv wins.
   equipmentConsumerGroup: "fulfillment-execution-equipment"
+  # EQUIPMENT_WAIT_GRACE (ADR 0079): how long the equipment wait sweep must
+  # have seen a task waiting for equipment nobody at its site holds before it
+  # publishes TaskWaitingForEquipment; a positive Go duration, counted from the
+  # first sweep pass that finds the task uncovered, so the report comes between
+  # one grace and one grace plus one sweep period after the equipment went
+  # missing. Read in every mode, used only in shadow and on. extraEnv wins.
+  equipmentWaitGrace: "300s"
   materialFlowControlMode: "off"
   materialFlowControlBaseUrl: "http://material-flow-control.warehouse-systems.svc.cluster.local"
   materialFlowControlConsumerGroup: "fulfillment-execution.material-flow-control-events"
@@ -381,6 +388,15 @@ sweeps:
     enabled: true
     schedule: "* * * * *"
   cptMisses:
+    enabled: true
+    schedule: "*/5 * * * *"
+  # equipment-waits (every 5 minutes, ADR 0079) reports a Pending task that
+  # needs equipment no usable open session at its site holds, once per wait
+  # episode, as TaskWaitingForEquipment (POST /equipment-wait-sweeps). With
+  # config.equipmentRequirements=off (the default) the route answers 200 with
+  # reported 0 and reads nothing, so the job stays green; "shadow" only counts.
+  # config.equipmentWaitGrace is how long a task must have been seen waiting.
+  equipmentWaits:
     enabled: true
     schedule: "*/5 * * * *"
   resources:

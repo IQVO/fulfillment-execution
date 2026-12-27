@@ -235,6 +235,9 @@ type Task struct {
 	// shortage is the accepted short-pick report of a SHORTED task (ADR
 	// 0080); nil for every other task.
 	shortage *PickShortage
+	// wait is the task's current equipment wait episode (ADR 0079): empty
+	// unless the stall sweep saw the task waiting for equipment nobody holds.
+	wait equipmentWait
 }
 
 // New creates a task in the Pending state, ready for the pool. fragile is a

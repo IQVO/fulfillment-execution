@@ -120,6 +120,12 @@ const sidebar: SidebarsConfig = {
           label: "Sweep every still-open task whose CPT has passed and report it as missed",
           className: "api-method post",
         },
+        {
+          type: "doc",
+          id: "api-reference/rest/sweep-equipment-waits",
+          label: "Sweep the Pending tasks waiting for equipment nobody at their site holds and report each once",
+          className: "api-method post",
+        },
       ],
     },
     {
@@ -458,6 +464,12 @@ const sidebar: SidebarsConfig = {
           type: "doc",
           id: "api-reference/rest/schemas/sweepcptmissesresponse",
           label: "SweepCPTMissesResponse",
+          className: "schema",
+        },
+        {
+          type: "doc",
+          id: "api-reference/rest/schemas/equipmentwaitsweepresponse",
+          label: "EquipmentWaitSweepResponse",
           className: "schema",
         },
         {

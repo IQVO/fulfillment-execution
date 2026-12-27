@@ -1,0 +1,71 @@
+---
+id: sweep-equipment-waits
+title: "Sweep the Pending tasks waiting for equipment nobody at their site holds and report each once"
+description: "The Clock-driven stall fact of the equipment rule (this service's own ADR 0079, on top of ADR 0072): scans the Pending tasks that need equipment (`access:`, `hu:` or `equip:` capabilities) and publishes `TaskWaitingForEquipment`, on `warehouse.fulfillment.events` and `warehouse.fulfillment.analytics`, for each one whose needs are NOT met by the union of the capabilities of every usable open session at the task's site, once the sweep has seen it that way for at least the grace period (`EQUIPMENT_WAIT_GRACE`, five minutes by default; the clock starts at the first pass that finds the task uncovered). Once per wait episode: the episode ends when the task is claimed, released or its lease expires, so a task that stays Pending is reported once. Unlike `/cpt-miss-sweeps` it does write: it stamps the task's wait episode (never its lifecycle state) and writes at most a bounded number of tasks per pass, one task at a time. A collection-level action on the `tasks` resource, mirroring `/task-lease-expirations`. With `EQUIPMENT_REQUIREMENTS=off` it reads nothing and answers `200` with `reported: 0`; with `shadow` it only counts and answers 0; with `on` it stamps and reports. A failed read of the site's sessions fails the pass (`500`), because reporting a stall on a failed read would be a false fact. Takes no request body."
+sidebar_label: "Sweep the Pending tasks waiting for equipment nobody at their site holds and report each once"
+hide_title: true
+hide_table_of_contents: true
+api: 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
+sidebar_class_name: "post api-method"
+info_path: docs/api-reference/rest/fulfillment-execution-api
+custom_edit_url: null
+hide_send_button: true
+---
+
+import MethodEndpoint from "@theme/ApiExplorer/MethodEndpoint";
+import ParamsDetails from "@theme/ParamsDetails";
+import RequestSchema from "@theme/RequestSchema";
+import StatusCodes from "@theme/StatusCodes";
+import OperationTabs from "@theme/OperationTabs";
+import TabItem from "@theme/TabItem";
+import Heading from "@theme/Heading";
+import Translate from "@docusaurus/Translate";
+
+<Heading
+  as={"h1"}
+  className={"openapi__heading"}
+  children={"Sweep the Pending tasks waiting for equipment nobody at their site holds and report each once"}
+>
+</Heading>
+
+<MethodEndpoint
+  method={"post"}
+  path={"/equipment-wait-sweeps"}
+  context={"endpoint"}
+>
+  
+</MethodEndpoint>
+
+
+
+The Clock-driven stall fact of the equipment rule (this service's own ADR 0079, on top of ADR 0072): scans the Pending tasks that need equipment (`access:`, `hu:` or `equip:` capabilities) and publishes `TaskWaitingForEquipment`, on `warehouse.fulfillment.events` and `warehouse.fulfillment.analytics`, for each one whose needs are NOT met by the union of the capabilities of every usable open session at the task's site, once the sweep has seen it that way for at least the grace period (`EQUIPMENT_WAIT_GRACE`, five minutes by default; the clock starts at the first pass that finds the task uncovered). Once per wait episode: the episode ends when the task is claimed, released or its lease expires, so a task that stays Pending is reported once. Unlike `/cpt-miss-sweeps` it does write: it stamps the task's wait episode (never its lifecycle state) and writes at most a bounded number of tasks per pass, one task at a time. A collection-level action on the `tasks` resource, mirroring `/task-lease-expirations`. With `EQUIPMENT_REQUIREMENTS=off` it reads nothing and answers `200` with `reported: 0`; with `shadow` it only counts and answers 0; with `on` it stamps and reports. A failed read of the site's sessions fails the pass (`500`), because reporting a stall on a failed read would be a false fact. Takes no request body.
+
+
+<Heading
+  id={"request"}
+  as={"h2"}
+  className={"openapi-tabs__heading"}
+>
+  <Translate id="theme.openapi.request.title">Request</Translate>
+</Heading>
+
+<ParamsDetails
+  {...require("./sweep-equipment-waits.ParamsDetails.json")}
+>
+  
+</ParamsDetails>
+
+<RequestSchema
+  {...require("./sweep-equipment-waits.RequestSchema.json")}
+>
+  
+</RequestSchema>
+
+<StatusCodes
+  {...require("./sweep-equipment-waits.StatusCodes.json")}
+>
+  
+</StatusCodes>
+
+
+      

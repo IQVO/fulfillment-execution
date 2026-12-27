@@ -32,5 +32,6 @@ func (t *Task) ReleaseLease(stationId shared.StationId, now time.Time) error {
 	}
 	t.status = Pending
 	t.lease = nil
+	t.endEquipmentWait()
 	return nil
 }
