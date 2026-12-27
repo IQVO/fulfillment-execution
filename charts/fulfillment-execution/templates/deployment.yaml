@@ -103,10 +103,10 @@ spec:
             - name: CLAIM_REQUIRES_CHECKIN
               value: {{ required "config.claimRequiresCheckin is required" .Values.config.claimRequiresCheckin | quote }}
             {{- end }}
-            # COUNT tasks (ADR 0081): off|on, default off.
-            {{- if not (hasKey $extra "COUNT_TASKS_MODE") }}
+            # COUNT tasks (ADR 0081): renders only when set; unset is off.
+            {{- if and .Values.config.countTasksMode (not (hasKey $extra "COUNT_TASKS_MODE")) }}
             - name: COUNT_TASKS_MODE
-              value: {{ .Values.config.countTasksMode | default "off" | quote }}
+              value: {{ .Values.config.countTasksMode | quote }}
             {{- end }}
             # Equipment requirements policy (ADR 0072): off|shadow|on, default
             # off. The site allow-list renders only when set (empty = every
