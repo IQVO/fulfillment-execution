@@ -131,7 +131,7 @@ func deriveOn(t tb, l propLayout, mk func(tb) *task.Task) []string {
 }
 
 // Deriving twice is the same set: over fresh tasks, and over one task.
-func TestNeedsDeriver_DerivingTwiceIsTheSameSet(t *testing.T) {
+func TestPropNeedsDeriver_DerivingTwiceIsTheSameSet(t *testing.T) {
 	rapid.Check(t, func(rt *rapid.T) {
 		layout := genLayout(rt)
 		mk := genTask(rt)
@@ -153,7 +153,7 @@ func TestNeedsDeriver_DerivingTwiceIsTheSameSet(t *testing.T) {
 }
 
 // Adding a profile or a slot the copy did not have never removes a need.
-func TestNeedsDeriver_AddingAProfileNeverRemovesANeed(t *testing.T) {
+func TestPropNeedsDeriver_AddingAProfileNeverRemovesANeed(t *testing.T) {
 	rapid.Check(t, func(rt *rapid.T) {
 		layout := genLayout(rt)
 		more := layout.extend(rt)
@@ -169,7 +169,7 @@ func TestNeedsDeriver_AddingAProfileNeverRemovesANeed(t *testing.T) {
 
 // The path's own capabilities are never lost, and every addition is in an
 // equipment namespace.
-func TestNeedsDeriver_OnlyEquipmentNeedsAreAdded(t *testing.T) {
+func TestPropNeedsDeriver_OnlyEquipmentNeedsAreAdded(t *testing.T) {
 	rapid.Check(t, func(rt *rapid.T) {
 		layout := genLayout(rt)
 		mk := genTask(rt)
@@ -189,7 +189,7 @@ func TestNeedsDeriver_OnlyEquipmentNeedsAreAdded(t *testing.T) {
 }
 
 // Shadow never stamps anything, whatever the layout.
-func TestNeedsDeriver_ShadowNeverStamps(t *testing.T) {
+func TestPropNeedsDeriver_ShadowNeverStamps(t *testing.T) {
 	rapid.Check(t, func(rt *rapid.T) {
 		layout := genLayout(rt)
 		mk := genTask(rt)

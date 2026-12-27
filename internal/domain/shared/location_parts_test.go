@@ -39,10 +39,10 @@ func TestAisleAndLevelOfLocationCode(t *testing.T) {
 	}
 }
 
-// TestLocationCodePartsMatchFacilityLayoutShape: for every well-formed seven-segment code the aisle is
+// TestPropLocationCodePartsMatchFacilityLayoutShape: for every well-formed seven-segment code the aisle is
 // the first four segments joined (facility-layout's aisle id, zone id + aisle code) and the level is
 // the sixth; the three accessors agree on which codes are well-formed.
-func TestLocationCodePartsMatchFacilityLayoutShape(t *testing.T) {
+func TestPropLocationCodePartsMatchFacilityLayoutShape(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		seg := rapid.StringMatching(`[A-Z0-9]{1,6}`)
 		parts := make([]string, 7)
@@ -65,8 +65,8 @@ func TestLocationCodePartsMatchFacilityLayoutShape(t *testing.T) {
 	})
 }
 
-// TestLocationCodePartsRejectWrongSegmentCount: any other segment count has no aisle and no level.
-func TestLocationCodePartsRejectWrongSegmentCount(t *testing.T) {
+// TestPropLocationCodePartsRejectWrongSegmentCount: any other segment count has no aisle and no level.
+func TestPropLocationCodePartsRejectWrongSegmentCount(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		n := rapid.IntRange(1, 12).Draw(t, "segments")
 		if n == 7 {

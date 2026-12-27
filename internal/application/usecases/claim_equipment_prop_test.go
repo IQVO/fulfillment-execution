@@ -28,7 +28,7 @@ func drawCaps(t *rapid.T, label string) []shared.Capability {
 // that is served under G is served under G plus more, and an
 // equipment-required refusal under the larger set implies the claim was not
 // served under the smaller one.
-func TestClaimNext_EquipmentUnionIsMonotone(t *testing.T) {
+func TestPropClaimNext_EquipmentUnionIsMonotone(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		n := rapid.IntRange(1, 5).Draw(t, "tasks")
 		needs := make([][]shared.Capability, n)
