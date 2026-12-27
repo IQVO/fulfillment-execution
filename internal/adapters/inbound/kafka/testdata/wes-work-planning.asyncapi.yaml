@@ -47,6 +47,7 @@ info:
     ```
     com.warehouse.wes.work-planning.workunit.WorkReleased
     com.warehouse.wes.work-planning.workpool.PathCapacityChanged
+    com.warehouse.wes.work-planning.workpool.PathBacklogObserved
     ```
 
     The `entity` segment names the aggregate (or aggregate cluster) that
@@ -142,7 +143,8 @@ info:
     ADR-0035), `SlotPlanApproved` from slotting-optimization on
     `warehouse.slotting-optimization.events` (one `RELOCATE` work unit per
     move on path `RELOCATE`, older plans' unreleased moves cancelled — see
-    ADR-0040), `ReplenishmentRequested` and `ReplenishmentCancelled` from
+    ADR-0040), `ReplenishmentRequested`, `ReplenishmentCancelled` and
+    `ReplenishmentPriorityRaised` (ADR-0061) from
     pick-face-replenishment on `warehouse.pick-face-replenishment.events` (one
     `REPLENISH` work unit per request on path `REPLENISH`, cancelled while
     still Pending — see ADR-0042), and `ProductPackLevelDeclared`,
@@ -202,7 +204,8 @@ channels:
       this service emits is written here as a CloudEvents 1.0 event with
       `dataschema` `urn:warehouse:wes-work-planning:events:<EventName>:v1`,
       keyed by the aggregate id (the CloudEvents `subject`: work unit id for
-      WorkUnit events, path id otherwise).
+      WorkUnit events, `<site_id>/<path_id>` for PathBacklogObserved, path id
+      otherwise).
     subscribe:
       operationId: consumeWorkPlanningEvents
       summary: Consume domain events emitted by WES Work Planning & Release.
@@ -226,6 +229,7 @@ channels:
           - $ref: "#/components/messages/PathThrottled"
           - $ref: "#/components/messages/LaborReassignmentFlagged"
           - $ref: "#/components/messages/PathCapacityChanged"
+          - $ref: "#/components/messages/PathBacklogObserved"
 
   warehouse.wes.analytics:
     description: >-
@@ -283,7 +287,8 @@ channels:
       fulfillment-execution's integration topic, CONSUMED by this service
       (owned by that bounded context; listed here read-only for orientation).
       Read by the main consumer under `KAFKA_CONSUMER_GROUP` with a
-      `warehouse.fulfillment.events.dlq`. Only TaskCompleted is consumed.
+      `warehouse.fulfillment.events.dlq`. Only TaskCompleted and
+      PickShortReported (ADR-0062) are consumed.
     publish:
       operationId: consumeTaskCompleted
       summary: Close the execution feedback loop by completing the named work unit.
@@ -296,7 +301,9 @@ channels:
         (ADR-0043). Neither is retried or dead-lettered. Any other failure is
         retried and then dead-lettered.
       message:
-        $ref: "#/components/messages/TaskCompleted"
+        oneOf:
+          - $ref: "#/components/messages/TaskCompleted"
+          - $ref: "#/components/messages/PickShortReported"
 
   warehouse.order-management.events:
     description: >-
@@ -396,8 +403,9 @@ channels:
       pick-face-replenishment's integration topic, CONSUMED by this service
       (owned by that bounded context; listed here read-only for orientation,
       mirroring its own apis/asyncapi.yaml). Key = the request id. This
-      service consumes only ReplenishmentRequested and ReplenishmentCancelled
-      and ignores ReplenishmentCompleted and every other type (ADR-0042).
+      service consumes only ReplenishmentRequested, ReplenishmentCancelled and
+      ReplenishmentPriorityRaised and ignores ReplenishmentCompleted and every
+      other type (ADR-0042, ADR-0061).
     publish:
       operationId: consumeReplenishmentEvents
       summary: Consume replenishment requests and plan them as REPLENISH work.
@@ -413,7 +421,10 @@ channels:
         for an already-planned request id, is a no-op. ReplenishmentCancelled
         cancels the request's unit only while it is still Pending (not yet
         released); released or completed work runs to completion, and a
-        cancellation for an unknown request is a no-op. The CloudEvents `id`
+        cancellation for an unknown request is a no-op.
+        ReplenishmentPriorityRaised makes a still-Pending unit URGENT and moves
+        its CPT to min(current, event time + urgent horizon); anything else is
+        left unchanged (ADR-0061). The CloudEvents `id`
         is claimed in the same transaction as the effect. Invalid
         CloudEvents (including the retired flat envelope) are WARN-logged and
         skipped; a payload that can never be applied is dead-lettered at
@@ -424,6 +435,7 @@ channels:
         oneOf:
           - $ref: "#/components/messages/ReplenishmentRequested"
           - $ref: "#/components/messages/ReplenishmentCancelled"
+          - $ref: "#/components/messages/ReplenishmentPriorityRaised"
 
   warehouse.product-master.events:
     description: >-
@@ -464,9 +476,11 @@ channels:
       inventory-storage's integration topic, CONSUMED by this service (owned
       by that bounded context; listed here read-only for orientation,
       mirroring its own apis/asyncapi.yaml). Key = the reservation id. This
-      service consumes only StockReserved and ReservationRevoked (the
-      integration payloads; both share one identical `data` shape) and
-      ignores every other type on the topic.
+      service consumes StockReserved and ReservationRevoked (the
+      integration payloads; both share one identical `data` shape) and, only
+      with COUNT_MODE=kafka, CountTaskRaised and CountTaskCompleted (ADR-0063,
+      their own consumer group, Kafka key = bin id). Every other type on the
+      topic is ignored.
     publish:
       operationId: consumeInventoryReservationEvents
       summary: Keep the SKU-keyed usable-inventory projection current.
@@ -482,6 +496,8 @@ channels:
         oneOf:
           - $ref: "#/components/messages/StockReserved"
           - $ref: "#/components/messages/ReservationRevoked"
+          - $ref: "#/components/messages/CountTaskRaised"
+          - $ref: "#/components/messages/CountTaskCompleted"
 
   warehouse.material-flow-control.events:
     description: >-
@@ -641,6 +657,61 @@ components:
                   from_slot: WH1-FWD-A01-01-03-A
                   kind: Vacate
 
+    CountTaskRaised:
+      name: CountTaskRaised
+      title: Count Task Raised (consumed)
+      summary: A bin is to be counted.
+      description: >-
+        CONSUMED with COUNT_MODE=kafka: one COUNT work unit per count task (ADR-0063).
+      contentType: application/cloudevents+json
+      tags:
+        - name: work-planning
+      payload:
+        $ref: "#/components/schemas/CountTaskRaisedEvent"
+      examples:
+        - name: countTaskRaised
+          payload:
+            specversion: "1.0"
+            id: 0b7c4a1e-2f3d-4e5a-8b6c-7d8e9f0a1b2c
+            source: /warehouse/inventory-storage
+            type: com.warehouse.wms.inventory-storage.count.CountTaskRaised
+            subject: WH1-STOR-AMB-A01-01-01-A
+            time: "2026-12-26T09:00:00Z"
+            datacontenttype: application/json
+            dataschema: urn:warehouse:inventory-storage:events:CountTaskRaised:v1
+            data:
+              count_task_id: ct-1
+              site_code: WH1
+              bin: WH1-STOR-AMB-A01-01-01-A
+              reason: MANUAL
+              due_at: "2026-12-27T09:00:00Z"
+              blind: true
+    CountTaskCompleted:
+      name: CountTaskCompleted
+      title: Count Task Completed (consumed)
+      summary: A count task was settled.
+      description: >-
+        CONSUMED with COUNT_MODE=kafka: withdraws the task's still-Pending COUNT unit (ADR-0063).
+      contentType: application/cloudevents+json
+      tags:
+        - name: work-planning
+      payload:
+        $ref: "#/components/schemas/CountTaskCompletedEvent"
+      examples:
+        - name: countTaskCompleted
+          payload:
+            specversion: "1.0"
+            id: 0b7c4a1e-2f3d-4e5a-8b6c-7d8e9f0a1b2c
+            source: /warehouse/inventory-storage
+            type: com.warehouse.wms.inventory-storage.count.CountTaskCompleted
+            subject: WH1-STOR-AMB-A01-01-01-A
+            time: "2026-12-26T09:00:00Z"
+            datacontenttype: application/json
+            dataschema: urn:warehouse:inventory-storage:events:CountTaskCompleted:v1
+            data:
+              count_task_id: ct-1
+              bin: WH1-STOR-AMB-A01-01-01-A
+              outcome: MATCH
     StockReserved:
       name: StockReserved
       title: Stock Reserved (consumed)
@@ -780,6 +851,38 @@ components:
               reason: ASSIGNMENT_CHANGED
               cancelled_at: "2026-10-17T09:50:00Z"
 
+    ReplenishmentPriorityRaised:
+      name: ReplenishmentPriorityRaised
+      title: Replenishment Priority Raised (consumed)
+      summary: pick-face-replenishment made an open replenishment request urgent.
+      description: >-
+        CONSUMED from `warehouse.pick-face-replenishment.events` — this entry
+        mirrors the producer's own contract (ReplenishmentPriorityRaisedEvent)
+        read-only and is NOT published by this service. The still-Pending unit
+        of `request_id` moves forward (ADR-0061).
+      contentType: application/cloudevents+json
+      tags:
+        - name: work-planning
+      payload:
+        $ref: "#/components/schemas/ReplenishmentPriorityRaisedEvent"
+      examples:
+        - name: replenishmentPriorityRaised
+          summary: The pick face emptied while its request was still open.
+          payload:
+            specversion: "1.0"
+            id: 7a6b5c4d-3e2f-4a1b-9c8d-7e6f5a4b3c2d
+            source: /warehouse/pick-face-replenishment
+            type: com.warehouse.wms.pick-face-replenishment.replenishment.ReplenishmentPriorityRaised
+            subject: repl-3b0e8d2a-7c41-4f6a-9d15-2a8b6c4e1f07
+            time: "2026-10-17T09:45:00Z"
+            datacontenttype: application/json
+            dataschema: urn:warehouse:pick-face-replenishment:events:ReplenishmentPriorityRaised:v1
+            data:
+              request_id: repl-3b0e8d2a-7c41-4f6a-9d15-2a8b6c4e1f07
+              site_id: WH1
+              sku: SKU-1
+              priority: URGENT
+
     ProductClassified:
       name: ProductClassified
       title: Product Classified (consumed)
@@ -895,6 +998,41 @@ components:
               station_id: station-7
               work_unit_id: order-77213-line-1
               task_type: PICK
+
+    PickShortReported:
+      name: PickShortReported
+      title: Pick Short Reported (consumed)
+      summary: A pick could not be executed in full; the work unit's WIP slot is freed.
+      description: >-
+        CONSUMED from `warehouse.fulfillment.events`, read-only mirror of the
+        producer's contract (only the members this service reads are
+        described). The event names no work unit: the single Released pick
+        unit with reference `order_ref` and line `line_no` ends Shorted
+        (ADR-0062). No match, or more than one, is a logged, processed skip.
+      contentType: application/cloudevents+json
+      tags:
+        - name: work-planning
+      payload:
+        $ref: "#/components/schemas/PickShortReportedEvent"
+      examples:
+        - name: pickShortReported
+          payload:
+            specversion: "1.0"
+            id: 6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a80
+            source: /warehouse/fulfillment-execution
+            type: com.warehouse.wes.fulfillment-execution.task.PickShortReported
+            subject: task-1
+            time: "2026-12-26T09:00:00Z"
+            datacontenttype: application/json
+            dataschema: urn:warehouse:fulfillment-execution:events:PickShortReported:v1
+            data:
+              task_id: task-1
+              sku: sku-482910
+              bin: A-01-02
+              reason: INSUFFICIENT
+              picked_quantity: 1
+              order_ref: order-77213
+              line_no: 1
 
     OrderAllocated:
       name: OrderAllocated
@@ -1428,6 +1566,48 @@ components:
               cutoff_at: "2026-08-22T03:00:00Z"
               remaining_units: 0
               known: false
+
+    PathBacklogObserved:
+      name: PathBacklogObserved
+      title: Path Backlog Observed
+      summary: The full backlog of one process path at one site, by CPT cutoff.
+      description: >-
+        A snapshot, not a delta (ADR-0060): published per (site, path) with
+        open work on every pass, and once more with empty `buckets` when the
+        path drains. Keep only the greatest `version` per (`site_id`,
+        `path_id`). Off unless `PATH_BACKLOG_INTERVAL` is set. Work units with
+        no site are not included.
+      contentType: application/cloudevents+json
+      tags:
+        - name: workpool
+      payload:
+        $ref: "#/components/schemas/PathBacklogObservedEvent"
+      examples:
+        - name: pathBacklogObservedTwoCutoffs
+          summary: Open work of pick-to-tote at site-1 for two cutoffs.
+          payload:
+            specversion: "1.0"
+            id: 7e9f5b14-3d86-4c2a-9a95-4b8c0e3f7d62
+            source: /warehouse/wes-work-planning
+            type: com.warehouse.wes.work-planning.workpool.PathBacklogObserved
+            subject: site-1/pick-to-tote
+            time: "2026-08-21T22:40:00Z"
+            datacontenttype: application/json
+            dataschema: urn:warehouse:wes-work-planning:events:PathBacklogObserved:v1
+            data:
+              site_id: site-1
+              path_id: pick-to-tote
+              observed_at: "2026-08-21T22:40:00Z"
+              version: 12
+              window_seconds: 1800
+              completed_units: 34
+              buckets:
+                - cutoff_at: "2026-08-22T02:00:00Z"
+                  pending_units: 18
+                  released_units: 5
+                - cutoff_at: "2026-08-22T06:00:00Z"
+                  pending_units: 40
+                  released_units: 0
 
     WorkUnitCreatedAnalytics:
       name: WorkUnitCreatedAnalytics
@@ -2140,6 +2320,42 @@ components:
                   type: string
                   format: date-time
 
+    ReplenishmentPriorityRaisedEvent:
+      title: ReplenishmentPriorityRaised CloudEvent (consumed)
+      description: >-
+        Mirror of pick-face-replenishment's ReplenishmentPriorityRaisedEvent
+        (read-only).
+      allOf:
+        - $ref: "#/components/schemas/CloudEventBase"
+        - type: object
+          required:
+            - type
+            - data
+          properties:
+            type:
+              type: string
+              const: "com.warehouse.wms.pick-face-replenishment.replenishment.ReplenishmentPriorityRaised"
+            dataschema:
+              type: string
+              const: "urn:warehouse:pick-face-replenishment:events:ReplenishmentPriorityRaised:v1"
+            data:
+              type: object
+              required:
+                - request_id
+                - priority
+              properties:
+                request_id:
+                  type: string
+                site_id:
+                  type: string
+                  description: Ignored by this service.
+                sku:
+                  type: string
+                  description: Ignored by this service.
+                priority:
+                  type: string
+                  enum: [URGENT]
+
     ProductClassifiedEvent:
       title: ProductClassified CloudEvent (consumed)
       description: >-
@@ -2305,6 +2521,110 @@ components:
                 task_type:
                   type: string
                   description: OPTIONAL. PICK, PACK, SLAM or REBIN; read for logging only.
+
+    CountTaskRaisedEvent:
+      title: CountTaskRaised CloudEvent (consumed)
+      description: >-
+        Read-only mirror of inventory-storage's CountTaskRaised; only the fields this
+        service decodes are listed.
+      allOf:
+        - $ref: "#/components/schemas/CloudEventBase"
+        - type: object
+          required:
+            - type
+            - dataschema
+            - data
+          properties:
+            type:
+              type: string
+              const: "com.warehouse.wms.inventory-storage.count.CountTaskRaised"
+            dataschema:
+              type: string
+              const: "urn:warehouse:inventory-storage:events:CountTaskRaised:v1"
+            data:
+              type: object
+              required: [count_task_id, site_code, bin, reason, due_at]
+              properties:
+                count_task_id:
+                  type: string
+                  description: The count task; the work unit is count-<count_task_id>.
+                site_code:
+                  type: string
+                  description: The bin's site.
+                bin:
+                  type: string
+                  description: The bin to count.
+                sku:
+                  type: string
+                  description: OPTIONAL. Absent when the whole bin is to be counted.
+                reason:
+                  type: string
+                  description: Why it was raised; passed through.
+                due_at:
+                  type: string
+                  format: date-time
+                  description: Becomes the unit's CPT.
+
+    CountTaskCompletedEvent:
+      title: CountTaskCompleted CloudEvent (consumed)
+      description: >-
+        Read-only mirror of inventory-storage's CountTaskCompleted; only the fields this
+        service decodes are listed.
+      allOf:
+        - $ref: "#/components/schemas/CloudEventBase"
+        - type: object
+          required:
+            - type
+            - dataschema
+            - data
+          properties:
+            type:
+              type: string
+              const: "com.warehouse.wms.inventory-storage.count.CountTaskCompleted"
+            dataschema:
+              type: string
+              const: "urn:warehouse:inventory-storage:events:CountTaskCompleted:v1"
+            data:
+              type: object
+              required: [count_task_id]
+              properties:
+                count_task_id:
+                  type: string
+                  description: The settled count task.
+
+    PickShortReportedEvent:
+      title: PickShortReported CloudEvent (consumed)
+      description: >-
+        Read-only mirror of fulfillment-execution's PickShortReported; this service consumes it and
+        never publishes it. Only the fields this service decodes are listed.
+      allOf:
+        - $ref: "#/components/schemas/CloudEventBase"
+        - type: object
+          required:
+            - type
+            - dataschema
+            - data
+          properties:
+            type:
+              type: string
+              const: "com.warehouse.wes.fulfillment-execution.task.PickShortReported"
+            dataschema:
+              type: string
+              const: "urn:warehouse:fulfillment-execution:events:PickShortReported:v1"
+            data:
+              type: object
+              required: [task_id]
+              properties:
+                task_id:
+                  type: string
+                  description: The shorted task; read for logging only.
+                order_ref:
+                  type: string
+                  description: OPTIONAL. The order; matched against the work unit's reference.
+                line_no:
+                  type: integer
+                  minimum: 1
+                  description: OPTIONAL. The 1-based order line; matched against the work unit's line.
 
     OrderAllocatedEvent:
       title: OrderAllocated CloudEvent (consumed)
@@ -2733,6 +3053,27 @@ components:
                       type: string
                       description: Slot the stock lands in; absent for Vacate.
                       example: WH1-FWD-A01-01-02-A
+                count:
+                  type: object
+                  description: >-
+                    OPTIONAL (ADR-0063). Present only on a COUNT work unit
+                    (planned from inventory-storage's CountTaskRaised, released
+                    on the `COUNT` path). No expected quantity is carried.
+                  required: [count_task_id, bin, reason]
+                  properties:
+                    count_task_id:
+                      type: string
+                      example: ct-1
+                    bin:
+                      type: string
+                      example: WH1-STOR-AMB-A01-01-01-A
+                    sku:
+                      type: string
+                      description: Absent when the whole bin is to be counted.
+                      example: SKU-1
+                    reason:
+                      type: string
+                      example: MANUAL
                 replenishment:
                   type: object
                   description: >-
@@ -3076,6 +3417,82 @@ components:
                     ceiling — only a backlog alarm threshold, not a
                     capacity figure) or when it is ReleaseFed with no WIP
                     limit provisioned. `true` otherwise.
+
+    PathBacklogObservedEvent:
+      title: PathBacklogObserved CloudEvent
+      description: CloudEvent envelope for a path backlog snapshot (ADR-0060).
+      allOf:
+        - $ref: "#/components/schemas/CloudEventBase"
+        - type: object
+          required:
+            - type
+            - dataschema
+            - data
+          properties:
+            type:
+              type: string
+              description: Fixed event type for this message.
+              const: "com.warehouse.wes.work-planning.workpool.PathBacklogObserved"
+            dataschema:
+              type: string
+              description: Fixed integration-payload schema id for this message.
+              const: "urn:warehouse:wes-work-planning:events:PathBacklogObserved:v1"
+            data:
+              type: object
+              description: The full backlog of one (site, path).
+              required:
+                - site_id
+                - path_id
+                - observed_at
+                - version
+                - window_seconds
+                - completed_units
+                - buckets
+              properties:
+                site_id:
+                  type: string
+                  description: Site code of the work units.
+                path_id:
+                  type: string
+                  description: Process path id.
+                observed_at:
+                  type: string
+                  format: date-time
+                  description: When the backlog was read.
+                version:
+                  type: integer
+                  format: int64
+                  description: Grows with every snapshot of this (site, path).
+                window_seconds:
+                  type: integer
+                  format: int32
+                  description: Length of the window `completed_units` covers.
+                completed_units:
+                  type: integer
+                  format: int32
+                  description: Work units completed in the window before `observed_at`.
+                buckets:
+                  type: array
+                  description: Open work by cutoff, ascending; empty once drained.
+                  items:
+                    type: object
+                    required:
+                      - cutoff_at
+                      - pending_units
+                      - released_units
+                    properties:
+                      cutoff_at:
+                        type: string
+                        format: date-time
+                        description: CPT cutoff of these units.
+                      pending_units:
+                        type: integer
+                        format: int32
+                        description: Units not yet released, blocked ones included.
+                      released_units:
+                        type: integer
+                        format: int32
+                        description: Units released and not yet completed.
 
     WorkUnitCreatedAnalyticsEvent:
       title: WorkUnitCreated analytics CloudEvent

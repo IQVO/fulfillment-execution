@@ -17,10 +17,11 @@ import (
 
 // Handlers wires REST endpoints to use cases.
 type Handlers struct {
-	CreateTask   *usecases.CreateTask
-	ClaimNext    *usecases.ClaimNext
-	RenewLease   *usecases.RenewLease
-	CompleteTask *usecases.CompleteTask
+	CreateTask         *usecases.CreateTask
+	ClaimNext          *usecases.ClaimNext
+	RenewLease         *usecases.RenewLease
+	CompleteTask       *usecases.CompleteTask
+	ReportPickShortage *usecases.ReportPickShortage
 	// ConfirmPickScan and CompleteCaseBreak back POST /tasks/{id}/scans and
 	// POST /tasks/{id}/case-breaks (ADR 0054).
 	ConfirmPickScan      *usecases.ConfirmPickScan
@@ -36,6 +37,9 @@ type Handlers struct {
 	ArriveAtRebin        *usecases.ArriveAtRebin
 	GetInstalledCapacity *usecases.GetInstalledCapacity
 	SweepCPTMisses       *usecases.SweepCPTMisses
+	// SweepEquipmentWaits backs POST /equipment-wait-sweeps (ADR 0079). Nil is
+	// the policy off: the route answers 200 with reported 0 and reads nothing.
+	SweepEquipmentWaits *usecases.SweepEquipmentWaits
 	// GetPackage and GetPackagesByOrderRef back the Package read model
 	// (ADR-0033): GET /packages/{id} and GET /packages?orderRef=.
 	GetPackage            *usecases.GetPackage
@@ -57,6 +61,10 @@ type Handlers struct {
 	FormWorkBatch       *usecases.FormWorkBatch
 	RenewWorkBatchLease *usecases.RenewWorkBatchLease
 	GetWorkBatch        *usecases.GetWorkBatch
+	// GetStationEquipment backs GET /stations/{stationId}/equipment (ADR
+	// 0078): what the person at a station holds, from the local copies. Nil
+	// answers 404 like the other optional reads.
+	GetStationEquipment *usecases.GetStationEquipment
 }
 
 func toTaskResponse(t *task.Task) taskResponse {
@@ -82,6 +90,7 @@ func toTaskResponse(t *task.Task) taskResponse {
 	}
 	resp.Relocation = toRelocationResponse(t)
 	resp.Replenishment = toReplenishmentResponse(t)
+	resp.Count = toCountResponse(t)
 	resp.Transport = toTransportResponse(t)
 	return resp
 }

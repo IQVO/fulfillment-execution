@@ -80,6 +80,12 @@ const sidebar: SidebarsConfig = {
         },
         {
           type: "doc",
+          id: "api-reference/rest/report-pick-shortage",
+          label: "Report that a PICK task could not be picked in full",
+          className: "api-method post",
+        },
+        {
+          type: "doc",
           id: "api-reference/rest/confirm-pick-scan",
           label: "Confirm one scan of an each or case GTIN against a PICK task",
           className: "api-method post",
@@ -114,6 +120,12 @@ const sidebar: SidebarsConfig = {
           label: "Sweep every still-open task whose CPT has passed and report it as missed",
           className: "api-method post",
         },
+        {
+          type: "doc",
+          id: "api-reference/rest/sweep-equipment-waits",
+          label: "Sweep the Pending tasks waiting for equipment nobody at their site holds and report each once",
+          className: "api-method post",
+        },
       ],
     },
     {
@@ -129,6 +141,12 @@ const sidebar: SidebarsConfig = {
           id: "api-reference/rest/register-station",
           label: "Register or re-register a station",
           className: "api-method post",
+        },
+        {
+          type: "doc",
+          id: "api-reference/rest/get-station-equipment",
+          label: "Read the equipment the person at a station holds (read model)",
+          className: "api-method get",
         },
         {
           type: "doc",
@@ -288,6 +306,12 @@ const sidebar: SidebarsConfig = {
         },
         {
           type: "doc",
+          id: "api-reference/rest/schemas/taskcount",
+          label: "TaskCount",
+          className: "schema",
+        },
+        {
+          type: "doc",
           id: "api-reference/rest/schemas/taskreplenishment",
           label: "TaskReplenishment",
           className: "schema",
@@ -372,6 +396,12 @@ const sidebar: SidebarsConfig = {
         },
         {
           type: "doc",
+          id: "api-reference/rest/schemas/pickshortagerequest",
+          label: "PickShortageRequest",
+          className: "schema",
+        },
+        {
+          type: "doc",
           id: "api-reference/rest/schemas/completetaskrequest",
           label: "CompleteTaskRequest",
           className: "schema",
@@ -444,6 +474,12 @@ const sidebar: SidebarsConfig = {
         },
         {
           type: "doc",
+          id: "api-reference/rest/schemas/equipmentwaitsweepresponse",
+          label: "EquipmentWaitSweepResponse",
+          className: "schema",
+        },
+        {
+          type: "doc",
           id: "api-reference/rest/schemas/registerstationrequest",
           label: "RegisterStationRequest",
           className: "schema",
@@ -452,6 +488,24 @@ const sidebar: SidebarsConfig = {
           type: "doc",
           id: "api-reference/rest/schemas/stationresponse",
           label: "StationResponse",
+          className: "schema",
+        },
+        {
+          type: "doc",
+          id: "api-reference/rest/schemas/stationequipmentresponse",
+          label: "StationEquipmentResponse",
+          className: "schema",
+        },
+        {
+          type: "doc",
+          id: "api-reference/rest/schemas/stationequipmentsession",
+          label: "StationEquipmentSession",
+          className: "schema",
+        },
+        {
+          type: "doc",
+          id: "api-reference/rest/schemas/stationequipmentgrant",
+          label: "StationEquipmentGrant",
           className: "schema",
         },
         {

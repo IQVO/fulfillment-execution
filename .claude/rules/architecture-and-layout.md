@@ -35,3 +35,8 @@ Non-obvious placement facts (everything else: `ls internal/`):
   warehouse-infra's `local.services` map.
 - Typed domain errors map to HTTP status as RFC 7807
   `application/problem+json` (ADR-0005) in the adapter layer only.
+- Row locks: `TaskRepo.FindById` is `FOR UPDATE` and holds to commit. A path
+  that locks more than one task locks them in ascending task id and takes the
+  batch row after the task rows (the lease release and `CompleteTask`, through
+  `orderedTaskLocks`, ADR-0076 decision 5). Never lock a second task of a
+  batch after the batch row or in stop order.

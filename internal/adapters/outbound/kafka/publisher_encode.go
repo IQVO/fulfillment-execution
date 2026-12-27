@@ -63,6 +63,7 @@ func (p *Publisher) encodeTaskCompleted(ctx context.Context, tc shared.TaskCompl
 	}
 	withRelocation(&data, tc.Relocation)
 	withReplenishment(&data, tc.Replenishment)
+	withCount(&data, tc.Count)
 	enc, err := p.encodeIntegration(entityTask, "TaskCompleted", string(tc.TaskId), tc.OccurredAt(), data)
 	if err != nil {
 		return nil, err
@@ -90,6 +91,16 @@ func withReplenishment(data *TaskCompletedData, r *shared.TaskReplenishment) {
 	}
 	data.SKU, data.FromBin, data.ToBin = r.SKU, r.FromBin, r.ToBin
 	data.Quantity, data.RequestRef = r.Quantity, r.RequestRef
+}
+
+// withCount copies a COUNT completion's result onto the TaskCompleted payload
+// (ADR 0081); nil leaves the fields empty.
+func withCount(data *TaskCompletedData, c *shared.TaskCount) {
+	if c == nil {
+		return
+	}
+	data.CountRef, data.FromBin, data.SKU = c.Ref, c.Bin, c.SKU
+	data.CountedQuantity = &c.CountedQuantity
 }
 
 func (p *Publisher) encodeTaskCPTMissed(ev shared.TaskCPTMissed) ([]Encoded, error) {
@@ -124,6 +135,8 @@ func (p *Publisher) encodePackageManifested(ctx context.Context, ev shared.Packa
 		SourceOrderId: facts.sourceOrderId,
 		Cpt:           facts.cpt,
 		WeightG:       ev.WeightG,
+		Lines:         manifestLines(ev.Lines),
+		Container:     manifestContainer(ev.Container),
 	}
 	enc, err := p.encodeIntegration(entityPackage, "PackageManifested", string(ev.PackageId), ev.OccurredAt(), data)
 	if err != nil {

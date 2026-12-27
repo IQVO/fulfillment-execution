@@ -77,3 +77,27 @@ func (r arriveAtRebinRequest) validate() string {
 		return ""
 	}
 }
+
+// stationEquipmentResponse is GET /stations/{stationId}/equipment (ADR 0078).
+// Opaque ids and capability strings only; every list is present, never null.
+type stationEquipmentResponse struct {
+	StationId string `json:"stationId"`
+	// OccupantId is omitted entirely when nobody is checked in.
+	OccupantId string                       `json:"occupantId,omitempty"`
+	Policy     string                       `json:"policy"`
+	Registered []stationEquipmentSession    `json:"registered"`
+	Granted    []stationEquipmentGrantEntry `json:"granted"`
+	Effective  []string                     `json:"effective"`
+}
+
+type stationEquipmentSession struct {
+	SessionId string    `json:"sessionId"`
+	UnitId    string    `json:"unitId"`
+	StartedAt time.Time `json:"startedAt"`
+}
+
+type stationEquipmentGrantEntry struct {
+	SessionId    string   `json:"sessionId"`
+	UnitId       string   `json:"unitId"`
+	Capabilities []string `json:"capabilities"`
+}

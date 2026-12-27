@@ -64,3 +64,10 @@ var ErrCaseBreakMissing = errors.New("usecases: BREAK_CASE work released without
 // ErrCaseBreakOnOtherPath is returned by ApplyWorkReleased when a case break
 // arrives on a path other than BREAK_CASE (ADR 0054).
 var ErrCaseBreakOnOtherPath = errors.New("usecases: case break released on a non-BREAK_CASE path")
+
+// ErrCountWorkMismatch: the COUNT path without a count block, or a count block
+// on another path (ADR 0081).
+var ErrCountWorkMismatch = errors.New("usecases: a count block and the COUNT path must come together")
+
+// ErrCountTasksOff: COUNT work released while COUNT_TASKS_MODE is off.
+var ErrCountTasksOff = errors.New("usecases: COUNT work released while COUNT_TASKS_MODE is off")

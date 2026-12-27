@@ -102,7 +102,9 @@ func TestSealPackage_OwnContainer_ExactlyOneCaseShipsInTheCase(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	oc := p.OwnContainer()
-	want := pack.OwnContainer{Source: pack.ContainerSourceCase, GTIN: siocCaseGTIN, Dims: pack.Dimensions{LengthMM: 400, WidthMM: 300, HeightMM: 200, WeightG: 6500}}
+	want := pack.OwnContainer{Source: pack.ContainerSourceCase, GTIN: siocCaseGTIN, Dims: pack.Dimensions{LengthMM: 400, WidthMM: 300, HeightMM: 200, WeightG: 6500},
+		// changed because: ADR 0077 keeps the case's units per pack on the package.
+		UnitsPerPack: 12}
 	if oc == nil || *oc != want {
 		t.Fatalf("own container = %+v, want %+v", oc, want)
 	}

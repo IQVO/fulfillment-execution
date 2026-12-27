@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 )
 
 // equipmentMode is the rollout gate of equipment requirements (ADR 0072,
@@ -36,7 +37,15 @@ type equipmentBootConfig struct {
 	// shadow or on (the consumer that fills the equipment copy runs under
 	// it), unused in off (ADR 0074).
 	equipmentGroup string
+	// waitGrace is EQUIPMENT_WAIT_GRACE: how long the stall sweep must have
+	// seen a task waiting for equipment nobody holds before it reports it
+	// (ADR 0079). A positive Go duration, five minutes when unset; checked in
+	// every mode and inert in off.
+	waitGrace time.Duration
 }
+
+// defaultWaitGrace is EQUIPMENT_WAIT_GRACE when it is unset (ADR 0079).
+const defaultWaitGrace = 5 * time.Minute
 
 // parseEquipmentBootConfig validates EQUIPMENT_REQUIREMENTS (off|shadow|on;
 // unset and empty are off, anything else is an error naming the variable,
@@ -67,7 +76,7 @@ func parseEquipmentBootConfig(rawMode, rawSites string) (equipmentBootConfig, er
 	return cfg, nil
 }
 
-// loadEquipmentBootConfig reads the four equipment variables. The consumer
+// loadEquipmentBootConfig reads the five equipment variables. The consumer
 // groups are checked on their own, from the raw mode, so they are reported
 // together with a typo in the other two instead of hiding behind it.
 func loadEquipmentBootConfig(env func(string) string) (equipmentBootConfig, error) {
@@ -75,11 +84,26 @@ func loadEquipmentBootConfig(env func(string) string) (equipmentBootConfig, erro
 	rawMode := equipmentMode(env("EQUIPMENT_REQUIREMENTS"))
 	layoutGroup, layoutErr := parseLayoutConsumerGroup(rawMode, env("FACILITY_LAYOUT_CONSUMER_GROUP"))
 	equipmentGroup, equipmentErr := parseEquipmentConsumerGroup(rawMode, env("EQUIPMENT_CONSUMER_GROUP"))
-	if err := errors.Join(err, layoutErr, equipmentErr); err != nil {
+	grace, graceErr := parseWaitGrace(env("EQUIPMENT_WAIT_GRACE"))
+	if err := errors.Join(err, layoutErr, equipmentErr, graceErr); err != nil {
 		return equipmentBootConfig{}, err
 	}
-	cfg.layoutGroup, cfg.equipmentGroup = layoutGroup, equipmentGroup
+	cfg.layoutGroup, cfg.equipmentGroup, cfg.waitGrace = layoutGroup, equipmentGroup, grace
 	return cfg, nil
+}
+
+// parseWaitGrace reads EQUIPMENT_WAIT_GRACE: a positive Go duration, five
+// minutes when unset or blank. Anything else is an error naming the variable.
+func parseWaitGrace(raw string) (time.Duration, error) {
+	v := strings.TrimSpace(raw)
+	if v == "" {
+		return defaultWaitGrace, nil
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil || d <= 0 {
+		return 0, fmt.Errorf("EQUIPMENT_WAIT_GRACE %q: want a positive Go duration such as 300s", raw)
+	}
+	return d, nil
 }
 
 // parseEquipmentSites splits the allow-list. A blank value is the empty

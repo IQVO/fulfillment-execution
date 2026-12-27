@@ -32,7 +32,12 @@ func requestOf(env workReleased) (usecases.WorkReleasedRequest, error) {
 	if err != nil {
 		return usecases.WorkReleasedRequest{}, err
 	}
+	count, err := countWorkOf(env.Data)
+	if err != nil {
+		return usecases.WorkReleasedRequest{}, err
+	}
 	return usecases.WorkReleasedRequest{
+		Count:         count,
 		EventId:       env.EventId,
 		PathId:        env.Data.PathId,
 		WorkUnitId:    env.Data.WorkUnitId,
@@ -49,6 +54,20 @@ func requestOf(env workReleased) (usecases.WorkReleasedRequest, error) {
 		SiteId:        orderSiteOf(env.Data, transfer),
 		Transport:     transportOf(env.Data),
 	}, nil
+}
+
+// countWorkOf maps the optional WorkReleased count object onto a validated
+// task.CountWork (ADR 0081): nil when absent.
+func countWorkOf(d WorkReleasedData) (*task.CountWork, error) {
+	c := d.Count
+	if c == nil {
+		return nil, nil
+	}
+	work, err := task.NewCountWork(c.CountTaskId, c.Bin, c.SKU, c.Reason)
+	if err != nil {
+		return nil, fmt.Errorf("kafka: count of work unit %q: %w", d.WorkUnitId, err)
+	}
+	return &work, nil
 }
 
 // orderSiteOf is the raw WorkReleased.site_id of a release that is not

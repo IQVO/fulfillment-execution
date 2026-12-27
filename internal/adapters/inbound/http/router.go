@@ -75,6 +75,7 @@ func NewRouter(h *Handlers, logger *slog.Logger, opts ...RouterOption) *chi.Mux 
 	post("/stations", h.PostRegisterStation)
 	post("/tasks", h.PostTask)
 	r.Get("/tasks", h.GetTasksHandler)
+	r.Get("/stations/{stationId}/equipment", h.GetStationEquipmentHandler)
 	post("/stations/{stationId}/task-claims", h.PostClaimNext)
 	post("/stations/{stationId}/work-batches", h.PostFormWorkBatch)
 	post("/work-batches/{batchId}/lease-renewals", h.PostWorkBatchLeaseRenewal)
@@ -87,6 +88,7 @@ func NewRouter(h *Handlers, logger *slog.Logger, opts ...RouterOption) *chi.Mux 
 	// response (the floor client's outbox resends with the SAME key) must
 	// replay the stored answer instead of counting the scan twice (ADR 0055).
 	post("/tasks/{id}/scans", h.PostPickScan)
+	post("/tasks/{id}/pick-shortages", h.PostPickShortage)
 	post("/tasks/{id}/case-breaks", h.PostBreakCase)
 	post("/tasks/{id}/package-seals", h.PostSealPackage)
 	r.Get("/packages", h.GetPackagesHandler)
@@ -96,6 +98,7 @@ func NewRouter(h *Handlers, logger *slog.Logger, opts ...RouterOption) *chi.Mux 
 	r.Get("/capacity/{capability}", h.GetInstalledCapacityHandler)
 	post("/task-lease-expirations", h.PostExpireLeases)
 	post("/cpt-miss-sweeps", h.PostSweepCPTMisses)
+	post("/equipment-wait-sweeps", h.PostSweepEquipmentWaits)
 	post("/rebin/arrivals", h.PostArriveAtRebin)
 	// A2A delegation to Work Planning (ADR-0058): execution PULLS the next
 	// unit for a path; the fact returns as WorkReleased on Kafka. Keyed: a

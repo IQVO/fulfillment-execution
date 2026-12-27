@@ -95,7 +95,7 @@ func (t *Task) AuthorizeCaseBreak(stationId shared.StationId, now time.Time) (Ca
 	if t.taskType != BreakCase || t.caseBreak == nil {
 		return CaseBreak{}, ErrNotCaseBreakTask
 	}
-	if t.status == Completed {
+	if t.closed() {
 		return CaseBreak{}, ErrAlreadyCompleted
 	}
 	if err := t.VerifyHeldBy(stationId, now); err != nil {

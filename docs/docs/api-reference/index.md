@@ -34,6 +34,7 @@ Cross-checked against `internal/adapters/inbound/http/router.go`:
 | `POST` | `/tasks` | `CreateTask` (every `POST` requires an `Idempotency-Key` header when Postgres is wired, [ADR-0028](../adr/0028-idempotency-key-middleware.md)) | Yes |
 | `GET` | `/tasks?orderRef=&limit=&cursor=` | `GetTasksByOrderRef` (paged, [ADR-0013](../adr/0013-fulfillment-mfe-console-adoption.md)) | Yes |
 | `POST` | `/stations` | `RegisterStation` (optional `locationCode`, [ADR-0024](../adr/0024-station-location-code-and-workcenter-role-check.md)) | Yes |
+| `GET` | `/stations/{stationId}/equipment` | `GetStationEquipment` ([ADR-0078](../adr/0078-a-stations-equipment-is-readable-from-the-local-copies.md)) | Yes |
 | `POST` | `/stations/{stationId}/task-claims` | `ClaimNext` | Yes |
 | `POST` | `/stations/{stationId}/check-ins` | `CheckInStation` | Yes |
 | `POST` | `/stations/{stationId}/check-outs` | `CheckOutStation` | Yes |
@@ -47,6 +48,7 @@ Cross-checked against `internal/adapters/inbound/http/router.go`:
 | `GET` | `/capacity/{capability}` | `GetInstalledCapacity` ([ADR-0018](../adr/0018-installed-capacity-read-endpoint.md)) | Yes |
 | `POST` | `/task-lease-expirations` | `ExpireLeases` | Yes |
 | `POST` | `/cpt-miss-sweeps` | `SweepCPTMisses` ([ADR-0025](../adr/0025-cpt-missed-sweep-and-package-manifested.md)) | Yes |
+| `POST` | `/equipment-wait-sweeps` | `SweepEquipmentWaits` ([ADR-0079](../adr/0079-a-task-waiting-for-equipment-nobody-holds-is-reported-once-by-a-sweep.md)) | Yes |
 | `POST` | `/rebin/arrivals` | `ArriveAtRebin` ([ADR-0016](../adr/0016-rebin-and-order-consolidation.md)) | Yes |
 | `GET` | `/healthz` | *(liveness)* | Yes |
 | `GET` | `/readyz` | *(readiness, [ADR-0029](../adr/0029-resilience-circuit-breakers-retry-dlq-shutdown.md))* | Yes |

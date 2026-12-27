@@ -107,6 +107,12 @@ type TaskCompletedData struct {
 	// inventory-storage applies the move as a RelocateStock with reason
 	// REPLENISHMENT and source_ref = request_ref (its ADR 0041).
 	RequestRef string `json:"request_ref,omitempty"`
+	// CountRef and CountedQuantity are the additive COUNT fields (ADR 0081),
+	// present only on a COUNT task's TaskCompleted, which also carries
+	// from_bin (the counted bin) and sku when one SKU was counted.
+	// counted_quantity is a pointer because 0 is an empty bin.
+	CountRef        string `json:"count_ref,omitempty"`
+	CountedQuantity *int   `json:"counted_quantity,omitempty"`
 	// BatchId and BatchSize are the additive pick-batching fields (ADR
 	// 0063): the work batch the completed PICK's task was a member of, and
 	// how many tasks that walk held. Omitted on every non-batched
@@ -163,6 +169,9 @@ type PackageManifestedData struct {
 	SourceOrderId string  `json:"source_order_id,omitempty"`
 	Cpt           string  `json:"cpt,omitempty"`
 	WeightG       float64 `json:"weight_g,omitempty"`
+	// What the package holds and its own container (ADR 0077), same rule.
+	Lines     []PackageLineData     `json:"lines,omitempty"`
+	Container *PackageContainerData `json:"container,omitempty"`
 }
 
 // PackageDivertedData is the payload of a published PackageDiverted event:
@@ -327,15 +336,15 @@ func (p *Publisher) Encode(ctx context.Context, evts ...shared.DomainEvent) ([]E
 		var encs []Encoded
 		var err error
 		switch ev := e.(type) {
-		case shared.TaskCompleted:
-			encs, err = p.encodeTaskCompleted(ctx, ev)
+		case shared.TaskCompleted, shared.PickShortReported:
+			encs, err = p.encodeTaskOutcome(ctx, e)
 		case shared.TaskAvailable:
 			encs, err = p.encodeTaskAvailable(ctx, ev)
 		case shared.TaskClaimed:
 			encs, err = p.encodeTaskClaimed(ctx, ev)
 		case shared.TaskCPTMissed:
 			encs, err = p.encodeTaskCPTMissed(ev)
-		case shared.TaskTransportExhausted, shared.TaskLeaseReleased:
+		case shared.TaskTransportExhausted, shared.TaskLeaseReleased, shared.TaskWaitingForEquipment:
 			encs, err = p.encodeStallFact(e)
 		case shared.PackageManifested:
 			encs, err = p.encodePackageManifested(ctx, ev)
@@ -398,7 +407,7 @@ func transferFactOf(e shared.DomainEvent) (id shared.TaskId, d shared.TaskTransf
 // wire message, so Publish can skip a foreign event before opening a span.
 func inIntegrationContract(e shared.DomainEvent) bool {
 	switch e.(type) {
-	case shared.TaskCompleted, shared.TaskCPTMissed, shared.TaskTransportExhausted, shared.TaskLeaseReleased, shared.PackageManifested,
+	case shared.TaskCompleted, shared.PickShortReported, shared.TaskCPTMissed, shared.TaskTransportExhausted, shared.TaskLeaseReleased, shared.TaskWaitingForEquipment, shared.PackageManifested,
 		shared.PackageDiverted, shared.WeightDiscrepancyDetected,
 		shared.TaskAvailable, shared.TaskClaimed,
 		shared.TransferPicked, shared.TransferDispatched, shared.TransferArrived,

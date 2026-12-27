@@ -29,7 +29,7 @@ func (t *Task) IsAvailable(now time.Time) bool {
 // logic, no I/O — the Clock-driven sweep (SweepCPTMisses) is the caller
 // that supplies now and decides what to do about a true result.
 func (t *Task) IsCPTMissed(now time.Time) bool {
-	if t.status == Completed {
+	if t.closed() {
 		return false
 	}
 	return !now.Before(t.cpt.Time())
@@ -43,13 +43,14 @@ func (t *Task) ExpireLeaseIfDue(now time.Time) bool {
 	}
 	t.status = Pending
 	t.lease = nil
+	t.endEquipmentWait()
 	return true
 }
 
 // Claim assigns the task to a station for the given lease duration, enforcing
 // at-most-once assignment and capability match.
 func (t *Task) Claim(stationId shared.StationId, stationCapabilities shared.CapabilitySet, now time.Time, leaseDuration time.Duration) error {
-	if t.status == Completed {
+	if t.closed() {
 		return ErrAlreadyCompleted
 	}
 	// An expired lease implicitly frees the task before re-evaluating the claim.
@@ -64,6 +65,7 @@ func (t *Task) Claim(stationId shared.StationId, stationCapabilities shared.Capa
 		return ErrCapabilityMismatch
 	}
 	t.status = Claimed
+	t.endEquipmentWait()
 	t.lease = &Lease{StationId: stationId, Expiry: now.Add(leaseDuration)}
 	claimedAt := now
 	t.claimedAt = &claimedAt
@@ -72,7 +74,7 @@ func (t *Task) Claim(stationId shared.StationId, stationCapabilities shared.Capa
 
 // RenewLease extends an active claim's lease. Only the owning station may renew.
 func (t *Task) RenewLease(stationId shared.StationId, now time.Time, leaseDuration time.Duration) error {
-	if t.status == Completed {
+	if t.closed() {
 		return ErrAlreadyCompleted
 	}
 	if t.status != Claimed || t.lease == nil {
@@ -125,6 +127,9 @@ func (t *Task) Complete(stationId shared.StationId, now time.Time) error {
 	}
 	if t.taskType == Replenish {
 		return ErrReplenishmentConfirmationRequired
+	}
+	if t.taskType == Count {
+		return ErrCountConfirmationRequired
 	}
 	if t.taskType == BreakCase {
 		return ErrCaseBreakCompletionRequired
@@ -180,7 +185,7 @@ func (t *Task) CompleteRelocation(stationId shared.StationId, now time.Time, c R
 // CompleteRelocation. An expired lease frees the task (Pending) and
 // reports ErrNotClaimed.
 func (t *Task) checkCompletable(stationId shared.StationId, now time.Time) error {
-	if t.status == Completed {
+	if t.closed() {
 		return ErrAlreadyCompleted
 	}
 	if t.status != Claimed || t.lease == nil {
@@ -212,7 +217,7 @@ func (t *Task) finish() {
 // IsAvailable is false regardless of CPT — and MarkContainerArrived flips
 // it back to Pending.
 func (t *Task) EnterAwaitingContainer() error {
-	if t.status == Completed {
+	if t.closed() {
 		return ErrAlreadyCompleted
 	}
 	if t.status != Pending {

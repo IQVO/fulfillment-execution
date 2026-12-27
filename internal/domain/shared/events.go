@@ -77,6 +77,18 @@ type TaskCompleted struct {
 	StationId     StationId
 	Relocation    *TaskRelocation
 	Replenishment *TaskReplenishment
+	// Count is set only when a COUNT task completes (ADR 0081).
+	Count *TaskCount
+}
+
+// TaskCount is the result a COUNT task's TaskCompleted carries: the count
+// task reference, the counted bin, the SKU when only one SKU was counted, and
+// the counted quantity (0 is an empty bin).
+type TaskCount struct {
+	Ref             string
+	Bin             string
+	SKU             string
+	CountedQuantity int
 }
 
 // TaskReplenishment is the executed move a REPLENISH task's TaskCompleted
@@ -119,6 +131,14 @@ func NewRelocationTaskCompleted(id TaskId, station StationId, at time.Time, r Ta
 func NewReplenishmentTaskCompleted(id TaskId, station StationId, at time.Time, r TaskReplenishment) TaskCompleted {
 	e := NewTaskCompleted(id, station, at)
 	e.Replenishment = &r
+	return e
+}
+
+// NewCountTaskCompleted is NewTaskCompleted for a COUNT task: it carries the
+// count result (a copy of c).
+func NewCountTaskCompleted(id TaskId, station StationId, at time.Time, c TaskCount) TaskCompleted {
+	e := NewTaskCompleted(id, station, at)
+	e.Count = &c
 	return e
 }
 
@@ -374,6 +394,23 @@ type PackageManifested struct {
 	PackageId PackageId
 	OrderRef  OrderRef
 	WeightG   float64
+	// Lines is what the package holds and Container the own container it
+	// ships in (ADR 0077); both nil when unknown.
+	Lines     []PackageLine
+	Container *OwnContainerFact
+}
+
+// PackageLine is one SKU and its quantity in eaches inside a package.
+type PackageLine struct {
+	SKU      string
+	Quantity int
+}
+
+// WithContents returns the manifest carrying the package's lines and own
+// container (ADR 0077); nil leaves either unknown.
+func (e PackageManifested) WithContents(lines []PackageLine, container *OwnContainerFact) PackageManifested {
+	e.Lines, e.Container = lines, container
+	return e
 }
 
 func NewPackageManifested(id PackageId, orderRef OrderRef, at time.Time) PackageManifested {

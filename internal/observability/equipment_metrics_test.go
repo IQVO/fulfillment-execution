@@ -125,3 +125,32 @@ func TestEquipmentMetrics_CountsLeaseReleasesAndWouldBeReleases(t *testing.T) {
 		t.Errorf("releases_would_apply = %v", would)
 	}
 }
+
+func TestEquipmentMetrics_CountsReportedAndWouldReportWaits(t *testing.T) {
+	reader := installTestMeterProvider(t)
+	m, err := observability.NewEquipmentMetrics()
+	if err != nil {
+		t.Fatalf("NewEquipmentMetrics: %v", err)
+	}
+	ctx := context.Background()
+	m.WaitReported(ctx, task.Replenish)
+	m.WaitReported(ctx, task.Replenish)
+	m.WaitReported(ctx, task.Pick)
+	m.WaitWouldReport(ctx, task.Relocate)
+
+	byType := map[string]int64{}
+	for _, dp := range sumPoints(t, findMetric(t, reader, "fulfillment.equipment.waits_reported")) {
+		v, ok := dp.Attributes.Value(attribute.Key("task.type"))
+		if !ok || dp.Attributes.Len() != 1 {
+			t.Fatalf("waits_reported must carry task.type only, got %v", dp.Attributes)
+		}
+		byType[v.AsString()] = dp.Value
+	}
+	if byType["REPLENISH"] != 2 || byType["PICK"] != 1 || len(byType) != 2 {
+		t.Errorf("reported by type = %v, want REPLENISH 2 and PICK 1", byType)
+	}
+	pts := sumPoints(t, findMetric(t, reader, "fulfillment.equipment.waits_would_report"))
+	if len(pts) != 1 || pts[0].Value != 1 {
+		t.Errorf("would-report points = %v, want one of 1", pts)
+	}
+}

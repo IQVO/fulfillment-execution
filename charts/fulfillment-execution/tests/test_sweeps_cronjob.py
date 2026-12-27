@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Assert the sweep CronJobs (ADR-0003, ADR-0025, ADR-0037) render correctly.
+"""Assert the sweep CronJobs (ADR-0003, ADR-0025, ADR-0037, ADR-0079) render correctly.
 
 - DEFAULT values render one CronJob per sweep (sweeps are ON by default):
-  expire-leases every minute, sweep-cpt-misses every 5 minutes, each POSTing
+  expire-leases every minute, sweep-cpt-misses every 5 minutes,
+  equipment-waits every 5 minutes (ADR 0079), each POSTing
   an empty body to this release's own Service at the documented endpoint,
   with concurrencyPolicy Forbid and bounded start/active deadlines + history.
 - sweeps.enabled=false renders no CronJob.
@@ -117,21 +118,33 @@ def check_budget_guard() -> list[str]:
     return failures
 
 
-def check_equipment_waits_sweep_absent() -> list[str]:
-    """No equipment-wait sweep CronJob exists yet (ADR 0072).
+def check_equipment_waits_sweep() -> list[str]:
+    """The equipment wait sweep CronJob (ADR 0079).
 
-    Skeleton for the sweep that reports tasks waiting for equipment: until its
-    template lands the chart must render no CronJob for it, under the
-    defaults and with every sweep switch on. When the sweep is added this
-    function is replaced by the real assertions (default schedule every five
-    minutes, the same fail-fast entrypoint and budget as the other sweeps,
-    switchable on its own) and the expected set in main() grows.
+    On by default like its siblings, every five minutes, POSTing
+    /equipment-wait-sweeps with the same fail-fast entrypoint and budget as the
+    other sweeps (check_fail_fast is applied to it in main()); it can be
+    switched off and rescheduled on its own, and the master switch drops it.
     """
     failures: list[str] = []
-    for args in ([], ["--set", "sweeps.expireLeases.enabled=true", "--set", "sweeps.cptMisses.enabled=true"]):
-        for name in cronjobs(render(args)):
-            if "equipment" in name:
-                failures.append(f"{name}: an equipment-wait sweep must not render before its template exists")
+    name = "fulfillment-execution-equipment-waits"
+    jobs = cronjobs(render([]))
+    if name not in jobs:
+        return [f"{name}: the equipment wait sweep CronJob must render by default (sweeps are ON, ADR 0037)"]
+    if jobs[name]["spec"]["schedule"] != "*/5 * * * *":
+        failures.append(f"{name}: default schedule must be '*/5 * * * *', got {jobs[name]['spec']['schedule']!r}")
+    labels = jobs[name]["metadata"]["labels"]
+    if labels.get("app.kubernetes.io/component") != "sweep-equipment-waits":
+        failures.append(f"{name}: component label must be sweep-equipment-waits, got {labels.get('app.kubernetes.io/component')!r}")
+    off = cronjobs(render(["--set", "sweeps.equipmentWaits.enabled=false"]))
+    if name in off or len(off) != 2:
+        failures.append(f"equipmentWaits.enabled=false must drop only that CronJob, got {sorted(off)}")
+    moved = cronjobs(render(["--set", "sweeps.equipmentWaits.schedule=*/10 * * * *"]))
+    if name not in moved or moved[name]["spec"]["schedule"] != "*/10 * * * *":
+        failures.append("sweeps.equipmentWaits.schedule must be overridable")
+    only = cronjobs(render(["--set", "sweeps.expireLeases.enabled=false", "--set", "sweeps.cptMisses.enabled=false"]))
+    if set(only) != {name}:
+        failures.append(f"the other two switched off must leave only {name}, got {sorted(only)}")
     return failures
 
 
@@ -147,6 +160,7 @@ def main() -> int:
     want = {
         "fulfillment-execution-expire-leases": ("/task-lease-expirations", "* * * * *"),
         "fulfillment-execution-sweep-cpt-misses": ("/cpt-miss-sweeps", "*/5 * * * *"),
+        "fulfillment-execution-equipment-waits": ("/equipment-wait-sweeps", "*/5 * * * *"),
     }
     if set(jobs) != set(want):
         failures.append(f"expected CronJobs {sorted(want)} by default, got {sorted(jobs)}")
@@ -181,6 +195,7 @@ def main() -> int:
 
     docs = render([
         "--set", "sweeps.cptMisses.enabled=false",
+        "--set", "sweeps.equipmentWaits.enabled=false",
         "--set", "sweeps.expireLeases.schedule=*/2 * * * *",
     ])
     jobs = cronjobs(docs)
@@ -196,7 +211,7 @@ def main() -> int:
         failures.append("sweeps.cptMisses.schedule must be overridable")
 
     failures.extend(check_budget_guard())
-    failures.extend(check_equipment_waits_sweep_absent())
+    failures.extend(check_equipment_waits_sweep())
 
     if failures:
         for f in failures:

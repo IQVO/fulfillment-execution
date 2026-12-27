@@ -49,7 +49,8 @@ func (uc *RunSlam) Execute(ctx context.Context, packageId shared.PackageId, actu
 		}
 		return uc.Publisher.Publish(ctx,
 			shared.NewLabelApplied(packageId, now),
-			shared.NewPackageManifestedWithWeight(packageId, p.OrderRef(), actualWeight, now),
+			shared.NewPackageManifestedWithWeight(packageId, p.OrderRef(), actualWeight, now).
+				WithContents(p.Lines(), containerFact(p.OwnContainer())),
 		)
 	})
 }

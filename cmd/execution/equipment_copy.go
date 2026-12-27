@@ -40,10 +40,16 @@ func parseEquipmentConsumerGroup(mode equipmentMode, raw string) (string, error)
 // consumer that feeds them. Its zero value is the policy off: nothing is
 // built, no table is read, no goroutine can start.
 type equipmentCopyWiring struct {
-	grants   ports.EquipmentGrants
+	grants ports.EquipmentGrants
+	// sessions is the read of an occupant's active sessions behind GET
+	// /stations/{stationId}/equipment (ADR 0078), over the same store.
+	sessions ports.EquipmentActiveSessions
 	apply    *usecases.ApplyEquipmentEvent
 	consumer *inboundkafka.EquipmentConsumer
-	close    func()
+	// sweep is the equipment wait sweep behind POST /equipment-wait-sweeps
+	// (ADR 0079): nil in off, where the route answers like a no-op.
+	sweep *usecases.SweepEquipmentWaits
+	close func()
 }
 
 // releaseDeps is what the lease release (ADR 0076) needs from run() beyond the
@@ -78,7 +84,30 @@ func buildEquipmentCopy(cfg equipmentBootConfig, storage storageAdapters, rel re
 	}
 	logger.Info("equipment copy configured", "mode", string(cfg.mode),
 		"topic", inboundkafka.EquipmentTopic, "consumer_group", cfg.equipmentGroup)
-	return equipmentCopyWiring{grants: store, apply: apply, consumer: consumer, close: func() { _ = consumer.Close() }}, nil
+	return equipmentCopyWiring{grants: store, sessions: store, apply: apply, consumer: consumer, sweep: buildWaitSweep(cfg, storage, store, rel, logger),
+		close: func() { _ = consumer.Close() }}, nil
+}
+
+// buildWaitSweep builds the equipment wait sweep (ADR 0079) over the same copy
+// the claim reads and the same repositories, publisher and clock the rest of
+// the process uses. It is built only for the shadow and on modes (the caller is
+// the same gate that builds the consumer), so off builds nothing and the route
+// answers like a no-op. A missing counter is logged, never fatal.
+func buildWaitSweep(cfg equipmentBootConfig, storage storageAdapters, store *equipmentcopy.PostgresStore, rel releaseDeps, logger *slog.Logger) *usecases.SweepEquipmentWaits {
+	grace := cfg.waitGrace
+	if grace <= 0 {
+		grace = defaultWaitGrace
+	}
+	uc := &usecases.SweepEquipmentWaits{
+		Tasks: storage.taskRepo, Sites: store, Publisher: rel.publisher, Clock: rel.clock, UnitOfWork: storage.uow,
+		Policy: usecases.EquipmentPolicy{Mode: usecases.EquipmentMode(cfg.mode), Sites: cfg.sites}, Grace: grace, Logger: logger,
+	}
+	if metrics, err := observability.NewEquipmentMetrics(); err != nil {
+		logger.Error("equipment metrics unavailable; equipment waits will not be counted", "error", err)
+	} else {
+		uc.Observer = metrics
+	}
+	return uc
 }
 
 // buildLeaseRelease builds the release that runs inside every equipment apply
@@ -115,7 +144,7 @@ func (w equipmentCopyWiring) claims(cfg equipmentBootConfig, logger *slog.Logger
 	}
 	claims := usecases.EquipmentClaims{
 		Policy: usecases.EquipmentPolicy{Mode: usecases.EquipmentMode(cfg.mode), Sites: cfg.sites},
-		Grants: w.grants,
+		Grants: w.grants, Sessions: w.sessions,
 	}
 	metrics, err := observability.NewEquipmentMetrics()
 	if err != nil {

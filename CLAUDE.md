@@ -18,6 +18,10 @@ pool rather than vanishing, and an expired lease frees the task. Never add a
 path that can hand one task to two stations, double-complete it, or bypass the
 capability check (ADR-0002, ADR-0003). Failing-path tests for this must exist.
 
+**Row locks: a path that locks more than one task locks them in ascending task id and takes the batch row after the task rows** (ADR-0076 decision 5). `CompleteTask` and the lease release both do; a new path that locks tasks in any other order can deadlock against them.
+
+**Equipment (flags default off):** a task that needs equipment is claimed only by a station whose occupant holds fit equipment, from a local copy of equipment-management's events (ADR-0074); a lease is released when its equipment goes away (ADR-0076); a station's equipment is read from the copy (ADR-0078); a task nobody can serve is reported once by a sweep (ADR-0079). Nothing is switched on until `EQUIPMENT_REQUIREMENTS=on`.
+
 Ubiquitous language source of truth: `/Users/claudioed/docs/fulfillment-reference-ddd.md`
 and `/Users/claudioed/warehouse-systems-ddd.md`. Honor those exact names; the
 glossary, aggregates and invariants are in `.claude/rules/ubiquitous-language.md`.

@@ -118,7 +118,9 @@ func statusFor(err error) int {
 		errors.Is(err, task.ErrInvalidRelocationConfirmation),
 		errors.Is(err, task.ErrReplenishmentConfirmationRequired),
 		errors.Is(err, task.ErrInvalidReplenishmentConfirmation),
-		errors.Is(err, task.ErrNotRelocationTask):
+		errors.Is(err, task.ErrNotRelocationTask),
+		errors.Is(err, task.ErrCountConfirmationRequired), errors.Is(err, task.ErrInvalidCountConfirmation),
+		errors.Is(err, task.ErrPickShortageNotAPickTask), errors.Is(err, task.ErrPickShortageBinRequired), errors.Is(err, task.ErrInvalidPickShortage):
 		return http.StatusUnprocessableEntity
 
 	default:
@@ -209,6 +211,15 @@ var problemCatalog = []struct {
 	{task.ErrNotRelocationTask, problemInfo{"not-relocation-task", "quantity, fromBin and toBin apply only to RELOCATE and REPLENISH tasks", classFinal}},
 	{task.ErrReplenishmentConfirmationRequired, problemInfo{"replenishment-confirmation-required", "A REPLENISH task completes only with the confirmed quantity", classFinal}},
 	{task.ErrInvalidReplenishmentConfirmation, problemInfo{"invalid-replenishment-confirmation", "The replenishment confirmation does not match the planned move", classFinal}},
+
+	{task.ErrCountConfirmationRequired, problemInfo{"count-confirmation-required", "A COUNT task completes only with the counted quantity", classFinal}},
+	{task.ErrInvalidCountConfirmation, problemInfo{"invalid-count-confirmation", "The count confirmation does not fit the task", classFinal}},
+
+	// The task's type and pick plan are stamped at creation and never change,
+	// so these refusals are a function of the request (ADR 0080).
+	{task.ErrPickShortageNotAPickTask, problemInfo{"pick-shortage-not-a-pick-task", "A pick shortage applies only to PICK tasks", classFinal}},
+	{task.ErrPickShortageBinRequired, problemInfo{"pick-shortage-bin-required", "binId and sku are required for a task without a pick plan naming them", classFinal}},
+	{task.ErrInvalidPickShortage, problemInfo{"invalid-pick-shortage", "The pick shortage does not fit the task", classFinal}},
 
 	// A GTIN is validated from the scanned bytes alone (pick_scan.go:
 	// gs1.ParseGTIN, RejectVariableMeasure): FINAL. Whether a valid GTIN is

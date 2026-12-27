@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/claudioed/fulfillment-execution/internal/domain/shared"
+	"github.com/claudioed/fulfillment-execution/internal/domain/station"
 )
 
 // EquipmentUnitStatus is what one equipment-management event says about the
@@ -89,6 +90,41 @@ type EquipmentSessions interface {
 	StationOfSession(ctx context.Context, sessionId string) (stationId shared.StationId, ok bool, err error)
 }
 
+// EquipmentActiveSession is one session an occupant has open at a station, as
+// the station equipment read shows it (ADR 0078): the session, its unit, the
+// capabilities the unit held at sign-on and the status of the unit now.
+type EquipmentActiveSession struct {
+	SessionId string
+	UnitId    string
+	StartedAt time.Time
+	// Capabilities is the sign-on snapshot, in this context's vocabulary.
+	Capabilities shared.CapabilitySet
+	// UnitStatus is the status of the unit as published; it means nothing
+	// when UnitKnown is false (the copy has no status row for the unit yet).
+	UnitStatus string
+	UnitKnown  bool
+}
+
+// Usable reports whether the unit lends this session's capabilities: it has
+// no status row yet, or its status grants (EquipmentStatusGrants). It is the
+// same rule the copy's GrantsFor applies, so the usable sessions' capabilities
+// are exactly what GrantsFor returns.
+func (s EquipmentActiveSession) Usable() bool {
+	return !s.UnitKnown || EquipmentStatusGrants(s.UnitStatus)
+}
+
+// EquipmentActiveSessions is the read side the station equipment answer needs
+// (ADR 0078), over the same copy as EquipmentGrants and with the same match:
+// station AND occupant equal, started_at <= at < ended_at (open means no end).
+// It lists the sessions whether or not their unit is usable; Usable tells.
+type EquipmentActiveSessions interface {
+	// ActiveSessionsOf returns the sessions of occupant at stationId active
+	// at the instant at, ordered by start and then session id. An occupant
+	// with no session gets an empty, non-nil list and no error. The result
+	// is a copy the caller may change.
+	ActiveSessionsOf(ctx context.Context, stationId shared.StationId, occupant station.OccupantId, at time.Time) ([]EquipmentActiveSession, error)
+}
+
 // EquipmentStatusGrants reports whether a unit of that status lends the
 // capabilities of its sessions: only AVAILABLE and IN_USE do (ADR 0074 decision
 // 7). It is the ONE definition: the copy adapters grant by it and the lease
@@ -96,3 +132,17 @@ type EquipmentSessions interface {
 // statuses count as the equipment going away. A unit with no status row is
 // usable and never reaches this function.
 func EquipmentStatusGrants(status string) bool { return status == "AVAILABLE" || status == "IN_USE" }
+
+// EquipmentSiteGrants is the read side of what equipment a SITE holds right now
+// (ADR 0079): the stall sweep asks whether anyone at the site could do a task
+// that needs it, not whether one particular station can.
+type EquipmentSiteGrants interface {
+	// GrantsAtSite returns the union of the capabilities of every session
+	// open at the instant at (started_at <= at, no end or at < ended_at)
+	// on a usable unit whose site is site (case-sensitive; the unit's site,
+	// the session records none), whatever its station or occupant. A usable
+	// unit is one ports.EquipmentStatusGrants accepts. A session whose
+	// unit has no row cannot be placed at a site and is not counted. A site
+	// with no such session is an empty non-nil set, not an error.
+	GrantsAtSite(ctx context.Context, site string, at time.Time) (shared.CapabilitySet, error)
+}

@@ -95,6 +95,7 @@ func buildHandlers(storage storageAdapters, publisher ports.EventPublisher, cloc
 		ClaimNext:          &usecases.ClaimNext{Tasks: storage.taskRepo, Stations: storage.stationRepo, Publisher: publisher, Clock: clock, Metrics: metricsPort(metrics), UnitOfWork: storage.uow, Hints: hintLookup, Logger: logger, RequireCheckIn: claimRequiresCheckIn(logger), Equipment: equipment},
 		RenewLease:         &usecases.RenewLease{Tasks: storage.taskRepo, Clock: clock},
 		CompleteTask:       &usecases.CompleteTask{Tasks: storage.taskRepo, Publisher: publisher, Clock: clock, Metrics: metricsPort(metrics), UnitOfWork: storage.uow, Transport: transport},
+		ReportPickShortage: &usecases.ReportPickShortage{Tasks: storage.taskRepo, Publisher: publisher, Clock: clock, UnitOfWork: storage.uow, Batches: storage.workBatchRepo, Transport: transport},
 		SealPackage:        &usecases.SealPackage{Tasks: storage.taskRepo, Packages: storage.packageRepo, Publisher: publisher, Clock: clock, NewId: newPackageId, ClassificationLookup: classificationLookup, UnitOfWork: storage.uow},
 		RunSlam:            &usecases.RunSlam{Packages: storage.packageRepo, Publisher: publisher, Clock: clock, UnitOfWork: storage.uow},
 		GetQueueDepth:      &usecases.GetQueueDepth{Tasks: storage.taskRepo},
@@ -111,7 +112,9 @@ func buildHandlers(storage storageAdapters, publisher ports.EventPublisher, cloc
 			UnitOfWork:     storage.uow,
 		},
 		GetInstalledCapacity: &usecases.GetInstalledCapacity{Stations: storage.stationRepo},
-		SweepCPTMisses:       &usecases.SweepCPTMisses{Tasks: storage.taskRepo, Publisher: publisher, Clock: clock, UnitOfWork: storage.uow},
+		// The station equipment read (ADR 0078) runs the claim's own rule.
+		GetStationEquipment: &usecases.GetStationEquipment{Stations: storage.stationRepo, Clock: clock, Equipment: equipment, Logger: logger},
+		SweepCPTMisses:      &usecases.SweepCPTMisses{Tasks: storage.taskRepo, Publisher: publisher, Clock: clock, UnitOfWork: storage.uow},
 		// Package read model (ADR-0033): GET /packages/{id} and
 		// GET /packages?orderRef=.
 		GetPackage:            &usecases.GetPackage{Packages: storage.packageRepo},

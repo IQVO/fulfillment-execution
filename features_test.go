@@ -53,6 +53,7 @@ type world struct {
 	tasksByOrder  map[string]string
 	equipGrants   *memory.EquipmentGrants // wired by steps_claim_equipment_test.go
 	equipment     *equipmentFeed          // the equipment copy and its producer, steps_equipment_copy_test.go
+	waits         *waitCounter            // what the equipment wait sweep counted, steps_equipment_wait_test.go
 	claimedTaskId string
 	claimBody     []byte
 	packageId     string
@@ -113,6 +114,7 @@ func (w *world) reset() {
 		CheckInStation:        &usecases.CheckInStation{Stations: stations},
 		CheckOutStation:       &usecases.CheckOutStation{Stations: stations},
 		GetInstalledCapacity:  &usecases.GetInstalledCapacity{Stations: stations},
+		GetStationEquipment:   &usecases.GetStationEquipment{Stations: stations, Clock: clock},
 		SweepCPTMisses:        &usecases.SweepCPTMisses{Tasks: tasks, Publisher: publisher, Clock: clock},
 		GetPackage:            &usecases.GetPackage{Packages: packages},
 		GetPackagesByOrderRef: &usecases.GetPackagesByOrderRef{Packages: packages},
@@ -138,6 +140,7 @@ func (w *world) reset() {
 	w.needs = nil
 	w.equipGrants = nil
 	w.equipment = nil
+	w.waits = nil
 }
 
 // call issues a real HTTP request against the running server and returns the
@@ -721,6 +724,9 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	sc.Step(`^the lease expiry sweep runs$`, w.theLeaseExpirySweepRuns)
 	sc.Step(`^the CPT-missed sweep runs$`, w.theCPTMissedSweepRuns)
 	sc.Step(`^Station "([^"]*)" completes the claimed Task$`, w.stationCompletesTheClaimedTask)
+	sc.Step(`^COUNT tasks are switched off$`, w.countTasksAreSwitchedOff)
+	sc.Step(`^the claimed Task is a blind count$`, w.theCountIsBlind)
+	sc.Step(`^the encoded TaskCompleted data contains '([^']*)'$`, w.theEncodedTaskCompletedDataContains)
 	sc.Step(`^Station "([^"]*)" seal(?:s|ed) a Package for the claimed Task with scanned contents "([^"]*)"$`, w.stationSealsAPackage)
 	sc.Step(`^the SLAM weigh-check runs on the Package with an actual weight of ([0-9.]+) against an expected weight of ([0-9.]+)$`, w.theSlamWeighCheckRuns)
 	sc.Step(`^the tasks for order "([^"]*)" are looked up$`, w.theTasksForOrderAreLookedUp)
@@ -757,6 +763,7 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	w.registerWave2Steps(sc)
 	w.registerWave3Steps(sc)
 	w.registerRulesSteps(sc)
+	w.registerManifestLinesSteps(sc)
 	w.registerCloseoutSteps(sc)
 	w.registerTransportSteps(sc)
 	w.registerClaimCheckInSteps(sc)
