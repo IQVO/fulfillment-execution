@@ -95,6 +95,7 @@ func buildHandlers(storage storageAdapters, publisher ports.EventPublisher, cloc
 		ClaimNext:          &usecases.ClaimNext{Tasks: storage.taskRepo, Stations: storage.stationRepo, Publisher: publisher, Clock: clock, Metrics: metricsPort(metrics), UnitOfWork: storage.uow, Hints: hintLookup, Logger: logger, RequireCheckIn: claimRequiresCheckIn(logger), Equipment: equipment},
 		RenewLease:         &usecases.RenewLease{Tasks: storage.taskRepo, Clock: clock},
 		CompleteTask:       &usecases.CompleteTask{Tasks: storage.taskRepo, Publisher: publisher, Clock: clock, Metrics: metricsPort(metrics), UnitOfWork: storage.uow, Transport: transport},
+		ReportPickShortage: &usecases.ReportPickShortage{Tasks: storage.taskRepo, Publisher: publisher, Clock: clock, UnitOfWork: storage.uow, Batches: storage.workBatchRepo, Transport: transport},
 		SealPackage:        &usecases.SealPackage{Tasks: storage.taskRepo, Packages: storage.packageRepo, Publisher: publisher, Clock: clock, NewId: newPackageId, ClassificationLookup: classificationLookup, UnitOfWork: storage.uow},
 		RunSlam:            &usecases.RunSlam{Packages: storage.packageRepo, Publisher: publisher, Clock: clock, UnitOfWork: storage.uow},
 		GetQueueDepth:      &usecases.GetQueueDepth{Tasks: storage.taskRepo},

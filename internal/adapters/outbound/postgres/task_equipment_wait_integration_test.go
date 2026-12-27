@@ -31,9 +31,9 @@ func waitColumnCount(t *testing.T, q func(ctx context.Context, sql string, args 
 	return n
 }
 
-// Migration 0034 adds the two nullable columns, no default, and steps back
+// Migration 0035 adds the two nullable columns, no default, and steps back
 // down and up again.
-func TestMigration0034_UpAndDown(t *testing.T) {
+func TestMigration0035_UpAndDown(t *testing.T) {
 	pool := outboxDB(t)
 	ctx := context.Background()
 	count := func(ctx context.Context, sql string, args ...any) (int, error) {

@@ -123,6 +123,9 @@ exactly one **replay class**, declared ON THE CATALOGUE ENTRY:
 | `not-relocation-task` | 422 | FINAL | |
 | `replenishment-confirmation-required` | 422 | FINAL | |
 | `invalid-replenishment-confirmation` | 422 | FINAL | |
+| `pick-shortage-not-a-pick-task` | 422 | FINAL | |
+| `pick-shortage-bin-required` | 422 | FINAL | |
+| `invalid-pick-shortage` | 422 | FINAL | |
 | `invalid-scanned-gtin` | 409 | FINAL | |
 | `invalid-scan-count` | 400 | FINAL | |
 | `unknown-gtin` | 409 | RETRYABLE | a referenced fact not known yet: the PackView is a local copy product-master events extend |

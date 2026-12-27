@@ -24,6 +24,7 @@ paths:
 - POST /stations/{stationId}/check-ins         -> CheckInStation (keyed)
 - POST /stations/{stationId}/check-outs        -> CheckOutStation (keyed)
 - POST /tasks/{id}/lease-renewals              -> RenewLease (keyed)
+- POST /tasks/{id}/pick-shortages            -> ReportPickShortage (keyed; PICK ends SHORTED, ADR-0080)
 - POST /tasks/{id}/completions                -> CompleteTask (keyed)
 - POST /tasks/{id}/seal-runs                   -> SealPackage (keyed). 409 `task-not-claimed` when the
   lease is missing or EXPIRED (same error as completions/lease-renewals), 409
@@ -129,6 +130,7 @@ mutate an existing one. Fleet-wide type catalogue: ADR-0032 (`docs/docs/adr/`).
 | `warehouse.fulfillment.events` | `...task.TaskCPTMissed` | `task_id`, `order_ref`, `task_type`, `cpt` | order-management (ADR-0025) |
 | `warehouse.fulfillment.events` AND `warehouse.fulfillment.analytics` | `...task.TaskWaitingForEquipment` | `task_id`, `task_type`, `site_id`, `missing_capabilities` (the task's `access:`, `hu:` and `equip:` needs no usable open session at the site provides, sorted), `cpt`?, `reported_at` | none yet (ADR-0079; once per wait episode; only with `EQUIPMENT_REQUIREMENTS=on`) |
 | `warehouse.fulfillment.events` AND `warehouse.fulfillment.analytics` | `...task.TaskLeaseReleased` | `task_id`, `task_type`, `station_id`, `reason` (`EQUIPMENT_UNAVAILABLE` \| `EQUIPMENT_SIGNED_OFF`), `released_at` | none yet (ADR-0076; only with `EQUIPMENT_REQUIREMENTS=on`) |
+| `warehouse.fulfillment.events` | `...task.PickShortReported` | `task_id`, `sku`, `bin`, `reason`, `picked_quantity`, `requested_quantity?`, `order_ref?`, `line_no?`, `site_id?` | none yet (ADR-0080) |
 | `warehouse.fulfillment.events` | `...package.PackageManifested` | `package_id`, `order_ref`, and optional `source_order_id` (the order-management ORDER id, from the correlated task's `Task.SourceOrderId` — stamped from `WorkReleased.ref` on release work and by `ArriveAtRebin` on rebin PACK tasks — else the package's `order_ref` with a trailing `-line-N` stripped; omitted when unknown), `cpt` (the SLAM task's CPT, else the rebin PACK task's CPT, RFC3339 UTC; ADR-0065), `weight_g` (the actual SLAM weigh-check grams) and `site_id` (the order's fulfillment site: `WorkReleased.site_id` kept on the order work, inherited by the PACK task from the order's PICK tasks; omitted when the order named none; ADR-0065) — additive, omit-when-unknown (ADR-0061); also `lines: [{sku, quantity}]` and, own container only, `container: {source, gtin, length_mm, width_mm, height_mm, weight_g}` (ADR-0077, same rule) | order-management (ADR-0025, ADR-0061), outbound-shipping (ADR-0065) |
 | `warehouse.fulfillment.events` | `...package.PackageDiverted` | `package_id` | exception-management (ADR-0053; promoted from the analytics topic, byte-identical data) |
 | `warehouse.fulfillment.events` | `...package.WeightDiscrepancyDetected` | `package_id`, `expected_g`, `actual_g` | exception-management (ADR-0053; promoted from the analytics topic, byte-identical data) |

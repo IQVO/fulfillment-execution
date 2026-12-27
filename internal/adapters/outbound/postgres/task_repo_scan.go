@@ -40,12 +40,12 @@ func scanTask(row rowScanner) (*task.Task, error) {
 	var orderSiteId *string
 	var transport transportColumns
 	var wait equipmentWaitColumns
+	var shortage shortageColumns
 	dest := append(append(append([]any{&id, &taskType, &status, &cpt, &orderRef, &requiredCapabilities, &leaseStationId, &leaseExpiry, &fragile, &giftWrap, &claimedAt, &transferRef, &demandId, &workKind, &siteId, &sku, &quantity, &sourceOrderId, &sourceLineNo},
-		relocation.dest()...), replenishment.dest()...), append(pick.dest(), append([]any{&workStartedAt, &orderSiteId}, append(transport.dest(), wait.dest()...)...)...)...)
+		relocation.dest()...), replenishment.dest()...), append(pick.dest(), append(append([]any{&workStartedAt, &orderSiteId}, shortage.dest()...), append(transport.dest(), wait.dest()...)...)...)...)
 	if err := row.Scan(dest...); err != nil {
 		return nil, err
 	}
-
 	taskTypeParsed, err := task.ParseType(taskType)
 	if err != nil {
 		return nil, fmt.Errorf("rehydrate task %q: %w", id, err)
@@ -54,7 +54,6 @@ func scanTask(row rowScanner) (*task.Task, error) {
 	if err != nil {
 		return nil, fmt.Errorf("rehydrate task %q: %w", id, err)
 	}
-
 	var lease *task.Lease
 	if leaseStationId != nil && leaseExpiry != nil {
 		lease = &task.Lease{StationId: shared.StationId(*leaseStationId), Expiry: *leaseExpiry}
@@ -94,7 +93,7 @@ func scanTask(row rowScanner) (*task.Task, error) {
 		transfer,
 	)
 	withOptionalSource(t, sourceOrderId, sourceLineNo, orderSiteId)
-	return t.WithRelocation(move, result).WithReplenishment(replMove, replResult).WithPickPlan(pickPlan, pickedEaches).WithCaseBreak(caseBreak).WithWorkStartedAt(workStartedAt).WithTransport(tr).WithEquipmentWait(wait.since, wait.reported), nil
+	return t.WithRelocation(move, result).WithReplenishment(replMove, replResult).WithPickPlan(pickPlan, pickedEaches).WithCaseBreak(caseBreak).WithWorkStartedAt(workStartedAt).WithTransport(tr).WithShortage(shortage.rehydrate()).WithEquipmentWait(wait.since, wait.reported), nil
 }
 
 // withOptionalSource restores the nullable order-source columns; NULL is

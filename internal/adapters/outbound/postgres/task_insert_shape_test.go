@@ -58,13 +58,13 @@ func TestTaskInsert_TransportTail(t *testing.T) {
 		cols[i] = strings.TrimSpace(cols[i])
 	}
 	tail := []string{"container_id", "transport_attempt", "transport_request_id", "transport_order_id", "transport_state", "transport_refusal", "transport_leg_base"}
-	if len(cols) != 58 {
-		t.Fatalf("taskColumns has %d columns, want 58", len(cols))
+	if len(cols) != 62 {
+		t.Fatalf("taskColumns has %d columns, want 62", len(cols))
 	}
 	args := taskInsertArgs(tk)
 	for i, name := range tail {
-		if cols[49+i] != name {
-			t.Fatalf("column %d = %q, want %q", 50+i, cols[49+i], name)
+		if cols[53+i] != name {
+			t.Fatalf("column %d = %q, want %q", 54+i, cols[53+i], name)
 		}
 		if !strings.Contains(taskInsertSQL, name+" = EXCLUDED."+name) {
 			t.Errorf("the upsert does not update %s on conflict", name)
@@ -72,17 +72,17 @@ func TestTaskInsert_TransportTail(t *testing.T) {
 	}
 	want := []any{"LPN-1", 3, "shape-attempt-3", "TO-1", "Rejected", "CONTAINER_BUSY", 2}
 	for i, w := range want {
-		got := args[49+i]
+		got := args[53+i]
 		if p, ok := got.(*string); ok {
 			got = *p
 		}
 		if got != w {
-			t.Errorf("argument %d = %v, want %v", 50+i, got, w)
+			t.Errorf("argument %d = %v, want %v", 54+i, got, w)
 		}
 	}
 }
 
-// TestTaskInsert_EquipmentWaitTail pins migration 0034's block: the two
+// TestTaskInsert_EquipmentWaitTail pins migration 0035's block: the two
 // equipment wait columns close taskColumns, the upsert updates both on
 // conflict, and the arguments carry the episode in that order.
 func TestTaskInsert_EquipmentWaitTail(t *testing.T) {

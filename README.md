@@ -390,6 +390,7 @@ implementation for Go. The feature files live under `features/`:
 | `features/lease_release_on_equipment_loss.feature` | A sign-off or a unit leaving service returns the leased Task that needed that equipment to the pool, in the same step as the equipment event, with `TaskLeaseReleased` and `TaskAvailable`; a Task needing nothing, or whose need a second unit still meets, keeps its lease; `shadow` only counts; a redelivered sign-off releases once (ADR-0076) |
 | `features/equipment_wait_sweep.feature` | `POST /equipment-wait-sweeps` through the real route and the real equipment consumer: the first pass only notes a Pending task whose equipment nobody at its site holds, the report (`TaskWaitingForEquipment`, once per wait episode) comes after the grace, a covering truck, a claim or a release end the episode, a union of two trucks hides the wait (the stated limit), shadow only counts, off is a no-op (ADR 0079) |
 | `features/station_equipment_read.feature` | `GET /stations/{stationId}/equipment` through the real router over the copy the real consumer fills: the signed-on occupant sees the unit, its grants and the effective capabilities, another occupant of the same Station sees none, a unit out of service is registered but not granted, a sign-off removes it, the read lists exactly what the next claim uses, shadow previews `on`, policy off answers empty lists (ADR 0078) |
+| `features/pick_shortage.feature` | A picker reports a PICK short: the Task ends SHORTED and `PickShortReported` is recorded instead of `TaskCompleted`; a plan-less pick needs the bin and SKU; a full pick completes as before |
 | `features/claim_derived_need_published_grant.feature` | The whole path with nothing hand-written: the need derived from facility-layout's access class and the grant published by equipment-management are the same `access:LIFT_HIGH`, so the sign-on satisfies the claim; a sign-on without the class does not (ADR 0074) |
 | `features/equipment_needs_at_creation.feature` | `EQUIPMENT_REQUIREMENTS` on, shadow, off at creation: a released replenishment, relocation, pick or case break gets the `access:` and `hu:` needs of its aisle level and slot stamped once (shadow only counts), a missing profile means none, a read error fails the release until the copy reads again, a profile declared later does not change an existing task (ADR 0072) |
 | `features/lease.feature` | Lease renewal before expiry, and lease expiry returning a Task to the pool |
@@ -610,6 +611,7 @@ are kept in a two-way 1:1 match (20 operations) by
 | `POST` | `/stations/{stationId}/check-outs` | `CheckOutStation` |
 | `POST` | `/tasks/{id}/lease-renewals` | `RenewLease` |
 | `POST` | `/tasks/{id}/completions` | `CompleteTask` |
+| `POST` | `/tasks/{id}/pick-shortages` | `ReportPickShortage` |
 | `POST` | `/tasks/{id}/package-seals` | `SealPackage` |
 | `GET` | `/packages/{id}` | `GetPackage` |
 | `GET` | `/packages?orderRef=&limit=&cursor=` | `GetPackagesByOrderRef` (paged) |

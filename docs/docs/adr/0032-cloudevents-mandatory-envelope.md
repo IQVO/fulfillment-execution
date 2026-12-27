@@ -114,6 +114,7 @@ com.warehouse.wes.fulfillment-execution.workbatch.WorkBatchAbandoned -> labor-pe
 com.warehouse.wes.fulfillment-execution.task.TaskTransportExhausted  -> none yet (exception-management does not consume it; ADR-0067; integration + analytics; published only with MATERIAL_FLOW_CONTROL_MODE=http)
 com.warehouse.wes.fulfillment-execution.task.TaskLeaseReleased        -> none yet (no context acts on it; ADR-0076; integration + analytics; published only with EQUIPMENT_REQUIREMENTS=on)
 com.warehouse.wes.fulfillment-execution.task.TaskWaitingForEquipment   -> none yet (no context acts on it; ADR-0079; integration + analytics; published only with EQUIPMENT_REQUIREMENTS=on)
+com.warehouse.wes.fulfillment-execution.task.PickShortReported        -> none yet (inventory-storage will raise a count from it; ADR-0080; integration only)
 ```
 
 **Published — analytics (`warehouse.fulfillment.analytics`):**

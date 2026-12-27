@@ -21,7 +21,7 @@ import (
 // A second release finds nothing to release (ErrNotClaimed), so a redelivered
 // event is idempotent by state.
 func (t *Task) ReleaseLease(stationId shared.StationId, now time.Time) error {
-	if t.status == Completed {
+	if t.closed() {
 		return ErrAlreadyCompleted
 	}
 	if t.status != Claimed || t.lease == nil || t.lease.expired(now) {

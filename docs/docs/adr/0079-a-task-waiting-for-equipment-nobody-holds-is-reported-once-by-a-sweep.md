@@ -79,7 +79,7 @@ What the code looks like at this step, checked against `develop`:
    missing, never earlier than the grace, and a task covered again before the grace has run out has its stamp
    cleared (an unreported task found covered clears it), so a flap restarts the clock. The cost is one extra
    write per newly waiting task; the benefit is a rule that needs no new write path elsewhere.
-5. **One wait episode, two columns.** Migration 0034 adds `tasks.equipment_wait_since` and
+5. **One wait episode, two columns.** Migration 0035 adds `tasks.equipment_wait_since` and
    `tasks.equipment_wait_reported_at`, both nullable timestamps, null for every existing row. The episode ends,
    and both columns are cleared, when the task stops being Pending: `SaveClaim` (the compare-and-set claim, in
    the same statement), `Task.Claim`, `Task.ReleaseLease` and `ExpireLeaseIfDue` clear them in the domain, so
