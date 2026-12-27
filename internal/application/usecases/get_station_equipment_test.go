@@ -262,7 +262,7 @@ func memoryGrantsFailing(err error) ports.EquipmentGrants { return failingGrants
 // same function: for every equipment capability, a PICK that needs exactly it
 // is claimable at the station if and only if the read lists it. Random
 // registered sets, sign-ons, unit statuses and sign-offs.
-func TestGetStationEquipment_EffectiveIsExactlyWhatClaimNextUses(t *testing.T) {
+func TestPropGetStationEquipment_EffectiveIsExactlyWhatClaimNextUses(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		f := newSEFixture(usecases.EquipmentOn)
 		f.station(t, "worker-1", append([]shared.Capability{"pick"}, drawCaps(t, "registered")...)...)

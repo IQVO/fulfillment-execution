@@ -245,7 +245,7 @@ func TestDerive_Properties(t *testing.T) {
 	})
 }
 
-func TestDerive_GarbageLocationsNeverDerive(t *testing.T) {
+func TestPropDerive_GarbageLocationsNeverDerive(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		code := rapid.StringMatching(`[A-Za-z0-9 :_-]{0,30}`).Draw(t, "code")
 		layout := highBay()

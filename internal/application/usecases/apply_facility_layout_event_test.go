@@ -205,7 +205,7 @@ func TestApplyFacilityLayoutEvent_UnknownChangeIsRefused(t *testing.T) {
 // Property: for any interleaving of declarations of one aisle, the copy ends
 // holding the declaration with the greatest instant, whatever the order the
 // events arrive in (the guard makes the apply order-insensitive).
-func TestApplyFacilityLayoutEvent_AnyDeliveryOrderEndsAtTheNewestDeclaration(t *testing.T) {
+func TestPropApplyFacilityLayoutEvent_AnyDeliveryOrderEndsAtTheNewestDeclaration(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		n := rapid.IntRange(1, 8).Draw(t, "n")
 		classes := []string{"", "STEP", "LIFT_LOW", "LIFT_HIGH", "VNA"}

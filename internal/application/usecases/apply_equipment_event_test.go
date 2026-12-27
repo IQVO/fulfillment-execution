@@ -280,7 +280,7 @@ func TestApplyEquipmentEvent_UnknownChangeIsRefused(t *testing.T) {
 // Property: for one unit whose commands alternate sign-on and sign-off (each
 // command's events share a version), the copy ends in the same state whatever
 // order the events arrive in (a re-armed parked event included).
-func TestApplyEquipmentEvent_AnyDeliveryOrderEndsInTheSameState(t *testing.T) {
+func TestPropApplyEquipmentEvent_AnyDeliveryOrderEndsInTheSameState(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		n := rapid.IntRange(1, 6).Draw(t, "commands")
 		var events []usecases.EquipmentRequest

@@ -89,7 +89,7 @@ func rlMissesAny(needs []shared.Capability, held shared.CapabilitySet) bool {
 // equipment namespaces that no remaining usable session of the occupant grants.
 // Everything else is untouched, each release publishes exactly its two facts,
 // and a second run of the same trigger changes nothing.
-func TestReleaseLeases_MatchesTheOracleForAnyHeldEquipment(t *testing.T) {
+func TestPropReleaseLeases_MatchesTheOracleForAnyHeldEquipment(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		f := newRLFixture(usecases.EquipmentOn)
 		sessions, units, leased := rlDrawWorld(t, f)
