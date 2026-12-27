@@ -618,6 +618,7 @@ func (w *world) registerRulesSteps(sc *godog.ScenarioContext) {
 
 	sc.Step(`^the clock advances by (\d+) seconds$`, w.theClockAdvancesBySeconds)
 
+	sc.Step(`^Station "([^"]*)" reports the claimed Task short with (.+)$`, w.reportsShort)
 	sc.Step(`^work planning publishes a WorkReleased event "([^"]*)" with the JSON data (.+)$`, w.workPlanningPublishesJSONData)
 	sc.Step(`^work planning publishes a WorkReleased event "([^"]*)" for work unit "([^"]*)" on path "([^"]*)" with the "([^"]*)" object (.+)$`, w.workPlanningPublishesWithObject)
 	sc.Step(`^work planning publishes a WorkReleased event "([^"]*)" for work unit "([^"]*)" on path "([^"]*)" without any move object$`, w.workPlanningPublishesWithoutObject)

@@ -1153,6 +1153,106 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /tasks/{id}/pick-shortages:
+    post:
+      operationId: reportPickShortage
+      tags: [Tasks]
+      summary: Report that a PICK task could not be picked in full
+      description: >
+        Ends a PICK task as `SHORTED` (terminal, ADR-0080) on behalf of the
+        station that holds its claim, and publishes `PickShortReported`. No
+        `TaskCompleted` is published. The bin and SKU come from the task's
+        pick plan; `binId` and `sku` are required when the plan does not name
+        them, and refused when they differ from it. With a plan,
+        `pickedQuantity` must be below the planned quantity. Reservation
+        recovery stays manual.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - name: id
+          in: path
+          required: true
+          description: The task id.
+          schema:
+            type: string
+            example: 20260101T120000.000000000
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PickShortageRequest"
+            examples:
+              planned:
+                summary: A task with a pick plan
+                value:
+                  stationId: station-1
+                  reason: INSUFFICIENT
+                  pickedQuantity: 4
+              planLess:
+                summary: A task without a pick plan - the picker names the bin and SKU
+                value:
+                  stationId: station-1
+                  reason: NOT_FOUND
+                  pickedQuantity: 0
+                  binId: WH1-PCK-A01-01-01-A
+                  sku: SKU-1
+      responses:
+        "204":
+          headers:
+            Idempotency-Replayed:
+              $ref: "#/components/headers/IdempotencyReplayed"
+          description: The task is SHORTED. No response body.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          description: No task exists with this id.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: https://errors.fulfillment-execution.warehouse-systems.dev/task-not-found
+                title: Task not found
+                status: 404
+                detail: "usecases: task not found"
+                instance: /tasks/20260101T120000.000000000/pick-shortages
+        "409":
+          description: >
+            The task is already completed or shorted
+            (`task-already-completed`), has no active claim, or `stationId`
+            does not own it. The same `Idempotency-Key` reused with a
+            different method, path or body is also a 409,
+            `idempotency-key-reused`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: https://errors.fulfillment-execution.warehouse-systems.dev/task-not-claimed
+                title: Task is not currently claimed
+                status: 409
+                detail: "task: not claimed"
+                instance: /tasks/20260101T120000.000000000/pick-shortages
+        "422":
+          description: >
+            `pick-shortage-not-a-pick-task`, `pick-shortage-bin-required`
+            (no pick plan names the bin and SKU and the body does not) or
+            `invalid-pick-shortage` (unknown `reason`, a `pickedQuantity`
+            that is not short, or a `binId`/`sku` other than the planned
+            one). The task stays Claimed.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: https://errors.fulfillment-execution.warehouse-systems.dev/pick-shortage-bin-required
+                title: binId and sku are required for a task without a pick plan naming them
+                status: 422
+                detail: "task: binId and sku are required when the task has no pick plan naming them"
+                instance: /tasks/20260101T120000.000000000/pick-shortages
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /tasks/{id}/scans:
     post:
       operationId: confirmPickScan
@@ -2500,7 +2600,8 @@ components:
         moved to its station by material-flow-control; the task is not
         claimable until the container arrives. The value keeps the casing the
         service emits; readers must tolerate values they do not know.
-      enum: [PENDING, CLAIMED, COMPLETED, AwaitingContainer]
+        `SHORTED` (ADR 0080) is a PICK reported short; it is terminal.
+      enum: [PENDING, CLAIMED, COMPLETED, AwaitingContainer, SHORTED]
       example: PENDING
 
     PackageStatus:
@@ -2808,6 +2909,38 @@ components:
         addedEaches: { type: integer, format: int32, minimum: 1 }
         pickedEaches: { type: integer, format: int32, minimum: 1 }
         plannedEaches: { type: integer, format: int32, minimum: 1 }
+
+    PickShortageRequest:
+      type: object
+      required: [stationId, reason, pickedQuantity]
+      properties:
+        stationId:
+          type: string
+          minLength: 1
+          description: Must match the station that currently owns the active claim.
+          example: station-1
+        reason:
+          type: string
+          enum: [NOT_FOUND, INSUFFICIENT, DAMAGED]
+          example: INSUFFICIENT
+        pickedQuantity:
+          type: integer
+          format: int32
+          minimum: 0
+          description: The eaches actually picked. Below the planned quantity when the task has a pick plan.
+          example: 4
+        binId:
+          type: string
+          minLength: 1
+          pattern: '\S'
+          description: The bin picked from. Required when the pick plan names none; otherwise it must equal the planned bin.
+          example: WH1-PCK-A01-01-01-A
+        sku:
+          type: string
+          minLength: 1
+          pattern: '\S'
+          description: The SKU asked for. Required when the task has no pick plan.
+          example: SKU-1
 
     CompleteTaskRequest:
       type: object

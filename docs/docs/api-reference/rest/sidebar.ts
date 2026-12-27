@@ -80,6 +80,12 @@ const sidebar: SidebarsConfig = {
         },
         {
           type: "doc",
+          id: "api-reference/rest/report-pick-shortage",
+          label: "Report that a PICK task could not be picked in full",
+          className: "api-method post",
+        },
+        {
+          type: "doc",
           id: "api-reference/rest/confirm-pick-scan",
           label: "Confirm one scan of an each or case GTIN against a PICK task",
           className: "api-method post",
@@ -374,6 +380,12 @@ const sidebar: SidebarsConfig = {
           type: "doc",
           id: "api-reference/rest/schemas/pickscanresult",
           label: "PickScanResult",
+          className: "schema",
+        },
+        {
+          type: "doc",
+          id: "api-reference/rest/schemas/pickshortagerequest",
+          label: "PickShortageRequest",
           className: "schema",
         },
         {

@@ -17,10 +17,11 @@ import (
 
 // Handlers wires REST endpoints to use cases.
 type Handlers struct {
-	CreateTask   *usecases.CreateTask
-	ClaimNext    *usecases.ClaimNext
-	RenewLease   *usecases.RenewLease
-	CompleteTask *usecases.CompleteTask
+	CreateTask         *usecases.CreateTask
+	ClaimNext          *usecases.ClaimNext
+	RenewLease         *usecases.RenewLease
+	CompleteTask       *usecases.CompleteTask
+	ReportPickShortage *usecases.ReportPickShortage
 	// ConfirmPickScan and CompleteCaseBreak back POST /tasks/{id}/scans and
 	// POST /tasks/{id}/case-breaks (ADR 0054).
 	ConfirmPickScan      *usecases.ConfirmPickScan

@@ -123,7 +123,7 @@ func (t *Task) WithPickPlan(plan *PickPlan, pickedEaches int) *Task {
 // takes count x UnitsPerPack. A scan that would exceed the planned quantity is
 // refused. A refused scan changes nothing.
 func (t *Task) ConfirmPickScan(stationId shared.StationId, now time.Time, pack ScannedPack, count int) (int, error) {
-	if t.status == Completed {
+	if t.closed() {
 		return 0, ErrAlreadyCompleted
 	}
 	if t.taskType != Pick || t.pickPlan == nil {

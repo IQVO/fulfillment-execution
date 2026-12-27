@@ -1,0 +1,71 @@
+---
+id: report-pick-shortage
+title: "Report that a PICK task could not be picked in full"
+description: "Ends a PICK task as `SHORTED` (terminal, ADR-0080) on behalf of the station that holds its claim, and publishes `PickShortReported`. No `TaskCompleted` is published. The bin and SKU come from the task's pick plan; `binId` and `sku` are required when the plan does not name them, and refused when they differ from it. With a plan, `pickedQuantity` must be below the planned quantity. Reservation recovery stays manual."
+sidebar_label: "Report that a PICK task could not be picked in full"
+hide_title: true
+hide_table_of_contents: true
+api: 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
+sidebar_class_name: "post api-method"
+info_path: docs/api-reference/rest/fulfillment-execution-api
+custom_edit_url: null
+hide_send_button: true
+---
+
+import MethodEndpoint from "@theme/ApiExplorer/MethodEndpoint";
+import ParamsDetails from "@theme/ParamsDetails";
+import RequestSchema from "@theme/RequestSchema";
+import StatusCodes from "@theme/StatusCodes";
+import OperationTabs from "@theme/OperationTabs";
+import TabItem from "@theme/TabItem";
+import Heading from "@theme/Heading";
+import Translate from "@docusaurus/Translate";
+
+<Heading
+  as={"h1"}
+  className={"openapi__heading"}
+  children={"Report that a PICK task could not be picked in full"}
+>
+</Heading>
+
+<MethodEndpoint
+  method={"post"}
+  path={"/tasks/{id}/pick-shortages"}
+  context={"endpoint"}
+>
+  
+</MethodEndpoint>
+
+
+
+Ends a PICK task as `SHORTED` (terminal, ADR-0080) on behalf of the station that holds its claim, and publishes `PickShortReported`. No `TaskCompleted` is published. The bin and SKU come from the task's pick plan; `binId` and `sku` are required when the plan does not name them, and refused when they differ from it. With a plan, `pickedQuantity` must be below the planned quantity. Reservation recovery stays manual.
+
+
+<Heading
+  id={"request"}
+  as={"h2"}
+  className={"openapi-tabs__heading"}
+>
+  <Translate id="theme.openapi.request.title">Request</Translate>
+</Heading>
+
+<ParamsDetails
+  {...require("./report-pick-shortage.ParamsDetails.json")}
+>
+  
+</ParamsDetails>
+
+<RequestSchema
+  {...require("./report-pick-shortage.RequestSchema.json")}
+>
+  
+</RequestSchema>
+
+<StatusCodes
+  {...require("./report-pick-shortage.StatusCodes.json")}
+>
+  
+</StatusCodes>
+
+
+      
