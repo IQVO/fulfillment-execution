@@ -33,7 +33,8 @@ const taskInsertSQL = `
 	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19,
 	        $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37,
 	        $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48, $49,
-	        $50, $51, $52, $53, $54, $55, $56, $57, $58, $59, $60, $61, $62)
+	        $50, $51, $52, $53, $54, $55, $56, $57, $58, $59, $60, $61, $62,
+	        $63, $64, $65, $66, $67)
 	ON CONFLICT (id) DO UPDATE SET
 		task_type = EXCLUDED.task_type,
 		status = EXCLUDED.status,
@@ -94,6 +95,11 @@ const taskInsertSQL = `
 		shortage_picked_quantity = EXCLUDED.shortage_picked_quantity,
 		shortage_bin = EXCLUDED.shortage_bin,
 		shortage_sku = EXCLUDED.shortage_sku,
+		count_task_id = EXCLUDED.count_task_id,
+		count_bin = EXCLUDED.count_bin,
+		count_sku = EXCLUDED.count_sku,
+		count_reason = EXCLUDED.count_reason,
+		counted_quantity = EXCLUDED.counted_quantity,
 		equipment_wait_since = EXCLUDED.equipment_wait_since,
 		equipment_wait_reported_at = EXCLUDED.equipment_wait_reported_at
 `
@@ -133,6 +139,7 @@ func taskInsertArgs(t *task.Task) []any {
 	args = append(args, pickColumnsOf(t).values()...)
 	args = append(args, t.WorkStartedAt(), nullableString(t.OrderSiteId()))
 	args = append(args, shortageColumnsOf(t).values()...)
+	args = append(args, countColumnsOf(t).values()...)
 	args = append(args, transportColumnsOf(t).values()...)
 	return append(args, equipmentWaitColumnsOf(t).values()...)
 }
@@ -158,6 +165,7 @@ const taskColumns = `id, task_type, status, cpt, order_ref, required_capabilitie
 	`replenished_quantity, replenished_from_bin, replenished_to_bin, ` +
 	`pick_sku, pick_quantity, pick_unit, pick_from_bin, pick_site_id, picked_eaches, break_lpn, break_sku, break_loose_bin, break_pick_task_id, work_started_at, order_site_id, ` +
 	`shortage_reason, shortage_picked_quantity, shortage_bin, shortage_sku, ` +
+	`count_task_id, count_bin, count_sku, count_reason, counted_quantity, ` +
 	`container_id, transport_attempt, transport_request_id, transport_order_id, transport_state, transport_refusal, transport_leg_base, ` +
 	`equipment_wait_since, equipment_wait_reported_at`
 

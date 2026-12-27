@@ -21,6 +21,9 @@ type PickShortReportedData struct {
 	OrderRef          string `json:"order_ref,omitempty"`
 	LineNo            int    `json:"line_no,omitempty"`
 	SiteId            string `json:"site_id,omitempty"`
+	// WorkUnitId is the released work unit of the task, so
+	// wes-work-planning can free its WIP slot; omitted when unknown.
+	WorkUnitId string `json:"work_unit_id,omitempty"`
 }
 
 // encodeTaskOutcome encodes the two facts that close a task (one switch arm of
@@ -45,6 +48,7 @@ func (p *Publisher) encodePickShortReported(ctx context.Context, ev shared.PickS
 		PickedQuantity: ev.PickedQuantity, RequestedQuantity: ev.RequestedQuantity,
 	}
 	if t != nil {
+		data.WorkUnitId = string(t.OrderRef())
 		data.OrderRef, data.LineNo, data.SiteId = t.SourceOrderId(), t.SourceLineNo(), completedTaskSite(t)
 	}
 	enc, err := p.encodeIntegration(entityTask, "PickShortReported", string(ev.TaskId), ev.OccurredAt(), data)

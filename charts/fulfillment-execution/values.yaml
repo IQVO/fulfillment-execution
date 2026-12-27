@@ -218,6 +218,9 @@ config:
   # switch off; anything but true|false refuses start. extraEnv wins when it
   # names the variable.
   claimRequiresCheckin: "true"
+  # COUNT_TASKS_MODE (ADR 0081): "off" (default: COUNT work is refused) or
+  # "on". Turn on before wes-work-planning's COUNT_MODE. extraEnv wins.
+  countTasksMode: "off"
   # EQUIPMENT_REQUIREMENTS (ADR 0072): "off" (default: nothing consumes,
   # derives or enforces; tasks behave exactly as before), "shadow" (fills the
   # copies and counts what "on" would do, stamps and refuses nothing) or "on"

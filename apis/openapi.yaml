@@ -1074,7 +1074,7 @@ paths:
               $ref: "#/components/schemas/CompleteTaskRequest"
             examples:
               anyTask:
-                summary: Any task type except RELOCATE and REPLENISH
+                summary: Any task type except RELOCATE, REPLENISH and COUNT
                 value:
                   stationId: station-1
               relocateVacate:
@@ -1088,6 +1088,11 @@ paths:
                 value:
                   stationId: station-1
                   quantity: 20
+              count:
+                summary: A COUNT task - what is in the bin (0 is an empty bin)
+                value:
+                  stationId: station-1
+                  countedQuantity: 0
       responses:
         "204":
           headers:
@@ -1139,7 +1144,12 @@ paths:
             confirmation (ADR-0050) is `replenishment-confirmation-required`
             (a REPLENISH task completed without `quantity`) or
             `invalid-replenishment-confirmation` (a quantity below 1, or a
-            scan that differs from the planned bin). The task stays Claimed.
+            scan that differs from the planned bin). The COUNT confirmation
+            (ADR-0081) is `count-confirmation-required` (a COUNT task
+            completed without `countedQuantity`) or `invalid-count-confirmation`
+            (`countedQuantity` sent for another task type,
+            `quantity`/`toBin` sent, or a scanned `fromBin` that is not the
+            task's bin). The task stays Claimed.
           content:
             application/problem+json:
               schema:
@@ -2525,12 +2535,13 @@ components:
         creatable TaskType values plus `RELOCATE` (a slot-plan move,
         ADR-0047), `REPLENISH` (a pick-face replenishment, ADR-0050) and
         `BREAK_CASE` (open a sealed case into loose eaches, ADR-0054,
-        claimable since ADR-0055). RELOCATE, REPLENISH and BREAK_CASE tasks
+        claimable since ADR-0055). RELOCATE, REPLENISH, BREAK_CASE and COUNT
+        (a blind bin count, ADR-0081) tasks
         are created only from WorkReleased on their process paths, never
         through `POST /tasks`, because they need the planned move or break.
         A claimed BREAK_CASE task completes only through
         `POST /tasks/{id}/case-breaks`.
-      enum: [PICK, PACK, SLAM, REBIN, DISPATCH, ARRIVAL, RELOCATE, REPLENISH, BREAK_CASE]
+      enum: [PICK, PACK, SLAM, REBIN, DISPATCH, ARRIVAL, RELOCATE, REPLENISH, BREAK_CASE, COUNT]
       example: PICK
 
     TaskRelocation:
@@ -2587,6 +2598,37 @@ components:
             toBin:
               type: string
               example: WH1-RSV-B02-01-01-A
+
+    TaskCount:
+      type: object
+      description: >
+        The bin count a COUNT task executes (ADR-0081), from
+        WorkReleased.data.count. It carries no expected quantity: the count
+        is blind.
+      required: [countTaskId, bin]
+      properties:
+        countTaskId:
+          type: string
+          description: The count task, published as TaskCompleted.count_ref.
+          example: ct-1
+        bin:
+          type: string
+          description: The bin to count.
+          example: WH1-STOR-AMB-A01-01-01-A
+        sku:
+          type: string
+          description: The one SKU to count; omitted when the whole bin is counted.
+          example: SKU-1
+        reason:
+          type: string
+          description: Why the count was raised.
+          example: SHORT_PICK
+        countedQuantity:
+          type: integer
+          format: int32
+          minimum: 0
+          description: What the operator counted, present once the task is completed.
+          example: 0
 
     TaskReplenishment:
       type: object
@@ -2864,6 +2906,8 @@ components:
           $ref: "#/components/schemas/TaskRelocation"
         replenishment:
           $ref: "#/components/schemas/TaskReplenishment"
+        count:
+          $ref: "#/components/schemas/TaskCount"
         transport:
           $ref: "#/components/schemas/TaskTransport"
 
@@ -3035,6 +3079,16 @@ components:
             for REPLENISH) it must equal it. A blank value (no character
             outside ECMA-262 `\s`) is a 400.
           example: WH1-RSV-B02-01-01-A
+        countedQuantity:
+          type: integer
+          format: int32
+          minimum: 0
+          description: >
+            COUNT only (ADR-0081): the units found in the bin (of the task's
+            SKU when it names one); 0 is an empty bin. Required for a COUNT
+            task, rejected (422 `invalid-count-confirmation`) for any other.
+            For a COUNT task `fromBin` is an optional scan of the bin.
+          example: 0
       example:
         stationId: station-1
 

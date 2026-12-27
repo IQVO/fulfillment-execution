@@ -137,6 +137,9 @@ type RelocationConfirmation struct {
 	Quantity int
 	FromBin  string
 	ToBin    string
+	// CountedQuantity is the result of a COUNT task only (ADR 0081); a
+	// pointer because 0 (an empty bin) is a valid count.
+	CountedQuantity *int
 }
 
 // RelocationResult is the executed move recorded on completion: the
@@ -187,5 +190,5 @@ func resolveBin(field, planned, scanned string) (string, error) {
 
 // HasInput reports whether c carries any relocation input at all.
 func (c RelocationConfirmation) HasInput() bool {
-	return c.Quantity != 0 || strings.TrimSpace(c.FromBin) != "" || strings.TrimSpace(c.ToBin) != ""
+	return c.CountedQuantity != nil || c.Quantity != 0 || strings.TrimSpace(c.FromBin) != "" || strings.TrimSpace(c.ToBin) != ""
 }

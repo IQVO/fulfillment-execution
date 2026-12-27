@@ -175,7 +175,7 @@ func decodeStrict(raw []byte, dst any) error {
 // from an agent and is untrusted: an unknown one is refused, never defaulted.
 func parseProcessPath(s string) (task.Type, error) {
 	switch task.Type(s) {
-	case task.Pick, task.Pack, task.Slam, task.Relocate, task.Replenish, task.BreakCase:
+	case task.Pick, task.Pack, task.Slam, task.Relocate, task.Replenish, task.BreakCase, task.Count:
 		return task.Type(s), nil
 	default:
 		return "", fmt.Errorf("unknown process path %q: must be PICK, PACK, SLAM, RELOCATE, REPLENISH or BREAK_CASE", s)
@@ -372,5 +372,6 @@ var classifications = []struct {
 	{task.ErrInvalidRelocationConfirmation, 422, "invalid-relocation-confirmation", "The relocation confirmation does not match the planned move"},
 	{task.ErrNotRelocationTask, 422, "not-relocation-task", "quantity, fromBin and toBin apply only to RELOCATE and REPLENISH tasks"},
 	{task.ErrReplenishmentConfirmationRequired, 422, "replenishment-confirmation-required", "A REPLENISH task completes only with the confirmed quantity"},
+	{task.ErrCountConfirmationRequired, 422, "count-confirmation-required", "A COUNT task completes only with the counted quantity"},
 	{task.ErrInvalidReplenishmentConfirmation, 422, "invalid-replenishment-confirmation", "The replenishment confirmation does not match the planned move"},
 }

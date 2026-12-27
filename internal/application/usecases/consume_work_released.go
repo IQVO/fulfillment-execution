@@ -43,6 +43,9 @@ type WorkReleasedRequest struct {
 	// CaseBreak is the sealed-case break of work released on the BREAK_CASE
 	// path (WorkReleased.case_break, ADR 0054); nil for every other release.
 	CaseBreak *task.CaseBreak
+	// Count is the bin count of work released on the COUNT path
+	// (WorkReleased.count, ADR 0081); nil for every other release.
+	Count *task.CountWork
 	// SiteId is the raw WorkReleased.site_id of a non-transfer release (a
 	// transfer's site rides inside Transfer; the consumer leaves this empty
 	// for it). Only order work keeps it, as the task's order site (ADR
@@ -97,6 +100,9 @@ type ApplyWorkReleased struct {
 	// means no destination is known, so the pick does not engage the
 	// transport path.
 	PickStation string
+	// CountTasks switches COUNT tasks on (COUNT_TASKS_MODE=on, ADR 0081).
+	// False, the default, refuses COUNT work.
+	CountTasks bool
 	// Logger receives the WARN for an ignored out-of-range line_no. Nil
 	// means slog.Default().
 	Logger *slog.Logger
@@ -185,7 +191,15 @@ func (uc *ApplyWorkReleased) createTask(ctx context.Context, req WorkReleasedReq
 	if err := checkPickAndBreak(taskType, req); err != nil {
 		return err
 	}
+	if err := uc.checkCount(taskType, req); err != nil {
+		return err
+	}
 	cpt := shared.NewCPT(req.CPT)
+	if req.Count != nil {
+		// A count is neither order nor transfer work.
+		_, err := uc.CreateTask.ExecuteCount(ctx, cpt, orderRef, required, *req.Count)
+		return err
+	}
 	if req.CaseBreak != nil {
 		// A case break is neither order nor transfer work.
 		_, err := uc.CreateTask.ExecuteCaseBreak(ctx, cpt, orderRef, required, *req.CaseBreak)
@@ -260,6 +274,18 @@ func checkPickAndBreak(taskType task.Type, req WorkReleasedRequest) error {
 	}
 	if taskType != task.Pick && req.Pick != nil {
 		return fmt.Errorf("%w: path %s (event %s)", ErrPickPlanOnOtherPath, taskType, req.EventId)
+	}
+	return nil
+}
+
+// checkCount enforces ADR 0081: the COUNT path carries a count block and no
+// other path does, and COUNT work is refused while the switch is off.
+func (uc *ApplyWorkReleased) checkCount(taskType task.Type, req WorkReleasedRequest) error {
+	if (taskType == task.Count) != (req.Count != nil) {
+		return fmt.Errorf("%w: path %s (event %s)", ErrCountWorkMismatch, taskType, req.EventId)
+	}
+	if taskType == task.Count && !uc.CountTasks {
+		return fmt.Errorf("%w (event %s)", ErrCountTasksOff, req.EventId)
 	}
 	return nil
 }
