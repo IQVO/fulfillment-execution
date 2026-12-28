@@ -3,7 +3,7 @@
 <!-- harness-template: v4 -->
 
 Turns released work into completed physical operations: the **task lifecycle**
-for Pick, Pack, SLAM, and Rebin. Downstream of Work Planning; issues commands
+for Pick, Pack, SLAM, and Rebin (plus blind COUNT tasks, `COUNT_TASKS_MODE`, default off, ADR-0081). Downstream of Work Planning; issues commands
 to WCS/equipment (seam only — no WCS tier exists yet). **Study project**, not
 production (see README.md banner). Module `github.com/claudioed/fulfillment-execution`, Go 1.26.
 
